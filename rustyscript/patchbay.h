@@ -40,6 +40,13 @@ typedef struct rrs_patch_graph rrs_patch_graph_t;
 rrs_patch_graph_t *rrs_patch_graph_new(void);
 void rrs_patch_graph_free(rrs_patch_graph_t *graph);
 bool rrs_patch_node_add(rrs_patch_graph_t *graph,const char *id,double x,double y);
+/* Common first-class pin layouts for signal-processing blocks. A/B data
+ * sockets share one concrete type; SELECT accepts Boolean or numeric values.
+ * Runtime processing uses rr_signal_ab_select/rr_noise_gate_pcm16. */
+bool rrs_patch_ab_switch_add(rrs_patch_graph_t *graph,const char *id,double x,double y,
+                             uint32_t payload_type,uint32_t selector_type);
+bool rrs_patch_noise_gate_add(rrs_patch_graph_t *graph,const char *id,double x,double y);
+
 bool rrs_patch_node_move(rrs_patch_graph_t *graph,const char *id,double x,double y);
 bool rrs_patch_node_remove(rrs_patch_graph_t *graph,const char *id);
 bool rrs_patch_port_add(rrs_patch_graph_t *graph,const char *node,
