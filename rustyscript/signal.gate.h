@@ -171,7 +171,12 @@ static inline rr_noise_gate_state_t rr_noise_gate_default(void) {
 static inline bool rr_noise_gate_pcm16(rr_noise_gate_state_t *gate,
                                       const int16_t *input,int16_t *output,
                                       size_t samples) {
-   if (!output || (samples && !input)) { return false; }
+   if (!output) { return false; }
+   if (samples && !input) {
+      memset(output,0,samples*sizeof(*output));
+      if (gate) { gate->open=false; }
+      return false;
+   }
    bool configured=gate && isfinite(gate->open_level) &&
       isfinite(gate->close_level) && gate->close_level>=0. &&
       gate->open_level>=gate->close_level && gate->open_level<=1.;
