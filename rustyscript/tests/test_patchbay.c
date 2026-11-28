@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "../patchbay.h"
+#include "../signal.gate.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -54,6 +55,21 @@ int main(void) {
    assert(rrs_patch_link_count(g)==0);
    assert(rrs_patch_node_count(g)==2);
    assert(!rrs_patch_node_find(g,"gate"));
+   assert(rrs_patch_ab_switch_add(g,"ab",80,40,RR_SIGNAL_PCM,RR_SIGNAL_BOOL));
+   assert(rrs_patch_noise_gate_add(g,"noise",100,40));
+   const rrs_patch_node_t *ab=rrs_patch_node_find(g,"ab");
+   const rrs_patch_node_t *noise=rrs_patch_node_find(g,"noise");
+   assert(ab && ab->port_count==4);
+   assert(noise && noise->port_count==3);
+   assert(!strcmp(ab->ports[0].id,"A") && ab->ports[0].type==RR_SIGNAL_PCM);
+   assert(!strcmp(ab->ports[2].id,"SELECT") && ab->ports[2].type==RR_SIGNAL_BOOL);
+   assert(!strcmp(noise->ports[1].id,"THRESHOLD") && noise->ports[1].type==RR_SIGNAL_NUMBER);
+   assert(rrs_patch_connect(g,"ab","OUT","noise","IN"));
+   assert(!rrs_patch_connect(g,"noise","OUT","ab","A")); /* cycle */
+   assert(!rrs_patch_ab_switch_add(g,"bad",0,0,RR_SIGNAL_ANY,RR_SIGNAL_BOOL));
+   assert(!rrs_patch_node_find(g,"bad"));
+   assert(rrs_patch_node_remove(g,"ab"));
+   assert(rrs_patch_link_count(g)==0);
    rrs_patch_graph_free(g);
    puts("PASS: reusable C patchbay topology");
    return 0;
