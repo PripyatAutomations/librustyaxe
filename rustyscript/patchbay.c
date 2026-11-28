@@ -107,6 +107,27 @@ bool rrs_patch_port_add(rrs_patch_graph_t *g,const char *id,const char *port,
    g->revision++;
    return true;
 }
+/* Pin schemas are shared by GTK, TUI and script clients: consumers should
+ * create these blocks through the same topology API, not private UI rows. */
+bool rrs_patch_ab_switch_add(rrs_patch_graph_t *g,const char *id,double x,double y,
+                             uint32_t payload_type,uint32_t selector_type) {
+   if (!payload_type || (selector_type!=1 && selector_type!=2) ||
+       !rrs_patch_node_add(g,id,x,y)) { return false; }
+   bool ok=rrs_patch_port_add(g,id,"A",payload_type,RRS_PATCH_INPUT) &&
+      rrs_patch_port_add(g,id,"B",payload_type,RRS_PATCH_INPUT) &&
+      rrs_patch_port_add(g,id,"SELECT",selector_type,RRS_PATCH_INPUT) &&
+      rrs_patch_port_add(g,id,"OUT",payload_type,RRS_PATCH_OUTPUT);
+   if (!ok) { rrs_patch_node_remove(g,id); }
+   return ok;
+}
+bool rrs_patch_noise_gate_add(rrs_patch_graph_t *g,const char *id,double x,double y) {
+   if (!rrs_patch_node_add(g,id,x,y)) { return false; }
+   bool ok=rrs_patch_port_add(g,id,"IN",3,RRS_PATCH_INPUT) &&
+      rrs_patch_port_add(g,id,"THRESHOLD",2,RRS_PATCH_INPUT) &&
+      rrs_patch_port_add(g,id,"OUT",3,RRS_PATCH_OUTPUT);
+   if (!ok) { rrs_patch_node_remove(g,id); }
+   return ok;
+}
 bool rrs_patch_port_remove(rrs_patch_graph_t *g,const char *id,const char *port) {
    size_t i=node_index(g,id);
    if (i==SIZE_MAX) { return false; }
