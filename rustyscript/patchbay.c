@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "patchbay.h"
+#include "signal.gate.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -111,7 +112,8 @@ bool rrs_patch_port_add(rrs_patch_graph_t *g,const char *id,const char *port,
  * create these blocks through the same topology API, not private UI rows. */
 bool rrs_patch_ab_switch_add(rrs_patch_graph_t *g,const char *id,double x,double y,
                              uint32_t payload_type,uint32_t selector_type) {
-   if (!payload_type || (selector_type!=1 && selector_type!=2) ||
+   if (payload_type<RR_SIGNAL_BOOL || payload_type>RR_SIGNAL_STRING ||
+       (selector_type!=RR_SIGNAL_BOOL && selector_type!=RR_SIGNAL_NUMBER) ||
        !rrs_patch_node_add(g,id,x,y)) { return false; }
    bool ok=rrs_patch_port_add(g,id,"A",payload_type,RRS_PATCH_INPUT) &&
       rrs_patch_port_add(g,id,"B",payload_type,RRS_PATCH_INPUT) &&
@@ -122,9 +124,9 @@ bool rrs_patch_ab_switch_add(rrs_patch_graph_t *g,const char *id,double x,double
 }
 bool rrs_patch_noise_gate_add(rrs_patch_graph_t *g,const char *id,double x,double y) {
    if (!rrs_patch_node_add(g,id,x,y)) { return false; }
-   bool ok=rrs_patch_port_add(g,id,"IN",3,RRS_PATCH_INPUT) &&
-      rrs_patch_port_add(g,id,"THRESHOLD",2,RRS_PATCH_INPUT) &&
-      rrs_patch_port_add(g,id,"OUT",3,RRS_PATCH_OUTPUT);
+   bool ok=rrs_patch_port_add(g,id,"IN",RR_SIGNAL_PCM,RRS_PATCH_INPUT) &&
+      rrs_patch_port_add(g,id,"THRESHOLD",RR_SIGNAL_NUMBER,RRS_PATCH_INPUT) &&
+      rrs_patch_port_add(g,id,"OUT",RR_SIGNAL_PCM,RRS_PATCH_OUTPUT);
    if (!ok) { rrs_patch_node_remove(g,id); }
    return ok;
 }
