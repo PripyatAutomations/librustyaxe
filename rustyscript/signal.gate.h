@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <math.h>
 
 /* Transport-neutral pin contract. ANY is resolved by a patch, never a
  * payload type. PTT/COS are semantic roles of Boolean signals. */
@@ -105,4 +106,95 @@ static inline rr_signal_value_t rr_signal_gate_trigger(rr_signal_value_t input,
    if (valid) { memcpy(&enabled,trigger.data,sizeof(enabled)); }
    return rr_signal_gate(input,valid,enabled);
 }
+/* Stateful A/B selector. A valid Boolean selects immediately; a NUMBER
+ * selector uses Schmitt hysteresis: <= off selects A, >= on selects B.
+ * Values between boundaries retain the previous selection. Invalid controls
+ * and absent source data fail closed instead of forwarding a stale payload.
+ * NUMBER values use the shared double precision control wire format. */
+typedef struct {
+   double off_threshold, on_threshold;
+   bool select_b;
+} rr_signal_ab_state_t;
+static inline rr_signal_ab_state_t rr_signal_ab_default(void) {
+   return (rr_signal_ab_state_t){.off_threshold=0.25,.on_threshold=0.75};
+}
+static inline rr_signal_value_t rr_signal_absent(rr_signal_value_t value) {
+   value.valid=false;
+   value.data=NULL;
+   value.bytes=0;
+   return value;
+}
+static inline rr_signal_value_t rr_signal_ab_select(rr_signal_ab_state_t *state,
+                                                   rr_signal_value_t a,
+                                                   rr_signal_value_t b,
+                                                   rr_signal_value_t control) {
+   if (!state || !isfinite(state->off_threshold) ||
+       !isfinite(state->on_threshold) ||
+       state->off_threshold>state->on_threshold ||
+       !rr_signal_pin_compatible(a.pin,b.pin) ||
+       a.pin.type!=b.pin.type || a.pin.type==RR_SIGNAL_ANY ||
+       !control.valid || !control.data) {
+      return rr_signal_absent(a);
+   }
+   if (control.pin.type==RR_SIGNAL_BOOL && control.bytes>=sizeof(bool)) {
+      bool active=false;
+      memcpy(&active,control.data,sizeof(active));
+      state->select_b=active;
+   } else if (control.pin.type==RR_SIGNAL_NUMBER &&
+              control.bytes==sizeof(double)) {
+      double numeric=0.;
+      memcpy(&numeric,control.data,sizeof(numeric));
+      if (!isfinite(numeric)) { return rr_signal_absent(a); }
+      if (numeric>=state->on_threshold) { state->select_b=true; }
+      else if (numeric<=state->off_threshold) { state->select_b=false; }
+   } else {
+      return rr_signal_absent(a);
+   }
+   rr_signal_value_t chosen=state->select_b?b:a;
+   if (!chosen.valid || !chosen.data || !chosen.bytes) {
+      return rr_signal_absent(chosen);
+   }
+   return chosen;
+}
+
+/* Peak-detector PCM16 noise gate. The block's audio output preserves its
+ * input format; the runtime controls attack/release buffering and ramping.
+ * A high threshold opens, a lower threshold closes (hysteresis).
+ * Invalid input and thresholds produce silence, not retained audio. */
+typedef struct {
+   double open_level, close_level; /* normalized PCM peak, 0..1 */
+   bool open;
+} rr_noise_gate_state_t;
+static inline rr_noise_gate_state_t rr_noise_gate_default(void) {
+   return (rr_noise_gate_state_t){.open_level=.05,.close_level=.025};
+}
+static inline bool rr_noise_gate_pcm16(rr_noise_gate_state_t *gate,
+                                      const int16_t *input,int16_t *output,
+                                      size_t samples) {
+   if (!output || (samples && !input)) { return false; }
+   bool configured=gate && isfinite(gate->open_level) &&
+      isfinite(gate->close_level) && gate->close_level>=0. &&
+      gate->open_level>=gate->close_level && gate->open_level<=1.;
+   if (!configured) {
+      if (output) { memset(output,0,samples*sizeof(*output)); }
+      if (gate) { gate->open=false; }
+      return false;
+   }
+   double peak=0.;
+   for (size_t i=0;i<samples;i++) {
+      double amplitude=fabs((double)input[i])/32768.;
+      if (amplitude>peak) { peak=amplitude; }
+   }
+   if (gate->open) {
+      if (peak<gate->close_level) { gate->open=false; }
+   } else if (peak>=gate->open_level) {
+      gate->open=true;
+   }
+   if (samples) {
+      if (gate->open) { memmove(output,input,samples*sizeof(*output)); }
+      else { memset(output,0,samples*sizeof(*output)); }
+   }
+   return true;
+}
+
 #endif
