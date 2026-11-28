@@ -43,12 +43,15 @@ $(BUILD_DIR)/test_control_graph: control.graph.c audio.logic.c tests/test_contro
 	$(CC) $(CPPFLAGS) $(CFLAGS) control.graph.c audio.logic.c tests/test_control_graph.c -o $@
 $(BUILD_DIR)/test_patchbay: patchbay.c tests/test_patchbay.c patchbay.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) patchbay.c tests/test_patchbay.c -o $@
-test: $(BUILD_DIR)/test_syntax $(BUILD_DIR)/test_runtime $(BUILD_DIR)/test_audio_logic $(BUILD_DIR)/test_control_graph $(BUILD_DIR)/test_patchbay
+$(BUILD_DIR)/test_signal_gate: tests/test_signal_gate.c signal.gate.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_signal_gate.c -lm -o $@
+test: $(BUILD_DIR)/test_syntax $(BUILD_DIR)/test_runtime $(BUILD_DIR)/test_audio_logic $(BUILD_DIR)/test_control_graph $(BUILD_DIR)/test_patchbay $(BUILD_DIR)/test_signal_gate
 	$(BUILD_DIR)/test_syntax
 	$(BUILD_DIR)/test_runtime
 	$(BUILD_DIR)/test_audio_logic
 	$(BUILD_DIR)/test_control_graph
 	$(BUILD_DIR)/test_patchbay
+	$(BUILD_DIR)/test_signal_gate
 install: all
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
 	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/$(SONAME)"
