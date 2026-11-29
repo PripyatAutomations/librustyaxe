@@ -475,6 +475,11 @@ static void while_limits_and_control(void) {
    assert(rrs_vm_register_native(vm,"test.record",record,&fixture));
    assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/control",NULL));
    assert(fixture.calls==1 && fixture.last==5);
+   assert(rrs_vm_load(vm,
+      "// rustyscript: while_limit=2\n"
+      "script(\"/small\", { int i=0; while (i < 3) { i++; } })"));
+   assert(!rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/small",NULL));
+   assert(strstr(rrs_vm_error(vm),"2 iterations"));
    assert(!rrs_vm_eval(vm,"break",&value));
    assert(strstr(rrs_vm_error(vm),"outside while"));
    assert(!rrs_vm_eval(vm,"continue",&value));
