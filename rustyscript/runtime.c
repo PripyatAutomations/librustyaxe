@@ -73,6 +73,8 @@ typedef struct {
    rrs_vm_t *vm;
    variable_t *vars;
    bool returning;
+   unsigned loop_depth;
+   enum { RRS_FLOW_NONE, RRS_FLOW_BREAK, RRS_FLOW_CONTINUE } flow;
    bool in_function;
    bool property_separators;
    unsigned dictionary_depth;
@@ -1187,6 +1189,22 @@ static bool increment_assign(eval_t *e,const char *name,char sign) {
    return ok;
 }
 static bool statement(eval_t *e) {
+   if(keyword(e,"break")) {
+      if(!e->loop_depth) {
+         rrs_vm_raise(e->vm,"break outside while loop");
+         return false;
+      }
+      e->flow=RRS_FLOW_BREAK;
+      return true;
+   }
+   if(keyword(e,"continue")) {
+      if(!e->loop_depth) {
+         rrs_vm_raise(e->vm,"continue outside while loop");
+         return false;
+      }
+      e->flow=RRS_FLOW_CONTINUE;
+      return true;
+   }
    if(keyword(e,"while")) {
       /* Retain the condition's source position. Reparse it on each pass,
        * so mutations in the body affect the next iteration. */
@@ -1216,8 +1234,19 @@ static bool statement(eval_t *e) {
             rrs_vm_raise(e->vm,message);
             return false;
          }
-         if(!execute_block(e,true)) { return false; }
+         e->loop_depth++;
+         bool ok=execute_block(e,true);
+         e->loop_depth--;
+         if(!ok) { return false; }
          if(e->returning) { return true; }
+         if(e->flow==RRS_FLOW_BREAK) {
+            e->flow=RRS_FLOW_NONE;
+            return true;
+         }
+         if(e->flow==RRS_FLOW_CONTINUE) {
+            e->flow=RRS_FLOW_NONE;
+            continue;
+         }
       }
    }
    if(keyword(e,"if")) {
@@ -1310,9 +1339,48 @@ static bool statement(eval_t *e) {
    rrs_value_free(result);
    return true;
 }
+/* Skip the unexecuted remainder of a block after return/break/continue.
+ * Respect nested braces, quoted strings, and comments. */
+static bool skip_block_tail(eval_t *e) {
+   unsigned nesting=0;
+   char quote=0;
+   while(ep(e)) {
+      char ch=advance(e);
+      if(quote) {
+         if(ch=='\\\\' && ep(e)) { advance(e); }
+         else if(ch==quote) { quote=0; }
+         continue;
+      }
+      if(ch=='"' || ch=='\\'') { quote=ch; continue; }
+      if(ch=='/' && ep(e)=='/') {
+         while(ep(e) && ep(e)!='\\n') { advance(e); }
+         continue;
+      }
+      if(ch=='#') {
+         while(ep(e) && ep(e)!='\\n') { advance(e); }
+         continue;
+      }
+      if(ch=='/' && ep(e)=='*') {
+         advance(e);
+         while(ep(e) && !(ep(e)=='*' && e->text[e->pos+1]=='/')) {
+            advance(e);
+         }
+         if(!ep(e)) { break; }
+         advance(e);advance(e);
+         continue;
+      }
+      if(ch=='{') { nesting++; }
+      else if(ch=='}') {
+         if(!nesting) { return true; }
+         nesting--;
+      }
+   }
+   rrs_vm_raise(e->vm,"missing }");
+   return false;
+}
 static bool statements(eval_t *e,bool stop_on_brace) {
    if(++e->depth>64){rrs_vm_raise(e->vm,"maximum block depth exceeded");return false;}
-   while(!e->vm->error[0]&&!e->returning) {
+   while(!e->vm->error[0]&&!e->returning&&e->flow==RRS_FLOW_NONE) {
       ws(e);
       if(!ep(e)) {
          e->depth--;
@@ -1327,10 +1395,11 @@ static bool statements(eval_t *e,bool stop_on_brace) {
       if(!statement(e)){e->depth--;return false;}
       if(e->pos==before){rrs_vm_raise(e->vm,"no parser progress");e->depth--;return false;}
    }
-   /* Still consume the remainder of this block after an early return. */
-   if(stop_on_brace) {
-      while(ep(e)&&ep(e)!='}')advance(e);
-      if(ep(e)=='}')advance(e);
+   /* Advance to this block's closing brace without executing other
+    * statements after a return, break or continue. */
+   if(stop_on_brace && !skip_block_tail(e)) {
+      e->depth--;
+      return false;
    }
    e->depth--;
    return !e->vm->error[0];
