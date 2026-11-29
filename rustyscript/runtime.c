@@ -1309,8 +1309,12 @@ bool rrs_vm_eval(rrs_vm_t *vm,const char *source,rrs_value_t **result) {
    ws(&e);
    bool declaration=console_statements(source);
    const char *start=e.text+e.pos;
-   if(!strncmp(start,"if",2) &&
-      (isspace((unsigned char)start[2])||start[2]=='('))declaration=true;
+   if((!strncmp(start,"if",2) &&
+       (isspace((unsigned char)start[2])||start[2]=='(')) ||
+      (!strncmp(start,"while",5) &&
+       (isspace((unsigned char)start[5])||start[5]=='('))) {
+      declaration=true;
+   }
    const char *types[]={"const","int","float","bool","char","dict","auto",NULL};
    for(int i=0;types[i];i++) {
       size_t n=strlen(types[i]);
