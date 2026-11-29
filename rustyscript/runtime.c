@@ -1260,6 +1260,11 @@ bool rrs_vm_eval(rrs_vm_t *vm,const char *source,rrs_value_t **result) {
       ws(&dict_probe);
       if(ep(&dict_probe)=='{')declaration=false;
    }
+   /* Standalone prefix mutations are statements, too. */
+   if(!declaration && (ep(&e)=='+' || ep(&e)=='-') &&
+      e.text[e.pos+1]==ep(&e)) {
+      declaration=true;
+   }
    /* Assignment is a statement; everything else evaluates to a value. */
    if(!declaration) {
       eval_t probe=e;
