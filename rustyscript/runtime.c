@@ -870,9 +870,44 @@ static int precedence(const char *op) {
    if(!strcmp(op,"+")||!strcmp(op,"-"))return 5;
    return 6;
 }
+static bool increment_assign(eval_t *e,const char *name,char sign);
 static rrs_value_t *expr_prec(eval_t *e,int min) {
    ws(e);
    rrs_value_t *lhs=NULL;
+   /* Expression prefix/postfix forms are valid only on named variables.
+    * Prefix returns the new value; postfix returns a copy of the old one. */
+   if((ep(e)=='+' || ep(e)=='-') && e->text[e->pos+1]==ep(e)) {
+      char sign=advance(e);advance(e);
+      char name[192];
+      if(!ident(e,name,sizeof(name))) {
+         rrs_vm_raise(e->vm,"increment requires variable");
+         return NULL;
+      }
+      if(!increment_assign(e,name,sign)) { return NULL; }
+      variable_t *v=find_var(e,name);
+      return v?rrs_value_copy(v->cell->value):NULL;
+   }
+   eval_t probe=*e;
+   char variable_name[192];
+   if(ident(&probe,variable_name,sizeof(variable_name))) {
+      ws(&probe);
+      if((ep(&probe)=='+' || ep(&probe)=='-') &&
+         probe.text[probe.pos+1]==ep(&probe)) {
+         variable_t *v=find_var(e,variable_name);
+         if(!v || !v->cell || !v->cell->value) {
+            rrs_vm_raise(e->vm,"increment requires variable");
+            return NULL;
+         }
+         lhs=rrs_value_copy(v->cell->value);
+         e->pos=probe.pos;
+         e->line=probe.line;
+         char sign=advance(e);advance(e);
+         if(!increment_assign(e,variable_name,sign)) {
+            rrs_value_free(lhs);
+            return NULL;
+         }
+      }
+   }
    if(ep(e)=='!'&&e->text[e->pos+1]!='=') {
       advance(e);rrs_value_t *v=expr_prec(e,7);
       if(v){lhs=rrs_boolean(!rrs_value_bool(v));rrs_value_free(v);}
@@ -880,7 +915,7 @@ static rrs_value_t *expr_prec(eval_t *e,int min) {
       advance(e);rrs_value_t *v=expr_prec(e,7);
       if(v&&numeric(v))lhs=v->type==RRS_INT?rrs_integer(-v->as.integer):rrs_floating(-v->as.real);
       if(v)rrs_value_free(v);
-   } else lhs=primary(e);
+   } else if(!lhs) { lhs=primary(e); }
    while(lhs&&!e->vm->error[0]) {
       ws(e);
       const char *op=NULL;
