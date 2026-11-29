@@ -43,6 +43,7 @@ struct rrs_vm {
    function_def_t *functions;
    size_t function_count;
    unsigned call_depth;
+   unsigned while_limit; /* Per-loop cap; zero means the 1000-iteration default. */
    size_t live_cells,peak_cells,cell_allocations,cell_releases,reference_bindings,gc_collections;
    size_t peak_bytes;
    struct value_cell *cells;
@@ -399,9 +400,102 @@ static int collect(const rrscript_binding_t *b,void *arg) {
    v->count++;
    return 0;
 }
+/* A header comment is deliberately used for interpreter options: existing
+ * script registries and the ordinary RustyScript grammar remain unchanged.
+ * Accepted before the first executable line:
+ *     // rustyscript: while_limit=5000
+ *     # rustyscript: while_limit=5000
+ */
+#define RRS_WHILE_DEFAULT 1000u
+#define RRS_WHILE_MAX 1000000u
+static bool script_while_limit(const char *source,unsigned *limit,char *error,size_t cap) {
+   *limit=RRS_WHILE_DEFAULT;
+   bool seen=false;
+   bool block_comment=false;
+   const char *p=source;
+   unsigned line=0;
+   while(*p) {
+      const char *end=strchr(p,'\n');
+      if(!end) { end=p+strlen(p); }
+      line++;
+      const char *start=p;
+      while(start<end && ( *start==' ' || *start=='\t' || *start=='\r')) { start++; }
+      if(block_comment) {
+         const char *close=NULL;
+         for(const char *q=start;q+1<end;q++) {
+            if(q[0]=='*' && q[1]=='/') { close=q+2; break; }
+         }
+         if(!close) { goto next_line; }
+         block_comment=false;
+         start=close;
+         while(start<end && (*start==' ' || *start=='\t')) { start++; }
+      }
+      if(start==end) { goto next_line; }
+      if(end-start>=2 && start[0]=='/' && start[1]=='*') {
+         block_comment=true;
+         goto next_line;
+      }
+      const char *comment=NULL;
+      if(end-start>=2 && start[0]=='/' && start[1]=='/') { comment=start+2; }
+      else if(*start=='#') { comment=start+1; }
+      else { break; } /* An option after actual script code has no effect. */
+      while(comment<end && (*comment==' ' || *comment=='\t')) { comment++; }
+      const char *tag="rustyscript:";
+      size_t taglen=strlen(tag);
+      if((size_t)(end-comment)<taglen || strncmp(comment,tag,taglen)) {
+         goto next_line;
+      }
+      comment+=taglen;
+      while(comment<end && (*comment==' ' || *comment=='\t')) { comment++; }
+      const char *key="while_limit";
+      size_t keylen=strlen(key);
+      if((size_t)(end-comment)<keylen || strncmp(comment,key,keylen)) {
+         snprintf(error,cap,"line %u: unknown rustyscript directive",line);
+         return false;
+      }
+      comment+=keylen;
+      while(comment<end && (*comment==' ' || *comment=='\t')) { comment++; }
+      if(comment==end || *comment!='=') {
+         snprintf(error,cap,"line %u: expected while_limit=NUMBER",line);
+         return false;
+      }
+      comment++;
+      while(comment<end && (*comment==' ' || *comment=='\t')) { comment++; }
+      unsigned value=0;
+      const char *number=comment;
+      while(comment<end && *comment>='0' && *comment<='9') {
+         unsigned digit=(unsigned)(*comment-'0');
+         if(value>RRS_WHILE_MAX/10u ||
+            (value==RRS_WHILE_MAX/10u && digit>RRS_WHILE_MAX%10u)) {
+            snprintf(error,cap,"line %u: while_limit must be 1..1000000",line);
+            return false;
+         }
+         value=value*10u+digit;
+         comment++;
+      }
+      while(comment<end && (*comment==' ' || *comment=='\t' || *comment=='\r')) { comment++; }
+      if(comment==number || comment!=end || value==0 || seen) {
+         snprintf(error,cap,"line %u: invalid or duplicate while_limit (expected 1..1000000)",line);
+         return false;
+      }
+      *limit=value;
+      seen=true;
+next_line:
+      p=*end?end+1:end;
+   }
+   return true;
+}
 bool rrs_vm_load(rrs_vm_t *vm,const char *source) {
    if(!vm)return false;
    vm->error[0]=0;
+   if(!source) {
+      snprintf(vm->error,sizeof(vm->error),"null source");
+      return false;
+   }
+   unsigned while_limit=RRS_WHILE_DEFAULT;
+   if(!script_while_limit(source,&while_limit,vm->error,sizeof(vm->error))) {
+      return false;
+   }
    rrs_vm_t candidate={.loading_source=source};
    rrscript_error_t err;
    if(rrscript_parse_registrations(source,collect,&candidate,&err)) {
@@ -414,6 +508,7 @@ bool rrs_vm_load(rrs_vm_t *vm,const char *source) {
    free_functions(vm->functions,vm->function_count);
    vm->bindings=candidate.bindings;vm->count=candidate.count;
    vm->functions=candidate.functions;vm->function_count=candidate.function_count;
+   vm->while_limit=while_limit;
    return true;
 }
 size_t rrs_vm_binding_count(const rrs_vm_t *vm){return vm?vm->count:0;}
@@ -1114,8 +1209,11 @@ static bool statement(eval_t *e) {
             return false;
          }
          if(!run) { return execute_block(e,false); }
-         if(++iterations>1000000) {
-            rrs_vm_raise(e->vm,"while loop exceeded 1000000 iterations");
+         unsigned limit=e->vm->while_limit?e->vm->while_limit:RRS_WHILE_DEFAULT;
+         if(++iterations>limit) {
+            char message[128];
+            snprintf(message,sizeof(message),"while loop exceeded %u iterations",limit);
+            rrs_vm_raise(e->vm,message);
             return false;
          }
          if(!execute_block(e,true)) { return false; }
