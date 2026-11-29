@@ -54,6 +54,27 @@ SQLite, async/await, exceptions, and subprocess control are not yet supported.
 The loader checks registration/function braces, but still defers most body
 expression errors until execution.
 
+### While loops
+
+RustyScript supports condition-controlled, braced `while` loops. The
+condition is reevaluated before every iteration, and a false condition
+skips the body entirely. `return` inside a loop exits the containing
+function or event handler.
+
+```c
+int slot = 1;
+while (slot <= 8) {
+    log.info(string.str(slot));
+    slot++;
+}
+```
+
+Loops have a safety limit of 1,000,000 executed iterations per loop to
+prevent a runaway script from blocking the host. As with existing
+`if` blocks, variable declarations currently have function-level scope;
+declare loop-local counters before the loop if their initializer must
+run repeatedly.
+
 ### Arrays
 
 RustyScript supports bounded array literals such as
