@@ -1479,7 +1479,11 @@ bool rrs_vm_eval(rrs_vm_t *vm,const char *source,rrs_value_t **result) {
    if((!strncmp(start,"if",2) &&
        (isspace((unsigned char)start[2])||start[2]=='(')) ||
       (!strncmp(start,"while",5) &&
-       (isspace((unsigned char)start[5])||start[5]=='('))) {
+       (isspace((unsigned char)start[5])||start[5]=='(')) ||
+      (!strncmp(start,"break",5) &&
+       (!start[5] || isspace((unsigned char)start[5]) || start[5]==';')) ||
+      (!strncmp(start,"continue",8) &&
+       (!start[8] || isspace((unsigned char)start[8]) || start[8]==';'))) {
       declaration=true;
    }
    const char *types[]={"const","int","float","bool","char","dict","auto",NULL};
