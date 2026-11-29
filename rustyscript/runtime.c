@@ -885,11 +885,11 @@ static rrs_value_t *expr_prec(eval_t *e,int min) {
       }
       if(!increment_assign(e,name,sign)) { return NULL; }
       variable_t *v=find_var(e,name);
-      return v?rrs_value_copy(v->cell->value):NULL;
+      lhs=v?rrs_value_copy(v->cell->value):NULL;
    }
    eval_t probe=*e;
    char variable_name[192];
-   if(ident(&probe,variable_name,sizeof(variable_name))) {
+   if(!lhs && ident(&probe,variable_name,sizeof(variable_name))) {
       ws(&probe);
       if((ep(&probe)=='+' || ep(&probe)=='-') &&
          probe.text[probe.pos+1]==ep(&probe)) {
@@ -908,10 +908,10 @@ static rrs_value_t *expr_prec(eval_t *e,int min) {
          }
       }
    }
-   if(ep(e)=='!'&&e->text[e->pos+1]!='=') {
+   if(!lhs && ep(e)=='!'&&e->text[e->pos+1]!='=') {
       advance(e);rrs_value_t *v=expr_prec(e,7);
       if(v){lhs=rrs_boolean(!rrs_value_bool(v));rrs_value_free(v);}
-   } else if(ep(e)=='-'&&!isdigit((unsigned char)e->text[e->pos+1])) {
+   } else if(!lhs && ep(e)=='-'&&!isdigit((unsigned char)e->text[e->pos+1])) {
       advance(e);rrs_value_t *v=expr_prec(e,7);
       if(v&&numeric(v))lhs=v->type==RRS_INT?rrs_integer(-v->as.integer):rrs_floating(-v->as.real);
       if(v)rrs_value_free(v);
