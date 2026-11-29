@@ -69,8 +69,19 @@ while (slot <= 8) {
 }
 ```
 
-Loops have a safety limit of 1,000,000 executed iterations per loop to
-prevent a runaway script from blocking the host. As with existing
+By default each while loop is limited to 1,000 executed iterations.
+A script that needs more can request a different cap in a leading comment,
+before any declarations or executable statements:
+
+```c
+// rustyscript: while_limit=5000
+```
+
+The accepted range is 1..1,000,000, and invalid or duplicate directives
+reject the new script without discarding the previously loaded version.
+`break` exits the innermost while loop, and `continue` proceeds to its
+next condition evaluation. Neither is permitted outside a loop.
+The cap counts iterations of each loop independently. As with existing
 `if` blocks, variable declarations currently have function-level scope;
 declare loop-local counters before the loop if their initializer must
 run repeatedly.
