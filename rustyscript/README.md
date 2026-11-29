@@ -85,6 +85,23 @@ a = 40;          // allowed
 view = 50;       // error
 ```
 
+Compound assignment and increment/decrement operate on mutable numeric
+variables and honor managed references and `const` in the same way as `=`.
+`+=` also concatenates strings; `/=` follows the existing floating-point
+division semantics. The prefix form returns the updated value and postfix
+returns the previous value when used in an expression.
+
+```c
+int slot = 1;
+slot++;
+++slot;
+slot += 3;
+slot -= 1;
+slot *= 2;
+slot /= 2;
+int previous = slot--;
+```
+
 `const` makes a binding read-only, not its target globally immutable.
 Mutable references cannot bind to const sources; const references cannot
 be rebound. No pointers or addresses are exposed.
