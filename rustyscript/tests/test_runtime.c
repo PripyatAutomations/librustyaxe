@@ -484,6 +484,9 @@ static void while_limits_and_control(void) {
    assert(strstr(rrs_vm_error(vm),"outside while"));
    assert(!rrs_vm_eval(vm,"continue",&value));
    assert(strstr(rrs_vm_error(vm),"outside while"));
+   /* The /small script set a per-loop cap of 2. Restore the default
+    * before checking an outer loop that legitimately runs three times. */
+   assert(rrs_vm_load(vm,"script(\"/nested\", { })"));
    /* Inner break must leave the outer while running. */
    assert(rrs_vm_eval(vm,
       "int outer2 = 0; int inner2 = 0; int total2 = 0;"
