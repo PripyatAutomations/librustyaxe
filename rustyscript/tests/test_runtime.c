@@ -432,10 +432,69 @@ static void while_loops(void) {
    rrs_value_free(value);
    assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/loop",NULL));
    assert(!rrs_vm_eval(vm,"while (true) { }",&value));
-   assert(strstr(rrs_vm_error(vm),"1000000 iterations"));
+   assert(strstr(rrs_vm_error(vm),"1000 iterations"));
+   rrs_vm_free(vm);
+}
+static void while_limits_and_control(void) {
+   rrs_vm_t *vm=rrs_vm_new();
+   assert(vm);
+   rrs_value_t *value=NULL;
+   /* Without a header, a loop stops after 1000 iterations. */
+   assert(!rrs_vm_eval(vm,"int i = 0; while (i < 1001) { i++; }",&value));
+   assert(strstr(rrs_vm_error(vm),"1000 iterations"));
+   assert(rrs_vm_load(vm,
+      "// rustyscript: while_limit=3000\n"
+      "script(\"/many\", { int n = 0; while (n < 2000) { n++; } })"));
+   assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/many",NULL));
+   /* Bad limits must not replace the previously working script. */
+   assert(!rrs_vm_load(vm,
+      "// rustyscript: while_limit=1000001\n"
+      "script(\"/new\", { })"));
+   assert(strstr(rrs_vm_error(vm),"while_limit"));
+   assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/many",NULL));
+   assert(!rrs_vm_load(vm,
+      "// rustyscript: while_limit=0\n"
+      "script(\"/new\", { })"));
+   assert(!rrs_vm_load(vm,
+      "// rustyscript: while_limit=2500\n"
+      "# rustyscript: while_limit=2501\n"
+      "script(\"/new\", { })"));
+   assert(rrs_vm_load(vm,
+      "# rustyscript: while_limit=1500\n"
+      "script(\"/control\", {"
+      "  int i = 0; int hits = 0;"
+      "  while (i < 10) {"
+      "    i++;"
+      "    if (i == 3) { continue; }"
+      "    if (i == 7) { break; }"
+      "    hits++;"
+      "  }"
+      "  test.record(hits);"
+      "})"));
+   fixture_t fixture={0};
+   assert(rrs_vm_register_native(vm,"test.record",record,&fixture));
+   assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/control",NULL));
+   assert(fixture.calls==1 && fixture.last==5);
+   assert(!rrs_vm_eval(vm,"break",&value));
+   assert(strstr(rrs_vm_error(vm),"outside while"));
+   assert(!rrs_vm_eval(vm,"continue",&value));
+   assert(strstr(rrs_vm_error(vm),"outside while"));
+   /* Inner break must leave the outer while running. */
+   assert(rrs_vm_eval(vm,
+      "int outer2 = 0; int inner2 = 0; int total2 = 0;"
+      "while (outer2 < 3) {"
+      "  inner2 = 0;"
+      "  while (inner2 < 5) { inner2++; if (inner2 == 2) { break; } }"
+      "  total2 += inner2; outer2++;"
+      "}",&value));
+   rrs_value_free(value);
+   assert(rrs_vm_eval(vm,"total2",&value));
+   assert(rrs_value_int(value)==6);
+   rrs_value_free(value);
    rrs_vm_free(vm);
 }
 int main(void) {
+   while_limits_and_control();
    while_loops();
    compound_assignment();
    anonymous_dicts();
