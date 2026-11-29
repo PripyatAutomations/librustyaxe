@@ -352,7 +352,44 @@ static void anonymous_dicts(void) {
    rrs_value_free(v);
    rrs_vm_free(vm);
 }
+static void compound_assignment(void) {
+   rrs_vm_t *vm=rrs_vm_new();
+   assert(vm);
+   rrs_value_t *value=NULL;
+   assert(rrs_vm_eval(vm,"int slot = 1; slot++; ++slot; slot += 3; slot -= 2; slot *= 4; slot /= 2",&value));
+   rrs_value_free(value);
+   assert(rrs_vm_eval(vm,"slot",&value));
+   assert(rrs_value_type(value)==RRS_FLOAT);
+   assert(rrs_value_float(value)==8.);
+   rrs_value_free(value);
+
+   assert(rrs_vm_eval(vm,"int count = 10; int alias := count; alias--; --count; alias += 5",&value));
+   rrs_value_free(value);
+   assert(rrs_vm_eval(vm,"count",&value));
+   assert(rrs_value_int(value)==13);
+   rrs_value_free(value);
+
+   assert(rrs_vm_eval(vm,"float scale = 1.5; scale++; ++scale; scale *= 2; scale /= 5",&value));
+   rrs_value_free(value);
+   assert(rrs_vm_eval(vm,"scale",&value));
+   assert(rrs_value_float(value)==1.4);
+   rrs_value_free(value);
+
+   assert(rrs_vm_eval(vm,"const int fixed = 4",&value));
+   rrs_value_free(value);
+   assert(!rrs_vm_eval(vm,"fixed += 2",&value));
+   assert(strstr(rrs_vm_error(vm),"const"));
+   assert(!rrs_vm_eval(vm,"fixed++",&value));
+   assert(strstr(rrs_vm_error(vm),"const"));
+   assert(!rrs_vm_eval(vm,"count /= 0",&value));
+   assert(strstr(rrs_vm_error(vm),"division by zero"));
+   assert(rrs_vm_eval(vm,"count",&value));
+   assert(rrs_value_int(value)==13);
+   rrs_value_free(value);
+   rrs_vm_free(vm);
+}
 int main(void) {
+   compound_assignment();
    anonymous_dicts();
    property_blocks();
    syntax_and_invocation();
