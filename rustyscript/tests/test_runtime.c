@@ -406,9 +406,9 @@ static void while_loops(void) {
    assert(rrs_value_int(value)==10);
    rrs_value_free(value);
    assert(rrs_vm_eval(vm,
-      "int outer = 0; int pairs = 0; "
+      "int outer = 0; int inner = 0; int pairs = 0; "
       "while (outer < 3) { "
-      "  int inner = 0; "
+      "  inner = 0; "
       "  while (inner < 2) { pairs++; inner++; } "
       "  outer++; "
       "}",&value));
