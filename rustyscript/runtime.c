@@ -1007,6 +1007,55 @@ static bool update_properties(eval_t *e,const char *name) {
    rrs_value_free(copy);
    return ok;
 }
+/* Compound writes use the ordinary assignment path so managed aliases,
+ * const bindings and memory accounting retain their existing semantics. */
+static bool compound_assign(eval_t *e,const char *name,char op) {
+   variable_t *v=find_var(e,name);
+   if(!v || !v->cell || !v->cell->value) {
+      rrs_vm_raise(e->vm,"compound assignment to undeclared variable");
+      return false;
+   }
+   if(v->read_only) {
+      rrs_vm_raise(e->vm,"assignment to const variable");
+      return false;
+   }
+   rrs_value_t *rhs=expression(e);
+   if(!rhs) { return false; }
+   rrs_value_t *lhs=rrs_value_copy(v->cell->value);
+   char operator_name[2]={op,0};
+   rrs_value_t *value=binary(e,lhs,rhs,operator_name);
+   if(!value) { return false; }
+   bool ok=set_var(e,name,value,false);
+   rrs_value_free(value);
+   return ok;
+}
+static bool increment_assign(eval_t *e,const char *name,char sign) {
+   variable_t *v=find_var(e,name);
+   if(!v || !v->cell || !v->cell->value || !numeric(v->cell->value)) {
+      rrs_vm_raise(e->vm,"increment requires numeric variable");
+      return false;
+   }
+   if(v->read_only) {
+      rrs_vm_raise(e->vm,"assignment to const variable");
+      return false;
+   }
+   rrs_value_t *old=v->cell->value;
+   rrs_value_t *next=NULL;
+   if(old->type==RRS_INT) {
+      int64_t value;
+      if(__builtin_add_overflow(old->as.integer,sign=='+'?1:-1,&value)) {
+         rrs_vm_raise(e->vm,"integer increment overflow");
+         return false;
+      }
+      next=rrs_integer(value);
+   } else {
+      next=rrs_floating(old->as.real+(sign=='+'?1.:-1.));
+   }
+   if(!next) { return false; }
+   bool ok=set_var(e,name,next,false);
+   rrs_value_free(next);
+   return ok;
+}
 static bool statement(eval_t *e) {
    if(keyword(e,"if")) {
       if(!match(e,'(')){rrs_vm_raise(e->vm,"expected (");return false;}
@@ -1042,8 +1091,17 @@ static bool statement(eval_t *e) {
       for(int i=0;i<2 && match(e,'[');i++)
          if(!match(e,']')){rrs_vm_raise(e->vm,"expected ]");return false;}
    }
+   /* Prefix ++/-- are accepted as standalone mutation statements. */
+   ws(e);
+   char prefix=0;
+   if(!declaration && (ep(e)=='+' || ep(e)=='-') &&
+      e->text[e->pos+1]==ep(e)) {
+      prefix=advance(e);
+      advance(e);
+   }
    char name[192];
    if(!ident(e,name,sizeof(name))){rrs_vm_raise(e->vm,"expected statement");return false;}
+   if(prefix) { return increment_assign(e,name,prefix); }
    if(declaration) {
       for(int i=0;i<2 && match(e,'[');i++)
          if(!match(e,']')){rrs_vm_raise(e->vm,"expected ]");return false;}
@@ -1052,13 +1110,13 @@ static bool statement(eval_t *e) {
    if(!declaration&&((ep(e)=='+'&&e->text[e->pos+1]=='+')||
                      (ep(e)=='-'&&e->text[e->pos+1]=='-'))) {
       char sign=advance(e);advance(e);
-      variable_t *v=find_var(e,name);
-      if(!v||!v->cell->value||v->cell->value->type!=RRS_INT) {
-         rrs_vm_raise(e->vm,"increment requires integer variable");return false;
-      }
-      rrs_value_t *next=rrs_integer(v->cell->value->as.integer+(sign=='+'?1:-1));
-      if(!next)return false;
-      bool ok=set_var(e,name,next,false);rrs_value_free(next);return ok;
+      return increment_assign(e,name,sign);
+   }
+   if(!declaration && (ep(e)=='+' || ep(e)=='-' ||
+                        ep(e)=='*' || ep(e)=='/') &&
+      e->text[e->pos+1]=='=') {
+      char op=advance(e);advance(e);
+      return compound_assign(e,name,op);
    }
    if(!declaration&&ep(e)=='.'&&e->text[e->pos+1]=='=') {
       advance(e);advance(e);
@@ -1209,7 +1267,11 @@ bool rrs_vm_eval(rrs_vm_t *vm,const char *source,rrs_value_t **result) {
       if(ident(&probe,name,sizeof(name))) {
          ws(&probe);
          if((ep(&probe)=='='&&probe.text[probe.pos+1]!='=') ||
-            ((ep(&probe)==':'||ep(&probe)=='.')&&probe.text[probe.pos+1]=='='))
+            ((ep(&probe)==':'||ep(&probe)=='.'||ep(&probe)=='+'||
+              ep(&probe)=='-'||ep(&probe)=='*'||ep(&probe)=='/')&&
+             probe.text[probe.pos+1]=='=') ||
+            ((ep(&probe)=='+'||ep(&probe)=='-')&&
+             probe.text[probe.pos+1]==ep(&probe)))
             declaration=true;
       }
       e.pos=0;e.line=1;
