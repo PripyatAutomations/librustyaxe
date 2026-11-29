@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <fcntl.h>
 #include <time.h>
 #include <termios.h>
 #include <string.h>
@@ -37,6 +38,27 @@ extern int tui_cursor_pos;
 // Is the TUI enabled?
 bool tui_is_enabled = true;
 static bool cfg_tui_use_mouse;
+static bool tui_mouse_tracking_owned;
+static void tui_mouse_set(bool enable) {
+   static const char enable_modes[]="\033[?1000h\033[?1002h\033[?1006h";
+   static const char disable_modes[]="\033[?1000l\033[?1002l\033[?1003l"
+                                     "\033[?1006l\033[?1015l\033[?1005l";
+   const char *sequence=enable?enable_modes:disable_modes;
+   size_t length=strlen(sequence);
+   /* Terminal state belongs to the controlling tty, never stdout: GTK
+    * callers may redirect output or start with no terminal at all. */
+   int fd=open("/dev/tty",O_WRONLY|O_NOCTTY);
+   if(fd<0) { return; }
+   size_t done=0;
+   while(done<length) {
+      ssize_t n=write(fd,sequence+done,length-done);
+      if(n<0 && errno==EINTR) { continue; }
+      if(n<=0) { break; }
+      done+=(size_t)n;
+   }
+   close(fd);
+   tui_mouse_tracking_owned=enable && done==length;
+}
 
 // These get updated by update_term_size() on SIGWINCH (terminal resize) and in
 // tui_init()
@@ -360,9 +382,8 @@ bool tui_init(void) {
    tui_redraw_screen();
 
    /* libtermkey owns mouse input; only terminal mode negotiation is raw. */
-   if(cfg_tui_use_mouse){
-      fputs("\033[?1000h\033[?1002h\033[?1006h",stdout);
-      fflush(stdout);
+   if(cfg_tui_use_mouse) {
+      tui_mouse_set(true);
    }
    return false;
 }
@@ -392,10 +413,14 @@ bool tui_fini(void) {
 
    /* termkey must stop before termios is restored.  Older shutdown ordering restored cooked mode first, then termkey restored its raw-mode snapshot. */
    tui_keys_fini();
-   if(cfg_tui_use_mouse){fputs("\033[?1006l\033[?1002l\033[?1000l",stdout);fflush(stdout);}
    tui_raw_mode(false);
    /* Backend restores the pre-newterm shell snapshot last. */
    rrui_render_fini();
+   /* Reset after ncurses finalizes, so its terminal teardown cannot
+    * accidentally undo our xterm mouse-mode cleanup. */
+   if(tui_mouse_tracking_owned) {
+      tui_mouse_set(false);
+   }
 
    tui_window_fini();
    tui_render_unlock();
