@@ -362,6 +362,12 @@ static void compound_assignment(void) {
    assert(rrs_value_type(value)==RRS_FLOAT);
    assert(rrs_value_float(value)==8.);
    rrs_value_free(value);
+   assert(rrs_vm_eval(vm,"(slot++ + ++slot)",&value));
+   assert(rrs_value_float(value)==18.);
+   rrs_value_free(value);
+   assert(rrs_vm_eval(vm,"slot",&value));
+   assert(rrs_value_float(value)==10.);
+   rrs_value_free(value);
 
    assert(rrs_vm_eval(vm,"int count = 10; int alias := count; alias--; --count; alias += 5",&value));
    rrs_value_free(value);
