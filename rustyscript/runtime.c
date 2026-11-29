@@ -1347,17 +1347,17 @@ static bool skip_block_tail(eval_t *e) {
    while(ep(e)) {
       char ch=advance(e);
       if(quote) {
-         if(ch=='\\\\' && ep(e)) { advance(e); }
+         if(ch=='\\' && ep(e)) { advance(e); }
          else if(ch==quote) { quote=0; }
          continue;
       }
-      if(ch=='"' || ch=='\\'') { quote=ch; continue; }
+      if(ch=='"' || ch=='\'') { quote=ch; continue; }
       if(ch=='/' && ep(e)=='/') {
-         while(ep(e) && ep(e)!='\\n') { advance(e); }
+         while(ep(e) && ep(e)!='\n') { advance(e); }
          continue;
       }
       if(ch=='#') {
-         while(ep(e) && ep(e)!='\\n') { advance(e); }
+         while(ep(e) && ep(e)!='\n') { advance(e); }
          continue;
       }
       if(ch=='/' && ep(e)=='*') {
