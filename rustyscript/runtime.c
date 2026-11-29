@@ -1092,6 +1092,36 @@ static bool increment_assign(eval_t *e,const char *name,char sign) {
    return ok;
 }
 static bool statement(eval_t *e) {
+   if(keyword(e,"while")) {
+      /* Retain the condition's source position. Reparse it on each pass,
+       * so mutations in the body affect the next iteration. */
+      size_t condition_pos=e->pos;
+      unsigned condition_line=e->line;
+      unsigned iterations=0;
+      for(;;) {
+         e->pos=condition_pos;
+         e->line=condition_line;
+         if(!match(e,'(')) {
+            rrs_vm_raise(e->vm,"expected ( after while");
+            return false;
+         }
+         rrs_value_t *condition=expression(e);
+         if(!condition) { return false; }
+         bool run=rrs_value_bool(condition);
+         rrs_value_free(condition);
+         if(!match(e,')')) {
+            rrs_vm_raise(e->vm,"expected ) after while condition");
+            return false;
+         }
+         if(!run) { return execute_block(e,false); }
+         if(++iterations>1000000) {
+            rrs_vm_raise(e->vm,"while loop exceeded 1000000 iterations");
+            return false;
+         }
+         if(!execute_block(e,true)) { return false; }
+         if(e->returning) { return true; }
+      }
+   }
    if(keyword(e,"if")) {
       if(!match(e,'(')){rrs_vm_raise(e->vm,"expected (");return false;}
       rrs_value_t *condition=expression(e);
