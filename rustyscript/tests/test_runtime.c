@@ -394,7 +394,49 @@ static void compound_assignment(void) {
    rrs_value_free(value);
    rrs_vm_free(vm);
 }
+static void while_loops(void) {
+   rrs_vm_t *vm=rrs_vm_new();
+   assert(vm);
+   rrs_value_t *value=NULL;
+   assert(rrs_vm_eval(vm,
+      "int n = 0; int total = 0; "
+      "while (n < 5) { total += n; n++; }",&value));
+   rrs_value_free(value);
+   assert(rrs_vm_eval(vm,"total",&value));
+   assert(rrs_value_int(value)==10);
+   rrs_value_free(value);
+   assert(rrs_vm_eval(vm,
+      "int outer = 0; int pairs = 0; "
+      "while (outer < 3) { "
+      "  int inner = 0; "
+      "  while (inner < 2) { pairs++; inner++; } "
+      "  outer++; "
+      "}",&value));
+   rrs_value_free(value);
+   assert(rrs_vm_eval(vm,"pairs",&value));
+   assert(rrs_value_int(value)==6);
+   rrs_value_free(value);
+   assert(rrs_vm_eval(vm,"while (false) { total += 100; }",&value));
+   rrs_value_free(value);
+   assert(rrs_vm_eval(vm,"total",&value));
+   assert(rrs_value_int(value)==10);
+   rrs_value_free(value);
+   assert(rrs_vm_load(vm,
+      "int stop_at(int n) { "
+      "  while (n > 0) { if (n == 3) { return n; } n--; } "
+      "  return 0; "
+      "} "
+      "script(\"/loop\", { int x = 0; while (x < 4) { x++; } })"));
+   assert(rrs_vm_eval(vm,"stop_at(5)",&value));
+   assert(rrs_value_int(value)==3);
+   rrs_value_free(value);
+   assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/loop",NULL));
+   assert(!rrs_vm_eval(vm,"while (true) { }",&value));
+   assert(strstr(rrs_vm_error(vm),"1000000 iterations"));
+   rrs_vm_free(vm);
+}
 int main(void) {
+   while_loops();
    compound_assignment();
    anonymous_dicts();
    property_blocks();
