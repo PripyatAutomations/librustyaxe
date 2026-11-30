@@ -24,6 +24,11 @@ static void test_inspect_undo_mute(void) {
    assert(rrs_patch_port_metadata(g,"PTT","out",RR_SIGNAL_ROLE_PTT,
                                    "state",false,0,0));
    assert(!rrs_patch_port_metadata(g,"PTT","out",0,"x",true,2,1));
+   assert(rrs_patch_port_metadata(g,"radio","in",RR_SIGNAL_ROLE_COS,
+                                   "state",false,0,0));
+   assert(!rrs_patch_connect(g,"PTT","out","radio","in"));
+   assert(rrs_patch_port_metadata(g,"radio","in",RR_SIGNAL_ROLE_PTT,
+                                   "state",false,0,0));
    assert(rrs_patch_connect(g,"PTT","out","radio","in"));
    rrs_patch_port_info_t pin={0};
    assert(rrs_patch_port_inspect(g,"PTT","out",&pin));

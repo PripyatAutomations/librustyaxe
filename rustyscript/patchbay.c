@@ -253,6 +253,21 @@ bool rrs_patch_port_metadata(rrs_patch_graph_t *g,const char *id,
    size_t p=port_index(&g->node[i],port);
    if (p==SIZE_MAX) { return false; }
    rrs_patch_port_t *pin=&g->node[i].ports[p];
+   if (role && pin->type && pin->type!=RR_SIGNAL_BOOL) { return false; }
+   if (role) {
+      for (size_t j=0;j<g->links;j++) {
+         const rrs_patch_link_t *w=&g->link[j];
+         bool source=!strcmp(w->from,id) && !strcmp(w->out,port);
+         bool target=!strcmp(w->to,id) && !strcmp(w->in,port);
+         if (!source && !target) { continue; }
+         size_t other=node_index(g,source?w->to:w->from);
+         size_t other_pin=other==SIZE_MAX?SIZE_MAX:
+            port_index(&g->node[other],source?w->in:w->out);
+         if (other_pin==SIZE_MAX) { continue; }
+         uint32_t other_role=g->node[other].ports[other_pin].role;
+         if (other_role && other_role!=role) { return false; }
+      }
+   }
    /* Trunk pins inherit payload type and direction dynamically. Their
     * semantic metadata belongs to the circuit pair, not one endpoint. */
    size_t peer=peer_index(g,i);
@@ -367,7 +382,10 @@ bool rrs_patch_connect(rrs_patch_graph_t *g,const char *from,const char *out,
    if (bind_src && bind_dst) { return false; }
    if ((!bind_src && src->direction!=RRS_PATCH_OUTPUT) ||
        (!bind_dst && dst->direction!=RRS_PATCH_INPUT) ||
-       (!bind_src && !bind_dst && src->type!=dst->type)) { return false; }
+       (!bind_src && !bind_dst && src->type!=dst->type) ||
+       (src->role && dst->role && src->role!=dst->role) ||
+       ((src->role || dst->role) &&
+        ((bind_src?dst->type:src->type)!=RR_SIGNAL_BOOL))) { return false; }
    for (size_t i=0;i<g->links;i++) {
       if (link_has(&g->link[i],from,out,to,in)) { return false; }
    }
