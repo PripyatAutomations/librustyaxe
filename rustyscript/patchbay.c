@@ -127,6 +127,7 @@ static void trunk_refresh(rrs_patch_graph_t *g) {
              port_connected(g,b->id,b->ports[p].id)) { p++; continue; }
          if (!spare) {
             a->ports[p].type=b->ports[p].type=0;
+            a->ports[p].role=b->ports[p].role=0;
             a->ports[p].direction=b->ports[p].direction=RRS_PATCH_UNBOUND;
             spare=true;
             p++;
@@ -362,9 +363,10 @@ static bool reaches_input(const rrs_patch_graph_t *g,size_t n,size_t p,
    return false;
 }
 static void trunk_bind(rrs_patch_graph_t *g,size_t n,size_t p,uint32_t type,
-                       rrs_patch_direction_t direction) {
+                       uint32_t role,rrs_patch_direction_t direction) {
    size_t peer=peer_index(g,n);
    g->node[n].ports[p].type=g->node[peer].ports[p].type=type;
+   g->node[n].ports[p].role=g->node[peer].ports[p].role=role;
    g->node[n].ports[p].direction=direction;
    g->node[peer].ports[p].direction=direction==RRS_PATCH_UNBOUND ? direction :
       direction==RRS_PATCH_INPUT ? RRS_PATCH_OUTPUT : RRS_PATCH_INPUT;
@@ -389,13 +391,22 @@ bool rrs_patch_connect(rrs_patch_graph_t *g,const char *from,const char *out,
    for (size_t i=0;i<g->links;i++) {
       if (link_has(&g->link[i],from,out,to,in)) { return false; }
    }
-   if (bind_src) { trunk_bind(g,a,p,dst->type,RRS_PATCH_OUTPUT); }
-   if (bind_dst) { trunk_bind(g,b,q,src->type,RRS_PATCH_INPUT); }
+   if (bind_src) { trunk_bind(g,a,p,dst->type,dst->role,RRS_PATCH_OUTPUT); }
+   if (bind_dst) { trunk_bind(g,b,q,src->type,src->role,RRS_PATCH_INPUT); }
    bool seen[RRS_PATCH_MAX_NODES][RRS_PATCH_MAX_PORTS]={0};
    if (reaches_input(g,b,q,a,p,seen)) {
-      if (bind_src) { trunk_bind(g,a,p,0,RRS_PATCH_UNBOUND); }
-      if (bind_dst) { trunk_bind(g,b,q,0,RRS_PATCH_UNBOUND); }
+      if (bind_src) { trunk_bind(g,a,p,0,0,RRS_PATCH_UNBOUND); }
+      if (bind_dst) { trunk_bind(g,b,q,0,0,RRS_PATCH_UNBOUND); }
       return false;
+   }
+   /* A role established on the second side must also lock the paired
+    * trunk circuit. Never reinterpret a PTT circuit as COS. */
+   size_t source_peer=peer_index(g,a),sink_peer=peer_index(g,b);
+   if (source_peer!=SIZE_MAX && !g->node[a].ports[p].role && dst->role) {
+      g->node[a].ports[p].role=g->node[source_peer].ports[p].role=dst->role;
+   }
+   if (sink_peer!=SIZE_MAX && !g->node[b].ports[q].role && src->role) {
+      g->node[b].ports[q].role=g->node[sink_peer].ports[q].role=src->role;
    }
    rrs_patch_link_t *w=&g->link[g->links++];
    *w=(rrs_patch_link_t){0};

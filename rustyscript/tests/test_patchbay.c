@@ -96,6 +96,33 @@ static void test_trunk(void) {
    assert(rrs_patch_link_count(g)==0);
    rrs_patch_graph_free(g);
 }
+static void test_trunk_ptt_role(void) {
+   rrs_patch_graph_t *g=rrs_patch_graph_new();
+   assert(g);
+   assert(rrs_patch_node_add(g,"ptt",0,0));
+   assert(rrs_patch_port_add(g,"ptt","out",RR_SIGNAL_BOOL,RRS_PATCH_OUTPUT));
+   assert(rrs_patch_port_metadata(g,"ptt","out",RR_SIGNAL_ROLE_PTT,"state",false,0,0));
+   assert(rrs_patch_node_add(g,"cos",0,0));
+   assert(rrs_patch_port_add(g,"cos","in",RR_SIGNAL_BOOL,RRS_PATCH_INPUT));
+   assert(rrs_patch_port_metadata(g,"cos","in",RR_SIGNAL_ROLE_COS,"state",false,0,0));
+   assert(rrs_patch_node_add(g,"rig",0,0));
+   assert(rrs_patch_port_add(g,"rig","in",RR_SIGNAL_BOOL,RRS_PATCH_INPUT));
+   assert(rrs_patch_port_metadata(g,"rig","in",RR_SIGNAL_ROLE_PTT,"state",false,0,0));
+   assert(rrs_patch_trunk_add(g,"A",0,0,"B",1,1));
+   assert(rrs_patch_connect(g,"ptt","out","A","P1"));
+   rrs_patch_port_info_t pin;
+   assert(rrs_patch_port_inspect(g,"B","P1",&pin));
+   assert(pin.port.role==RR_SIGNAL_ROLE_PTT);
+   assert(!rrs_patch_connect(g,"B","P1","cos","in"));
+   assert(rrs_patch_connect(g,"B","P1","rig","in"));
+   assert(rrs_patch_disconnect(g,"ptt","out","A","P1"));
+   assert(rrs_patch_port_inspect(g,"B","P1",&pin));
+   assert(pin.port.role==RR_SIGNAL_ROLE_PTT);
+   assert(rrs_patch_disconnect(g,"B","P1","rig","in"));
+   assert(rrs_patch_port_inspect(g,"B","P1",&pin));
+   assert(pin.port.role==RR_SIGNAL_ROLE_GENERIC);
+   rrs_patch_graph_free(g);
+}
 static void test_trunk_capacity(void) {
    rrs_patch_graph_t *g=rrs_patch_graph_new();
    assert(g);
@@ -122,6 +149,7 @@ static void test_trunk_capacity(void) {
 int main(void) {
    test_inspect_undo_mute();
    test_trunk();
+   test_trunk_ptt_role();
    test_trunk_capacity();
    rrs_patch_graph_t *g=rrs_patch_graph_new();
    assert(g);
