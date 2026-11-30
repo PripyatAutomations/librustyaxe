@@ -14,7 +14,56 @@ static bool receive_value(const rrs_patch_link_t *link,rrs_patch_value_t v,void 
    d->count++;
    return true;
 }
+static void test_trunk(void) {
+   rrs_patch_graph_t *g=rrs_patch_graph_new();
+   assert(g);
+   assert(rrs_patch_node_add(g,"src",0,0));
+   assert(rrs_patch_port_add(g,"src","out",1,RRS_PATCH_OUTPUT));
+   assert(rrs_patch_port_add(g,"src","return",2,RRS_PATCH_INPUT));
+   assert(rrs_patch_node_add(g,"dst",0,0));
+   assert(rrs_patch_port_add(g,"dst","in",1,RRS_PATCH_INPUT));
+   assert(rrs_patch_port_add(g,"dst","out",2,RRS_PATCH_OUTPUT));
+   assert(rrs_patch_node_add(g,"monitor",0,0));
+   assert(rrs_patch_port_add(g,"monitor","in",1,RRS_PATCH_INPUT));
+   assert(rrs_patch_trunk_add(g,"A",0,0,"B",10,10));
+   assert(!strcmp(rrs_patch_trunk_peer(g,"A"),"B"));
+   assert(!strcmp(rrs_patch_trunk_peer(g,"B"),"A"));
+   assert(rrs_patch_node_find(g,"A")->port_count==1);
+   assert(rrs_patch_node_find(g,"B")->ports[0].direction==RRS_PATCH_UNBOUND);
+   assert(rrs_patch_connect(g,"src","out","A","P1"));
+   assert(rrs_patch_node_find(g,"A")->port_count==2);
+   assert(rrs_patch_node_find(g,"B")->ports[0].type==1);
+   assert(rrs_patch_node_find(g,"B")->ports[0].direction==RRS_PATCH_OUTPUT);
+   assert(rrs_patch_connect(g,"B","P1","dst","in"));
+   assert(rrs_patch_connect(g,"B","P1","monitor","in"));
+   /* Start a different circuit from the destination side. */
+   assert(rrs_patch_connect(g,"A","P2","src","return"));
+   assert(rrs_patch_node_find(g,"A")->port_count==3);
+   assert(rrs_patch_node_find(g,"B")->ports[1].direction==RRS_PATCH_INPUT);
+   /* A return path through two ordinary processors is a real cycle. */
+   assert(!rrs_patch_connect(g,"dst","out","B","P2"));
+   assert(rrs_patch_node_find(g,"B")->ports[1].type==2);
+   assert(!rrs_patch_connect(g,"B","P1","src","return"));
+   int sample=17;
+   delivery_t d={0};
+   rrs_patch_value_t value={.type=1,.valid=true,.data=&sample,.bytes=sizeof(sample)};
+   assert(rrs_patch_emit(g,"src","out",value,receive_value,&d)==2);
+   assert(d.count==2 && d.value==17);
+   assert(rrs_patch_disconnect(g,"B","P1","monitor","in"));
+   assert(rrs_patch_emit(g,"src","out",value,receive_value,&d)==1);
+   assert(rrs_patch_disconnect(g,"src","out","A","P1"));
+   assert(rrs_patch_node_find(g,"A")->ports[0].type==1);
+   assert(rrs_patch_disconnect(g,"B","P1","dst","in"));
+   assert(rrs_patch_node_find(g,"A")->port_count==2);
+   assert(rrs_patch_node_find(g,"B")->ports[0].type==0);
+   assert(!strcmp(rrs_patch_node_find(g,"A")->ports[1].id,"P2"));
+   assert(rrs_patch_node_remove(g,"B"));
+   assert(!rrs_patch_node_find(g,"A") && !rrs_patch_node_find(g,"B"));
+   assert(rrs_patch_link_count(g)==0);
+   rrs_patch_graph_free(g);
+}
 int main(void) {
+   test_trunk();
    rrs_patch_graph_t *g=rrs_patch_graph_new();
    assert(g);
    assert(rrs_patch_node_add(g,"source",10,20));

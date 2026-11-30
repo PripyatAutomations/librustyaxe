@@ -3,11 +3,13 @@
 #include "signal.gate.h"
 #include <math.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 struct rrs_patch_graph {
    size_t nodes,links;
    uint64_t revision;
    rrs_patch_node_t node[RRS_PATCH_MAX_NODES];
+   char peer[RRS_PATCH_MAX_NODES][RRS_PATCH_NAME_MAX];
    rrs_patch_link_t link[RRS_PATCH_MAX_LINKS];
 };
 static bool name_ok(const char *s) {
@@ -53,9 +55,76 @@ bool rrs_patch_node_add(rrs_patch_graph_t *g,const char *id,double x,double y) {
        g->nodes==RRS_PATCH_MAX_NODES || node_index(g,id)!=SIZE_MAX) { return false; }
    rrs_patch_node_t *n=&g->node[g->nodes++];
    *n=(rrs_patch_node_t){.x=x,.y=y};
+   g->peer[g->nodes-1][0]='\0';
    strcpy(n->id,id);
    g->revision++;
    return true;
+}
+static size_t peer_index(const rrs_patch_graph_t *g,size_t i) {
+   return i<g->nodes && g->peer[i][0] ? node_index(g,g->peer[i]) : SIZE_MAX;
+}
+const char *rrs_patch_trunk_peer(const rrs_patch_graph_t *g,const char *id) {
+   size_t i=node_index(g,id);
+   return i!=SIZE_MAX && g->peer[i][0] ? g->peer[i] : NULL;
+}
+static void trunk_append(rrs_patch_node_t *a,rrs_patch_node_t *b) {
+   rrs_patch_port_t p={.direction=RRS_PATCH_UNBOUND};
+   for (unsigned i=1;i<=RRS_PATCH_MAX_PORTS;i++) {
+      snprintf(p.id,sizeof(p.id),"P%u",i);
+      if (port_index(a,p.id)==SIZE_MAX) { break; }
+   }
+   a->ports[a->port_count++]=p;
+   b->ports[b->port_count++]=p;
+}
+bool rrs_patch_trunk_add(rrs_patch_graph_t *g,const char *a,double ax,double ay,
+                         const char *b,double bx,double by) {
+   if (!g || !name_ok(a) || !name_ok(b) || !strcmp(a,b) ||
+       !isfinite(ax) || !isfinite(ay) || !isfinite(bx) || !isfinite(by) ||
+       g->nodes>RRS_PATCH_MAX_NODES-2 ||
+       node_index(g,a)!=SIZE_MAX || node_index(g,b)!=SIZE_MAX) { return false; }
+   uint64_t revision=g->revision;
+   size_t ai=g->nodes,bi=ai+1;
+   /* All failure conditions of node_add have been checked above. */
+   rrs_patch_node_add(g,a,ax,ay);
+   rrs_patch_node_add(g,b,bx,by);
+   strcpy(g->peer[ai],b);
+   strcpy(g->peer[bi],a);
+   trunk_append(&g->node[ai],&g->node[bi]);
+   g->revision=revision+1;
+   return true;
+}
+static bool port_connected(const rrs_patch_graph_t *g,const char *id,const char *port) {
+   for (size_t i=0;i<g->links;i++) {
+      const rrs_patch_link_t *w=&g->link[i];
+      if ((!strcmp(w->from,id) && !strcmp(w->out,port)) ||
+          (!strcmp(w->to,id) && !strcmp(w->in,port))) { return true; }
+   }
+   return false;
+}
+/* Preserve active circuit IDs and retain exactly one wholly unused pair. */
+static void trunk_refresh(rrs_patch_graph_t *g) {
+   for (size_t i=0;i<g->nodes;i++) {
+      size_t j=peer_index(g,i);
+      if (j==SIZE_MAX || j<i) { continue; }
+      rrs_patch_node_t *a=&g->node[i],*b=&g->node[j];
+      bool spare=false;
+      for (size_t p=0;p<a->port_count;) {
+         if (port_connected(g,a->id,a->ports[p].id) ||
+             port_connected(g,b->id,b->ports[p].id)) { p++; continue; }
+         if (!spare) {
+            a->ports[p].type=b->ports[p].type=0;
+            a->ports[p].direction=b->ports[p].direction=RRS_PATCH_UNBOUND;
+            spare=true;
+            p++;
+            continue;
+         }
+         memmove(&a->ports[p],&a->ports[p+1],(a->port_count-p-1)*sizeof(a->ports[0]));
+         memmove(&b->ports[p],&b->ports[p+1],(b->port_count-p-1)*sizeof(b->ports[0]));
+         a->port_count--;
+         b->port_count--;
+      }
+      if (!spare && a->port_count<RRS_PATCH_MAX_PORTS) { trunk_append(a,b); }
+   }
 }
 bool rrs_patch_node_move(rrs_patch_graph_t *g,const char *id,double x,double y) {
    size_t i=node_index(g,id);
@@ -76,14 +145,14 @@ bool rrs_patch_disconnect(rrs_patch_graph_t *g,const char *from,const char *out,
       if (!link_has(&g->link[i],from,out,to,in)) { continue; }
       memmove(&g->link[i],&g->link[i+1],(g->links-i-1)*sizeof(g->link[0]));
       g->links--;
+      trunk_refresh(g);
       g->revision++;
       return true;
    }
    return false;
 }
-bool rrs_patch_node_remove(rrs_patch_graph_t *g,const char *id) {
-   size_t i=node_index(g,id);
-   if (i==SIZE_MAX) { return false; }
+static void node_remove_at(rrs_patch_graph_t *g,size_t i) {
+   const char *id=g->node[i].id;
    size_t keep=0;
    for (size_t j=0;j<g->links;j++) {
       if (strcmp(g->link[j].from,id) && strcmp(g->link[j].to,id)) {
@@ -92,14 +161,28 @@ bool rrs_patch_node_remove(rrs_patch_graph_t *g,const char *id) {
    }
    g->links=keep;
    memmove(&g->node[i],&g->node[i+1],(g->nodes-i-1)*sizeof(g->node[0]));
+   memmove(&g->peer[i],&g->peer[i+1],(g->nodes-i-1)*sizeof(g->peer[0]));
    g->nodes--;
+}
+bool rrs_patch_node_remove(rrs_patch_graph_t *g,const char *id) {
+   size_t i=node_index(g,id);
+   if (i==SIZE_MAX) { return false; }
+   size_t j=peer_index(g,i);
+   if (j!=SIZE_MAX) {
+      /* Remove the higher index first so the lower remains valid. */
+      if (i>j) { size_t swap=i; i=j; j=swap; }
+      node_remove_at(g,j);
+   }
+   node_remove_at(g,i);
+   trunk_refresh(g);
    g->revision++;
    return true;
 }
 bool rrs_patch_port_add(rrs_patch_graph_t *g,const char *id,const char *port,
                         uint32_t type,rrs_patch_direction_t direction) {
    size_t i=node_index(g,id);
-   if (i==SIZE_MAX || !name_ok(port) || !type || direction>RRS_PATCH_OUTPUT) { return false; }
+   if (i==SIZE_MAX || g->peer[i][0] || !name_ok(port) || !type ||
+       (direction!=RRS_PATCH_INPUT && direction!=RRS_PATCH_OUTPUT)) { return false; }
    rrs_patch_node_t *n=&g->node[i];
    if (n->port_count==RRS_PATCH_MAX_PORTS || port_index(n,port)!=SIZE_MAX) { return false; }
    rrs_patch_port_t *p=&n->ports[n->port_count++];
@@ -132,7 +215,7 @@ bool rrs_patch_noise_gate_add(rrs_patch_graph_t *g,const char *id,double x,doubl
 }
 bool rrs_patch_port_remove(rrs_patch_graph_t *g,const char *id,const char *port) {
    size_t i=node_index(g,id);
-   if (i==SIZE_MAX) { return false; }
+   if (i==SIZE_MAX || g->peer[i][0]) { return false; }
    rrs_patch_node_t *n=&g->node[i];
    size_t p=port_index(n,port);
    if (p==SIZE_MAX) { return false; }
@@ -146,21 +229,50 @@ bool rrs_patch_port_remove(rrs_patch_graph_t *g,const char *id,const char *port)
    g->links=keep;
    memmove(&n->ports[p],&n->ports[p+1],(n->port_count-p-1)*sizeof(n->ports[0]));
    n->port_count--;
+   trunk_refresh(g);
    g->revision++;
    return true;
 }
-static bool reaches(const rrs_patch_graph_t *g,const char *at,const char *target,
-                    bool seen[RRS_PATCH_MAX_NODES]) {
-   size_t i=node_index(g,at);
-   if (i==SIZE_MAX || seen[i]) { return false; }
-   if (!strcmp(at,target)) { return true; }
-   seen[i]=true;
-   for (size_t j=0;j<g->links;j++) {
-      if (!strcmp(g->link[j].from,at) && reaches(g,g->link[j].to,target,seen)) {
-         return true;
-      }
+/* Ordinary processors may route any input to any output. Trunk circuits
+ * are independent; follow only the matching output of the opposite end. */
+static bool reaches_input(const rrs_patch_graph_t *g,size_t n,size_t p,
+                          size_t target,size_t target_port,
+                          bool seen[RRS_PATCH_MAX_NODES][RRS_PATCH_MAX_PORTS]);
+static bool reaches_output(const rrs_patch_graph_t *g,size_t n,size_t p,
+                           size_t target,size_t target_port,
+                           bool seen[RRS_PATCH_MAX_NODES][RRS_PATCH_MAX_PORTS]) {
+   if (n==target && p==target_port) { return true; }
+   if (seen[n][p]) { return false; }
+   seen[n][p]=true;
+   for (size_t i=0;i<g->links;i++) {
+      const rrs_patch_link_t *w=&g->link[i];
+      if (strcmp(w->from,g->node[n].id) || strcmp(w->out,g->node[n].ports[p].id)) { continue; }
+      size_t next=node_index(g,w->to);
+      size_t pin=next!=SIZE_MAX ? port_index(&g->node[next],w->in) : SIZE_MAX;
+      if (pin!=SIZE_MAX && reaches_input(g,next,pin,target,target_port,seen)) { return true; }
    }
    return false;
+}
+static bool reaches_input(const rrs_patch_graph_t *g,size_t n,size_t p,
+                          size_t target,size_t target_port,
+                          bool seen[RRS_PATCH_MAX_NODES][RRS_PATCH_MAX_PORTS]) {
+   size_t peer=peer_index(g,n);
+   if (peer!=SIZE_MAX) {
+      return reaches_output(g,peer,p,target,target_port,seen);
+   }
+   for (size_t i=0;i<g->node[n].port_count;i++) {
+      if (g->node[n].ports[i].direction==RRS_PATCH_OUTPUT &&
+          reaches_output(g,n,i,target,target_port,seen)) { return true; }
+   }
+   return false;
+}
+static void trunk_bind(rrs_patch_graph_t *g,size_t n,size_t p,uint32_t type,
+                       rrs_patch_direction_t direction) {
+   size_t peer=peer_index(g,n);
+   g->node[n].ports[p].type=g->node[peer].ports[p].type=type;
+   g->node[n].ports[p].direction=direction;
+   g->node[peer].ports[p].direction=direction==RRS_PATCH_UNBOUND ? direction :
+      direction==RRS_PATCH_INPUT ? RRS_PATCH_OUTPUT : RRS_PATCH_INPUT;
 }
 bool rrs_patch_connect(rrs_patch_graph_t *g,const char *from,const char *out,
                        const char *to,const char *in) {
@@ -170,23 +282,54 @@ bool rrs_patch_connect(rrs_patch_graph_t *g,const char *from,const char *out,
    size_t p=port_index(&g->node[a],out),q=port_index(&g->node[b],in);
    if (p==SIZE_MAX || q==SIZE_MAX) { return false; }
    const rrs_patch_port_t *src=&g->node[a].ports[p],*dst=&g->node[b].ports[q];
-   if (src->direction!=RRS_PATCH_OUTPUT || dst->direction!=RRS_PATCH_INPUT ||
-       src->type!=dst->type) { return false; }
+   bool bind_src=src->direction==RRS_PATCH_UNBOUND;
+   bool bind_dst=dst->direction==RRS_PATCH_UNBOUND;
+   if (bind_src && bind_dst) { return false; }
+   if ((!bind_src && src->direction!=RRS_PATCH_OUTPUT) ||
+       (!bind_dst && dst->direction!=RRS_PATCH_INPUT) ||
+       (!bind_src && !bind_dst && src->type!=dst->type)) { return false; }
+   /* The last slot must remain available as a spare. */
+   if ((bind_src && g->node[a].port_count==RRS_PATCH_MAX_PORTS) ||
+       (bind_dst && g->node[b].port_count==RRS_PATCH_MAX_PORTS)) { return false; }
    for (size_t i=0;i<g->links;i++) {
       if (link_has(&g->link[i],from,out,to,in)) { return false; }
    }
-   bool seen[RRS_PATCH_MAX_NODES]={0};
-   if (reaches(g,to,from,seen)) { return false; }
+   if (bind_src) { trunk_bind(g,a,p,dst->type,RRS_PATCH_OUTPUT); }
+   if (bind_dst) { trunk_bind(g,b,q,src->type,RRS_PATCH_INPUT); }
+   bool seen[RRS_PATCH_MAX_NODES][RRS_PATCH_MAX_PORTS]={0};
+   if (reaches_input(g,b,q,a,p,seen)) {
+      if (bind_src) { trunk_bind(g,a,p,0,RRS_PATCH_UNBOUND); }
+      if (bind_dst) { trunk_bind(g,b,q,0,RRS_PATCH_UNBOUND); }
+      return false;
+   }
    rrs_patch_link_t *w=&g->link[g->links++];
    *w=(rrs_patch_link_t){0};
    strcpy(w->from,from); strcpy(w->out,out);
    strcpy(w->to,to); strcpy(w->in,in);
+   trunk_refresh(g);
    g->revision++;
    return true;
 }
 
-/* One-hop synchronous fanout; the host owns scheduling, DSP and permission
- * checks. No receiver runs for an invalid port or incompatible payload. */
+/* Follow the trunk without interpreting its payload. The host still owns
+ * scheduling, DSP and permission checks. Stop the whole fanout on failure. */
+static bool emit_output(const rrs_patch_graph_t *g,const char *from,const char *out,
+                        rrs_patch_value_t value,rrs_patch_receive_fn receive,
+                        void *user,size_t *delivered) {
+   for (size_t i=0;i<g->links;i++) {
+      const rrs_patch_link_t *link=&g->link[i];
+      if (strcmp(link->from,from) || strcmp(link->out,out)) { continue; }
+      size_t n=node_index(g,link->to),peer=peer_index(g,n);
+      if (peer!=SIZE_MAX) {
+         if (!emit_output(g,g->node[peer].id,link->in,value,receive,user,delivered)) { return false; }
+      } else {
+         if (!receive(link,value,user)) { return false; }
+         (*delivered)++;
+      }
+   }
+   return true;
+}
+
 size_t rrs_patch_emit(const rrs_patch_graph_t *g,const char *from,
                       const char *out,rrs_patch_value_t value,
                       rrs_patch_receive_fn receive,void *user) {
@@ -199,11 +342,6 @@ size_t rrs_patch_emit(const rrs_patch_graph_t *g,const char *from,
        g->node[node].ports[port].type!=value.type ||
        (value.valid && (!value.data || !value.bytes))) { return 0; }
    size_t delivered=0;
-   for (size_t i=0;i<g->links;i++) {
-      const rrs_patch_link_t *link=&g->link[i];
-      if (strcmp(link->from,from) || strcmp(link->out,out)) { continue; }
-      if (!receive(link,value,user)) { break; }
-      delivered++;
-   }
+   emit_output(g,from,out,value,receive,user,&delivered);
    return delivered;
 }

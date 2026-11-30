@@ -10,7 +10,7 @@
 #define RRS_PATCH_MAX_NODES 128
 #define RRS_PATCH_MAX_PORTS 32
 #define RRS_PATCH_MAX_LINKS 512
-typedef enum { RRS_PATCH_INPUT, RRS_PATCH_OUTPUT } rrs_patch_direction_t;
+typedef enum { RRS_PATCH_INPUT, RRS_PATCH_OUTPUT, RRS_PATCH_UNBOUND } rrs_patch_direction_t;
 typedef struct {
    char id[RRS_PATCH_NAME_MAX];
    uint32_t type;
@@ -47,6 +47,17 @@ bool rrs_patch_ab_switch_add(rrs_patch_graph_t *graph,const char *id,double x,do
                              uint32_t payload_type,uint32_t selector_type);
 bool rrs_patch_noise_gate_add(rrs_patch_graph_t *graph,const char *id,double x,double y);
 
+/* Trunks are paired nodes with independently directed, dynamically typed
+ * circuits. An unbound port has type zero and direction UNBOUND. At least
+ * one completely free circuit is maintained; the final spare cannot be
+ * consumed if the port limit would prevent allocating another.
+ * Either end may be connected first. Two unbound ports cannot infer a type.
+ * Removing either node removes both; individual trunk ports are managed
+ * internally. Peer IDs and node pointers are borrowed until the next edit. */
+bool rrs_patch_trunk_add(rrs_patch_graph_t *graph,
+                         const char *a,double ax,double ay,
+                         const char *b,double bx,double by);
+const char *rrs_patch_trunk_peer(const rrs_patch_graph_t *graph,const char *id);
 bool rrs_patch_node_move(rrs_patch_graph_t *graph,const char *id,double x,double y);
 bool rrs_patch_node_remove(rrs_patch_graph_t *graph,const char *id);
 bool rrs_patch_port_add(rrs_patch_graph_t *graph,const char *node,
@@ -65,7 +76,10 @@ const rrs_patch_link_t *rrs_patch_link_at(const rrs_patch_graph_t *graph,size_t 
 uint64_t rrs_patch_revision(const rrs_patch_graph_t *graph);
 /* Deliver a typed value across the fanout of a real connected output pin.
  * Returns the number of successful recipients; failures stop delivery.
- * A source value's type must match its declared port, even if invalid. */
+ * Trunk circuits are transparent: only terminal consumers are called.
+ * The callback receives the final external cable. A source value's type
+ * must match its declared port, even if invalid. Callbacks must not edit
+ * the graph during delivery. */
 size_t rrs_patch_emit(const rrs_patch_graph_t *graph,const char *from,
                       const char *out,rrs_patch_value_t value,
                       rrs_patch_receive_fn receive,void *user);
