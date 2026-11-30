@@ -15,6 +15,12 @@ typedef struct {
    char id[RRS_PATCH_NAME_MAX];
    uint32_t type;
    rrs_patch_direction_t direction;
+   /* Semantic role (PTT/COS/ordinary), display units, and optional range.
+    * These describe the socket; they never affect payload representation. */
+   uint32_t role;
+   char unit[16];
+   double minimum,maximum;
+   bool has_range;
 } rrs_patch_port_t;
 typedef struct {
    char id[RRS_PATCH_NAME_MAX];
@@ -25,6 +31,7 @@ typedef struct {
 typedef struct {
    char from[RRS_PATCH_NAME_MAX],out[RRS_PATCH_NAME_MAX];
    char to[RRS_PATCH_NAME_MAX],in[RRS_PATCH_NAME_MAX];
+   bool muted; /* Cable-specific bypass, not a block-wide disconnection. */
 } rrs_patch_link_t;
 /* Delivery is synchronous and borrowed: consumers copy or consume data
  * before returning. Execution stays in C and never depends on a GUI. */
@@ -37,8 +44,22 @@ typedef struct {
 typedef bool (*rrs_patch_receive_fn)(const rrs_patch_link_t *link,
                                      rrs_patch_value_t value,void *user);
 typedef struct rrs_patch_graph rrs_patch_graph_t;
+/* Inspection is a snapshot of the current topology, not a live sample.
+ * A host can combine it with its real-time telemetry (PCM, PTT, etc.). */
+typedef struct {
+   rrs_patch_port_t port;
+   size_t cables;
+   bool connected,muted; /* muted means all attached cables are muted. */
+   char peer[RRS_PATCH_NAME_MAX]; /* other trunk end, if any */
+} rrs_patch_port_info_t;
 rrs_patch_graph_t *rrs_patch_graph_new(void);
 void rrs_patch_graph_free(rrs_patch_graph_t *graph);
+/* An owned copy is suitable for undo/redo snapshots or staging edits.
+ * Restore revalidates nothing because the source graph is already valid;
+ * a successful restore advances the destination revision. */
+rrs_patch_graph_t *rrs_patch_graph_copy(const rrs_patch_graph_t *graph);
+bool rrs_patch_graph_restore(rrs_patch_graph_t *destination,
+                             const rrs_patch_graph_t *snapshot);
 bool rrs_patch_node_add(rrs_patch_graph_t *graph,const char *id,double x,double y);
 /* Common first-class pin layouts for signal-processing blocks. A/B data
  * sockets share one concrete type; SELECT accepts Boolean or numeric values.
@@ -63,10 +84,18 @@ bool rrs_patch_node_remove(rrs_patch_graph_t *graph,const char *id);
 bool rrs_patch_port_add(rrs_patch_graph_t *graph,const char *node,
                         const char *port,uint32_t type,rrs_patch_direction_t direction);
 bool rrs_patch_port_remove(rrs_patch_graph_t *graph,const char *node,const char *port);
+bool rrs_patch_port_metadata(rrs_patch_graph_t *graph,const char *node,
+                             const char *port,uint32_t role,const char *unit,
+                             bool has_range,double minimum,double maximum);
+bool rrs_patch_port_inspect(const rrs_patch_graph_t *graph,const char *node,
+                            const char *port,rrs_patch_port_info_t *out);
 bool rrs_patch_connect(rrs_patch_graph_t *graph,const char *from,const char *out,
                        const char *to,const char *in);
 bool rrs_patch_disconnect(rrs_patch_graph_t *graph,const char *from,const char *out,
                           const char *to,const char *in);
+/* Return false when the exact cable does not exist. */
+bool rrs_patch_link_set_muted(rrs_patch_graph_t *graph,const char *from,
+                              const char *out,const char *to,const char *in,bool muted);
 size_t rrs_patch_node_count(const rrs_patch_graph_t *graph);
 size_t rrs_patch_link_count(const rrs_patch_graph_t *graph);
 const rrs_patch_node_t *rrs_patch_node_at(const rrs_patch_graph_t *graph,size_t index);

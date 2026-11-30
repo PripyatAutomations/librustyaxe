@@ -37,6 +37,20 @@ static size_t port_index(const rrs_patch_node_t *n,const char *id) {
 }
 rrs_patch_graph_t *rrs_patch_graph_new(void) { return calloc(1,sizeof(rrs_patch_graph_t)); }
 void rrs_patch_graph_free(rrs_patch_graph_t *g) { free(g); }
+rrs_patch_graph_t *rrs_patch_graph_copy(const rrs_patch_graph_t *g) {
+   if (!g) { return NULL; }
+   rrs_patch_graph_t *copy=malloc(sizeof(*copy));
+   if (copy) { memcpy(copy,g,sizeof(*copy)); }
+   return copy;
+}
+bool rrs_patch_graph_restore(rrs_patch_graph_t *destination,
+                             const rrs_patch_graph_t *snapshot) {
+   if (!destination || !snapshot || destination==snapshot) { return false; }
+   uint64_t next=destination->revision+1;
+   memcpy(destination,snapshot,sizeof(*destination));
+   destination->revision=next;
+   return true;
+}
 uint64_t rrs_patch_revision(const rrs_patch_graph_t *g) { return g?g->revision:0; }
 size_t rrs_patch_node_count(const rrs_patch_graph_t *g) { return g?g->nodes:0; }
 size_t rrs_patch_link_count(const rrs_patch_graph_t *g) { return g?g->links:0; }
@@ -151,6 +165,22 @@ bool rrs_patch_disconnect(rrs_patch_graph_t *g,const char *from,const char *out,
    }
    return false;
 }
+bool rrs_patch_link_set_muted(rrs_patch_graph_t *g,const char *from,
+                              const char *out,const char *to,const char *in,bool muted) {
+   if (!g || !from || !out || !to || !in) { return false; }
+   for (size_t i=0;i<g->links;i++) {
+      rrs_patch_link_t *w=&g->link[i];
+      if (!strcmp(w->from,from) && !strcmp(w->out,out) &&
+          !strcmp(w->to,to) && !strcmp(w->in,in)) {
+         if (w->muted!=muted) {
+            w->muted=muted;
+            g->revision++;
+         }
+         return true;
+      }
+   }
+   return false;
+}
 static void node_remove_at(rrs_patch_graph_t *g,size_t i) {
    const char *id=g->node[i].id;
    size_t keep=0;
@@ -212,6 +242,56 @@ bool rrs_patch_noise_gate_add(rrs_patch_graph_t *g,const char *id,double x,doubl
       rrs_patch_port_add(g,id,"OUT",RR_SIGNAL_PCM,RRS_PATCH_OUTPUT);
    if (!ok) { rrs_patch_node_remove(g,id); }
    return ok;
+}
+bool rrs_patch_port_metadata(rrs_patch_graph_t *g,const char *id,
+                             const char *port,uint32_t role,const char *unit,
+                             bool has_range,double minimum,double maximum) {
+   size_t i=node_index(g,id);
+   if (i==SIZE_MAX || !unit || strlen(unit)>=16 ||
+       (has_range && (!isfinite(minimum) || !isfinite(maximum) ||
+                      minimum>maximum)) || role>2) { return false; }
+   size_t p=port_index(&g->node[i],port);
+   if (p==SIZE_MAX) { return false; }
+   rrs_patch_port_t *pin=&g->node[i].ports[p];
+   /* Trunk pins inherit payload type and direction dynamically. Their
+    * semantic metadata belongs to the circuit pair, not one endpoint. */
+   size_t peer=peer_index(g,i);
+   if (peer!=SIZE_MAX && g->node[peer].ports[p].role &&
+       g->node[peer].ports[p].role!=role) { return false; }
+   pin->role=role;
+   strcpy(pin->unit,unit);
+   pin->has_range=has_range;
+   pin->minimum=minimum;
+   pin->maximum=maximum;
+   if (peer!=SIZE_MAX) {
+      g->node[peer].ports[p].role=role;
+      strcpy(g->node[peer].ports[p].unit,unit);
+      g->node[peer].ports[p].has_range=has_range;
+      g->node[peer].ports[p].minimum=minimum;
+      g->node[peer].ports[p].maximum=maximum;
+   }
+   g->revision++;
+   return true;
+}
+bool rrs_patch_port_inspect(const rrs_patch_graph_t *g,const char *id,
+                            const char *port,rrs_patch_port_info_t *out) {
+   size_t i=node_index(g,id);
+   if (i==SIZE_MAX || !out) { return false; }
+   size_t p=port_index(&g->node[i],port);
+   if (p==SIZE_MAX) { return false; }
+   *out=(rrs_patch_port_info_t){.port=g->node[i].ports[p],.muted=true};
+   if (g->peer[i][0]) { strcpy(out->peer,g->peer[i]); }
+   for (size_t j=0;j<g->links;j++) {
+      const rrs_patch_link_t *w=&g->link[j];
+      if ((!strcmp(w->from,id) && !strcmp(w->out,port)) ||
+          (!strcmp(w->to,id) && !strcmp(w->in,port))) {
+         out->cables++;
+         if (!w->muted) { out->muted=false; }
+      }
+   }
+   out->connected=out->cables>0;
+   if (!out->connected) { out->muted=false; }
+   return true;
 }
 bool rrs_patch_port_remove(rrs_patch_graph_t *g,const char *id,const char *port) {
    size_t i=node_index(g,id);
@@ -315,7 +395,7 @@ static bool emit_output(const rrs_patch_graph_t *g,const char *from,const char *
                         void *user,size_t *delivered) {
    for (size_t i=0;i<g->links;i++) {
       const rrs_patch_link_t *link=&g->link[i];
-      if (strcmp(link->from,from) || strcmp(link->out,out)) { continue; }
+      if (link->muted || strcmp(link->from,from) || strcmp(link->out,out)) { continue; }
       size_t n=node_index(g,link->to),peer=peer_index(g,n);
       if (peer!=SIZE_MAX) {
          if (!emit_output(g,g->node[peer].id,link->in,value,receive,user,delivered)) { return false; }

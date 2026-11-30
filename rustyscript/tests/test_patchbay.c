@@ -14,6 +14,35 @@ static bool receive_value(const rrs_patch_link_t *link,rrs_patch_value_t v,void 
    d->count++;
    return true;
 }
+static void test_inspect_undo_mute(void) {
+   rrs_patch_graph_t *g=rrs_patch_graph_new();
+   assert(g);
+   assert(rrs_patch_node_add(g,"PTT",0,0));
+   assert(rrs_patch_node_add(g,"radio",20,0));
+   assert(rrs_patch_port_add(g,"PTT","out",RR_SIGNAL_BOOL,RRS_PATCH_OUTPUT));
+   assert(rrs_patch_port_add(g,"radio","in",RR_SIGNAL_BOOL,RRS_PATCH_INPUT));
+   assert(rrs_patch_port_metadata(g,"PTT","out",RR_SIGNAL_ROLE_PTT,
+                                   "state",false,0,0));
+   assert(!rrs_patch_port_metadata(g,"PTT","out",0,"x",true,2,1));
+   assert(rrs_patch_connect(g,"PTT","out","radio","in"));
+   rrs_patch_port_info_t pin={0};
+   assert(rrs_patch_port_inspect(g,"PTT","out",&pin));
+   assert(pin.cables==1 && pin.connected && !pin.muted);
+   assert(pin.port.role==RR_SIGNAL_ROLE_PTT && !strcmp(pin.port.unit,"state"));
+   rrs_patch_graph_t *snapshot=rrs_patch_graph_copy(g);
+   assert(snapshot);
+   assert(rrs_patch_link_set_muted(g,"PTT","out","radio","in",true));
+   assert(rrs_patch_port_inspect(g,"PTT","out",&pin) && pin.muted);
+   assert(rrs_patch_disconnect(g,"PTT","out","radio","in"));
+   assert(rrs_patch_link_count(g)==0);
+   uint64_t before=rrs_patch_revision(g);
+   assert(rrs_patch_graph_restore(g,snapshot));
+   assert(rrs_patch_revision(g)>before);
+   assert(rrs_patch_link_count(g)==1);
+   assert(!rrs_patch_link_at(g,0)->muted);
+   rrs_patch_graph_free(snapshot);
+   rrs_patch_graph_free(g);
+}
 static void test_trunk(void) {
    rrs_patch_graph_t *g=rrs_patch_graph_new();
    assert(g);
@@ -86,6 +115,7 @@ static void test_trunk_capacity(void) {
    rrs_patch_graph_free(g);
 }
 int main(void) {
+   test_inspect_undo_mute();
    test_trunk();
    test_trunk_capacity();
    rrs_patch_graph_t *g=rrs_patch_graph_new();
