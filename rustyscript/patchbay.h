@@ -49,8 +49,8 @@ bool rrs_patch_noise_gate_add(rrs_patch_graph_t *graph,const char *id,double x,d
 
 /* Trunks are paired nodes with independently directed, dynamically typed
  * circuits. An unbound port has type zero and direction UNBOUND. At least
- * one completely free circuit is maintained; the final spare cannot be
- * consumed if the port limit would prevent allocating another.
+ * one completely free circuit is maintained while capacity permits.
+ * The final slot is usable; a full trunk has no spare until a circuit is freed.
  * Either end may be connected first. Two unbound ports cannot infer a type.
  * Removing either node removes both; individual trunk ports are managed
  * internally. Peer IDs and node pointers are borrowed until the next edit. */

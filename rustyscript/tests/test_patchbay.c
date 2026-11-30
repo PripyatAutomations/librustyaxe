@@ -62,8 +62,32 @@ static void test_trunk(void) {
    assert(rrs_patch_link_count(g)==0);
    rrs_patch_graph_free(g);
 }
+static void test_trunk_capacity(void) {
+   rrs_patch_graph_t *g=rrs_patch_graph_new();
+   assert(g);
+   assert(rrs_patch_node_add(g,"source",0,0));
+   assert(rrs_patch_port_add(g,"source","out",1,RRS_PATCH_OUTPUT));
+   assert(rrs_patch_trunk_add(g,"A",0,0,"B",1,1));
+   char pin[RRS_PATCH_NAME_MAX];
+   for (unsigned i=1;i<=RRS_PATCH_MAX_PORTS;i++) {
+      snprintf(pin,sizeof(pin),"P%u",i);
+      assert(rrs_patch_connect(g,"source","out","A",pin));
+      size_t expected=i<RRS_PATCH_MAX_PORTS ? i+1 : i;
+      assert(rrs_patch_node_find(g,"A")->port_count==expected);
+      assert(rrs_patch_node_find(g,"B")->port_count==expected);
+   }
+   assert(rrs_patch_node_find(g,"B")->ports[RRS_PATCH_MAX_PORTS-1].type==1);
+   assert(rrs_patch_disconnect(g,"source","out","A","P1"));
+   assert(rrs_patch_node_find(g,"A")->port_count==RRS_PATCH_MAX_PORTS);
+   assert(rrs_patch_node_find(g,"A")->ports[0].direction==RRS_PATCH_UNBOUND);
+   assert(rrs_patch_node_find(g,"B")->ports[0].type==0);
+   assert(rrs_patch_connect(g,"source","out","A","P1"));
+   assert(rrs_patch_node_find(g,"B")->ports[0].type==1);
+   rrs_patch_graph_free(g);
+}
 int main(void) {
    test_trunk();
+   test_trunk_capacity();
    rrs_patch_graph_t *g=rrs_patch_graph_new();
    assert(g);
    assert(rrs_patch_node_add(g,"source",10,20));

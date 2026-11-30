@@ -288,9 +288,6 @@ bool rrs_patch_connect(rrs_patch_graph_t *g,const char *from,const char *out,
    if ((!bind_src && src->direction!=RRS_PATCH_OUTPUT) ||
        (!bind_dst && dst->direction!=RRS_PATCH_INPUT) ||
        (!bind_src && !bind_dst && src->type!=dst->type)) { return false; }
-   /* The last slot must remain available as a spare. */
-   if ((bind_src && g->node[a].port_count==RRS_PATCH_MAX_PORTS) ||
-       (bind_dst && g->node[b].port_count==RRS_PATCH_MAX_PORTS)) { return false; }
    for (size_t i=0;i<g->links;i++) {
       if (link_has(&g->link[i],from,out,to,in)) { return false; }
    }
