@@ -44,3 +44,18 @@ debian/files
 debian/*.substvars
 debian/*/DEBIAN/
 debian/tmp/
+
+# Generated Debian binary package staging trees (not packaging sources)
+/debian/librustyaxe1/
+/debian/librustyaxe-dev/
+/debian/librustyirc1/
+/debian/librustyirc-dev/
+/debian/librustyscript1/
+/debian/librustyscript-dev/
+/debian/librustyui1/
+/debian/librustyui-dev/
+/debian/librustyui-curses1/
+/debian/librustyui-curses-dev/
+
+# Versioned shared-library build products
+*.so.*
