@@ -58,6 +58,15 @@ int main(void) {
    assert(!rrui_patch_wire_compatible(5,true,7,false));
    assert(!rrui_patch_wire_compatible(5,false,5,true));
    assert(!rrui_patch_wire_compatible(5,true,5,true));
+   rrui_patch_edge_delta(495,150,500,300,40,20,&dx,&dy);
+   assert(dx>0 && dx<=20 && dy==0);
+   rrui_patch_edge_delta(5,5,500,300,40,20,&dx,&dy);
+   assert(dx<0 && dy<0);
+   rrui_patch_edge_delta(250,150,500,300,40,20,&dx,&dy);
+   assert(dx==0 && dy==0);
+   assert(rrui_patch_drag_max(800,500,1.,180,220)==840);
+   assert(rrui_patch_drag_max(800,500,1.,180,220)==
+          rrui_patch_drag_max(800,500,1.,180,220));
    puts("PASS: RustyUI shared patchbay viewport, gestures and selection");
    return 0;
 }
