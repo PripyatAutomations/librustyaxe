@@ -33,6 +33,31 @@ int main(void) {
    rrui_patch_pointer_down(&drag,&v,1,false,false,RRUI_PATCH_BLOCK,10,10);
    assert(drag.action==RRUI_PATCH_MOVE);
    rrui_patch_cancel(&drag);
+   assert(rrui_patch_selection_click(&select,"a",false,false));
+   assert(select.count==1 && rrui_patch_selection_has(&select,"a"));
+   assert(rrui_patch_selection_click(&select,"b",true,false));
+   assert(select.count==2);
+   assert(rrui_patch_selection_click(&select,"a",false,false));
+   assert(select.count==2); /* preserve group on selected-block drag */
+   assert(rrui_patch_selection_click(&select,"b",false,true));
+   assert(select.count==1 && !rrui_patch_selection_has(&select,"b"));
+   rrui_patch_block_t blocks[]={
+      {"a",10,10,20,20},{"b",45,45,20,20},
+      {"c",90,90,20,20},{"d",140,140,20,20}
+   };
+   assert(rrui_patch_selection_rect(&select,blocks,4,75,75,0,0,false)==2);
+   assert(select.count==2);
+   assert(rrui_patch_selection_rect(&select,blocks,4,130,130,100,100,true)==2);
+   assert(select.count==4);
+   double dx=0,dy=0;
+   assert(rrui_patch_move_offset(&v,11,21,27,46,false,&dx,&dy));
+   assert(dx==21 && dy==27); /* 32,48 after 16-unit snap */
+   assert(rrui_patch_move_offset(&v,11,21,27,46,true,&dx,&dy));
+   assert(dx==16 && dy==25);
+   assert(rrui_patch_wire_compatible(5,true,5,false));
+   assert(!rrui_patch_wire_compatible(5,true,7,false));
+   assert(!rrui_patch_wire_compatible(5,false,5,true));
+   assert(!rrui_patch_wire_compatible(5,true,5,true));
    puts("PASS: RustyUI shared patchbay viewport, gestures and selection");
    return 0;
 }
