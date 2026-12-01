@@ -47,9 +47,9 @@ int main(void) {
    };
    assert(rrui_patch_selection_rect(&select,blocks,4,75,75,0,0,false)==2);
    assert(select.count==2);
-   assert(rrui_patch_selection_rect(&select,blocks,4,130,130,100,100,true)==2);
+   assert(rrui_patch_selection_rect(&select,blocks,4,160,160,100,100,true)==2);
    assert(select.count==4);
-   double dx=0,dy=0;
+   dx=0;dy=0;
    assert(rrui_patch_move_offset(&v,11,21,27,46,false,&dx,&dy));
    assert(dx==21 && dy==27); /* 32,48 after 16-unit snap */
    assert(rrui_patch_move_offset(&v,11,21,27,46,true,&dx,&dy));
