@@ -1,3 +1,6 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1 /* strcasestr(3) */
+#endif
 #include "internal.h"
 #include "irc.dcc.h"
 //
