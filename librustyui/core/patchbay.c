@@ -185,6 +185,43 @@ bool rrui_patch_pointer_up(rrui_patch_drag_t *drag,unsigned button) {
    rrui_patch_cancel(drag);
    return true;
 }
+void rrui_patch_edge_delta(double cursor_x,double cursor_y,
+                           double viewport_w,double viewport_h,
+                           double threshold,double maximum_step,
+                           double *dx,double *dy) {
+   if(dx) { *dx=0.; }
+   if(dy) { *dy=0.; }
+   if(!isfinite(cursor_x) || !isfinite(cursor_y) ||
+      !isfinite(viewport_w) || !isfinite(viewport_h) ||
+      !isfinite(threshold) || !isfinite(maximum_step) ||
+      threshold<=0. || maximum_step<=0.) { return; }
+   if(dx && viewport_w>2.*threshold) {
+      if(cursor_x<threshold) {
+         *dx=-maximum_step*fmin(1.,(threshold-cursor_x)/threshold);
+      } else if(cursor_x>viewport_w-threshold) {
+         *dx=maximum_step*fmin(1.,
+            (cursor_x-(viewport_w-threshold))/threshold);
+      }
+   }
+   if(dy && viewport_h>2.*threshold) {
+      if(cursor_y<threshold) {
+         *dy=-maximum_step*fmin(1.,(threshold-cursor_y)/threshold);
+      } else if(cursor_y>viewport_h-threshold) {
+         *dy=maximum_step*fmin(1.,
+            (cursor_y-(viewport_h-threshold))/threshold);
+      }
+   }
+}
+double rrui_patch_drag_max(double occupied_end,double viewport_extent,
+                           double zoom,double block_extent,double margin) {
+   if(!isfinite(occupied_end) || !isfinite(viewport_extent) ||
+      !isfinite(zoom) || !isfinite(block_extent) ||
+      !isfinite(margin) || zoom<=0.) { return 0.; }
+   double limit=fmax(occupied_end+fmax(0.,margin),
+      viewport_extent/zoom);
+   return fmax(0.,fmin(100000.-fmax(0.,block_extent),
+      limit-fmax(0.,block_extent)));
+}
 void rrui_patch_cancel(rrui_patch_drag_t *drag) {
    if(drag) { memset(drag,0,sizeof(*drag)); }
 }
