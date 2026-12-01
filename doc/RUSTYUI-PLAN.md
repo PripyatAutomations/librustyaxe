@@ -17,6 +17,28 @@
 - Use a single native form state and action interface for all renderers.
 - Preserve existing working frontends until their replacements are tested.
 
+## Patchbay controller extraction (2026-12-01)
+
+- [x] Add MIT-licensed `<librustyui/patchbay.h>` and `core/patchbay.c`.
+  They provide backend-neutral panning, zoom, logical/screen transforms,
+  selection by stable node ID, snapping and button-bound drag state.
+- [x] Register the controller in the `librustyui` shared library build and
+  include an independent `test_patchbay` regression target.
+- [x] Start consuming the API from both RustyRig GTK Client Routing and
+  Srv Routing for background panning; Srv Routing also uses it for wheel
+  viewport movement.
+- [ ] Move block dragging, grouped selection/movement, pin/cable gestures,
+  hit testing and keyboard navigation into the common controller.
+- [ ] Make GTK and TUI adapters use those shared actions, while graph
+  validation, DSP execution, persistent edits and rrprotocol remain
+  application-owned.
+- [ ] Build and execute the complete dependent-package tests in the
+  native development environment before marking the migration complete.
+
+The controller does not include GTK, ncurses, DSP, radio control or network
+headers. `rustyscript/patchbay` remains the independent C topology model.
+Consumers must install the new RustyUI development package before rebuilding.
+
 ## Current checkpoint (2026-11-24)
 
 Branches: PripyatAutomations/librustyaxe:librustyui-foundation and
