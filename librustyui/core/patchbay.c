@@ -59,6 +59,17 @@ double rrui_patch_snap(const rrui_patch_view_t *view,double coordinate) {
       !isfinite(view->grid) || view->grid<=0.) { return coordinate; }
    return round(coordinate/view->grid)*view->grid;
 }
+bool rrui_patch_selection_index(bool *selected,size_t count,
+                                size_t index,bool shift,bool control) {
+   if(!selected || index>=count) { return false; }
+   if(shift || control) {
+      selected[index]=!selected[index];
+   } else if(!selected[index]) {
+      memset(selected,0,count*sizeof(*selected));
+      selected[index]=true;
+   }
+   return true;
+}
 bool rrui_patch_selection_click(rrui_patch_selection_t *selection,
                                 const char *id,bool shift,bool control) {
    if(!selection || !id || !*id) { return false; }
