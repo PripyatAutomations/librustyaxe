@@ -13,3 +13,7 @@ override_dh_auto_install:
 
 override_dh_auto_clean:
 	$(MAKE) distclean
+
+# Integration tests run explicitly via make test, not during .deb builds.
+override_dh_auto_test:
+	:
