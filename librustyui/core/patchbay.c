@@ -59,6 +59,61 @@ double rrui_patch_snap(const rrui_patch_view_t *view,double coordinate) {
       !isfinite(view->grid) || view->grid<=0.) { return coordinate; }
    return round(coordinate/view->grid)*view->grid;
 }
+bool rrui_patch_selection_click(rrui_patch_selection_t *selection,
+                                const char *id,bool shift,bool control) {
+   if(!selection || !id || !*id) { return false; }
+   bool already=rrui_patch_selection_has(selection,id);
+   if(shift || control) {
+      return rrui_patch_selection_set(selection,id,!already);
+   }
+   if(already) { return true; }
+   rrui_patch_selection_clear(selection);
+   return rrui_patch_selection_set(selection,id,true);
+}
+size_t rrui_patch_selection_rect(rrui_patch_selection_t *selection,
+                                 const rrui_patch_block_t *blocks,size_t count,
+                                 double x0,double y0,double x1,double y1,
+                                 bool additive) {
+   if(!selection || (!blocks && count) ||
+      !isfinite(x0) || !isfinite(x1) ||
+      !isfinite(y0) || !isfinite(y1)) { return 0; }
+   if(!additive) { rrui_patch_selection_clear(selection); }
+   const double left=fmin(x0,x1),right=fmax(x0,x1);
+   const double top=fmin(y0,y1),bottom=fmax(y0,y1);
+   size_t added=0;
+   for(size_t i=0;i<count;i++) {
+      const rrui_patch_block_t *b=&blocks[i];
+      if(!b->id || !isfinite(b->x) || !isfinite(b->y) ||
+         !isfinite(b->width) || !isfinite(b->height) ||
+         b->width<=0. || b->height<=0.) { continue; }
+      if(b->x>right || b->x+b->width<left ||
+         b->y>bottom || b->y+b->height<top) { continue; }
+      if(!rrui_patch_selection_has(selection,b->id)) {
+         if(rrui_patch_selection_set(selection,b->id,true)) { added++; }
+      }
+   }
+   return added;
+}
+bool rrui_patch_move_offset(const rrui_patch_view_t *view,
+                            double anchor_x,double anchor_y,
+                            double desired_x,double desired_y,
+                            bool disable_snap,double *dx,double *dy) {
+   if(!view || !dx || !dy || !isfinite(anchor_x) ||
+      !isfinite(anchor_y) || !isfinite(desired_x) ||
+      !isfinite(desired_y)) { return false; }
+   if(!disable_snap) {
+      desired_x=rrui_patch_snap(view,desired_x);
+      desired_y=rrui_patch_snap(view,desired_y);
+   }
+   *dx=desired_x-anchor_x;
+   *dy=desired_y-anchor_y;
+   return true;
+}
+bool rrui_patch_wire_compatible(unsigned source_type,bool source_output,
+                                unsigned target_type,bool target_output) {
+   return source_type!=0 && source_type==target_type &&
+      source_output && !target_output;
+}
 void rrui_patch_selection_clear(rrui_patch_selection_t *selection) {
    if(selection) { selection->count=0; }
 }
