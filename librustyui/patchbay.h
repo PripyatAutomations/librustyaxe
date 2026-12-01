@@ -44,6 +44,10 @@ double rrui_patch_snap(const rrui_patch_view_t *view,double coordinate);
 /* Selection semantics are identical in GTK and TUI: ordinary click
  * selects only the target; Shift/Ctrl click toggles it. Clicking an already
  * selected block without modifiers preserves the group for dragging. */
+/* Array-backed selection for live graphs larger than the portable 256-ID
+ * snapshot set. Matches click/toggle/group-preserving drag semantics. */
+bool rrui_patch_selection_index(bool *selected,size_t count,
+                                size_t index,bool shift,bool control);
 bool rrui_patch_selection_click(rrui_patch_selection_t *selection,
                                 const char *id,bool shift,bool control);
 typedef struct {
