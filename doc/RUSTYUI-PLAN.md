@@ -27,8 +27,14 @@
 - [x] Start consuming the API from both RustyRig GTK Client Routing and
   Srv Routing for background panning; Srv Routing also uses it for wheel
   viewport movement.
-- [ ] Move block dragging, grouped selection/movement, pin/cable gestures,
-  hit testing and keyboard navigation into the common controller.
+- [x] Add shared modifier-aware selection, rectangle selection,
+  group-displacement snapping and typed wire direction/type checks.
+- [x] Adopt shared click-selection policy in both GTK Routing editors;
+  adopt shared snap policy for client and server drag positions and
+  common typed wire checks before server-side link validation.
+- [ ] Move the rest of block dragging, live marquee adapters, cable gesture
+  lifecycle, hit testing, keyboard navigation and menus into the common
+  controller. Do not replace existing working routes with UI-only wires.
 - [ ] Make GTK and TUI adapters use those shared actions, while graph
   validation, DSP execution, persistent edits and rrprotocol remain
   application-owned.
