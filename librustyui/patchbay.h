@@ -76,5 +76,16 @@ void rrui_patch_pointer_down(rrui_patch_drag_t *drag,const rrui_patch_view_t *vi
 bool rrui_patch_pointer_move(rrui_patch_drag_t *drag,rrui_patch_view_t *view,
                               double sx,double sy,double *dx,double *dy);
 bool rrui_patch_pointer_up(rrui_patch_drag_t *drag,unsigned button);
+/* Cursor proximity to the viewport edge requests bounded scroll in pixels.
+ * This does not change graph geometry or scroll past a caller's limits. */
+void rrui_patch_edge_delta(double cursor_x,double cursor_y,
+                           double viewport_w,double viewport_h,
+                           double threshold,double maximum_step,
+                           double *dx,double *dy);
+/* Freeze these limits at drag start. The allowance beyond the occupied
+ * bounds is measured in graph units; moving the block cannot grow its
+ * own permitted extent indefinitely. */
+double rrui_patch_drag_max(double occupied_end,double viewport_extent,
+                           double zoom,double block_extent,double margin);
 void rrui_patch_cancel(rrui_patch_drag_t *drag);
 #endif
