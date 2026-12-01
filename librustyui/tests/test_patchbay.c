@@ -67,6 +67,18 @@ int main(void) {
    assert(rrui_patch_drag_max(800,500,1.,180,220)==840);
    assert(rrui_patch_drag_max(800,500,1.,180,220)==
           rrui_patch_drag_max(800,500,1.,180,220));
+   bool large_selection[513]={false};
+   assert(rrui_patch_selection_index(large_selection,513,512,false,false));
+   assert(large_selection[512]);
+   assert(rrui_patch_selection_index(large_selection,513,511,true,false));
+   assert(large_selection[511] && large_selection[512]);
+   assert(rrui_patch_selection_index(large_selection,513,512,false,false));
+   assert(large_selection[511] && large_selection[512]);
+   assert(rrui_patch_selection_index(large_selection,513,511,false,true));
+   assert(!large_selection[511] && large_selection[512]);
+   assert(rrui_patch_selection_index(large_selection,513,0,false,false));
+   assert(large_selection[0] && !large_selection[512]);
+   assert(!rrui_patch_selection_index(large_selection,513,513,false,false));
    puts("PASS: RustyUI shared patchbay viewport, gestures and selection");
    return 0;
 }
