@@ -41,6 +41,31 @@ void rrui_patch_to_screen(const rrui_patch_view_t *view,double gx,double gy,
 void rrui_patch_zoom_at(rrui_patch_view_t *view,double factor,double sx,double sy);
 void rrui_patch_scroll(rrui_patch_view_t *view,double dx,double dy);
 double rrui_patch_snap(const rrui_patch_view_t *view,double coordinate);
+/* Selection semantics are identical in GTK and TUI: ordinary click
+ * selects only the target; Shift/Ctrl click toggles it. Clicking an already
+ * selected block without modifiers preserves the group for dragging. */
+bool rrui_patch_selection_click(rrui_patch_selection_t *selection,
+                                const char *id,bool shift,bool control);
+typedef struct {
+   const char *id;
+   double x,y,width,height;
+} rrui_patch_block_t;
+/* Select intersecting blocks within an inclusive world-coordinate marquee.
+ * Add/toggle modifiers use the same stable IDs as click selection. */
+size_t rrui_patch_selection_rect(rrui_patch_selection_t *selection,
+                                 const rrui_patch_block_t *blocks,size_t count,
+                                 double x0,double y0,double x1,double y1,
+                                 bool additive);
+/* Compute and optionally snap the primary block's proposed destination.
+ * The returned offset is applied uniformly to all selected blocks. */
+bool rrui_patch_move_offset(const rrui_patch_view_t *view,
+                            double anchor_x,double anchor_y,
+                            double desired_x,double desired_y,
+                            bool disable_snap,double *dx,double *dy);
+/* Return a compatible directed cable pair without changing topology.
+ * Application graph validation (including feedback) is still mandatory. */
+bool rrui_patch_wire_compatible(unsigned source_type,bool source_output,
+                                unsigned target_type,bool target_output);
 void rrui_patch_selection_clear(rrui_patch_selection_t *selection);
 bool rrui_patch_selection_has(const rrui_patch_selection_t *selection,const char *id);
 bool rrui_patch_selection_set(rrui_patch_selection_t *selection,const char *id,
