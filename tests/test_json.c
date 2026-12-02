@@ -90,6 +90,22 @@ int main(void) {
    assert(dict_get_long(d, "signed", 7) == 7);
    assert(dict_get_ulong(d, "unsigned", 7) == 7);
    dict_free(d);
+   /* Explicitly opt-in escaping makes literal dotted/backslash object keys
+    * reversible without changing the existing protocol JSON wire behavior. */
+   const char *quoted="{\"groups\":{\"HF.Broadcast\\\\Archive\":{\"0\":{\"name\":\"Test\",\"freq\":7074000}},"
+      "\"[special]\":{\"1\":{\"name\":\"Second\",\"freq\":14074000}}}}";
+   dict *escaped=json2dict_escaped(quoted);
+   assert(escaped);
+   assert(!strcmp(dict_get(escaped,"groups.HF\\.Broadcast\\\\Archive.0.name",""),"Test"));
+   assert(dict_get_ullong(escaped,"groups.HF\\.Broadcast\\\\Archive.0.freq",0)==7074000);
+   assert(!strcmp(dict_get(escaped,"groups.[special].1.name",""),"Second"));
+   char *serialized=dict2json_escaped(escaped);
+   assert(serialized);
+   dict *decoded=json2dict_escaped(serialized);
+   assert(decoded);
+   assert(!strcmp(dict_get(decoded,"groups.HF\\.Broadcast\\\\Archive.0.name",""),"Test"));
+   assert(!strcmp(dict_get(decoded,"groups.[special].1.name",""),"Second"));
+   dict_free(decoded);free(serialized);dict_free(escaped);
    puts("PASS: bounded JSON parsing, malformed tokens, duplicate fields, Unicode and numeric bounds");
 
    return 0;
