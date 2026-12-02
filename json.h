@@ -47,6 +47,11 @@ extern char *json_unescape(const char *s);
 
 extern void json_parse_and_flatten(const char *json, dict *dptr);
 extern dict *json2dict(const char *json);
+/* Opt-in dictionary path quoting: \\. for a literal dot and \\\\ for
+ * a literal backslash within a JSON object key. Legacy APIs unchanged. */
+extern dict *json2dict_escaped(const char *json);
+extern char *dict2json_escaped(dict *d);
+
 
 // Turn type/key/val pairs into just -- You *MUST* free the returned string!
 extern const char *dict2json_mkstr_real(int first_type, ...);
