@@ -27,7 +27,37 @@
 
 #define JSON_MAX_DEPTH 64
 
-static const char *json_parse_value(const char *s, const char *path, dict *d, unsigned depth);
+static const char *json_parse_value(const char *s, const char *path, dict *d, unsigned depth, bool escaped);
+
+/* Opt-in, reversible flattened key path encoding. Literal '.' and '\\'
+ * within JSON object keys become '\.' and '\\' in a dict component. */
+static char *path_escape_component(const char *s) {
+   size_t n=strlen(s),extra=0;
+   for(size_t i=0;i<n;i++)if(s[i]=='.' || s[i]=='\\')extra++;
+   if(n>SIZE_MAX-extra-1)return NULL;
+   char *out=malloc(n+extra+1),*p=out;
+   if(!out)return NULL;
+   for(;*s;s++) {
+      if(*s=='.'||*s=='\\')*p++='\\';
+      *p++=*s;
+   }
+   *p=0;
+   return out;
+}
+static char *path_unescape_component(const char *s,size_t n) {
+   char *out=malloc(n+1),*p=out;
+   if(!out)return NULL;
+   for(size_t i=0;i<n;i++) {
+      if(s[i]=='\\') {
+         if(++i>=n || (s[i]!='\\' && s[i]!='.')) {
+            free(out);return NULL;
+         }
+      }
+      *p++=s[i];
+   }
+   *p=0;
+   return out;
+}
 
 // helper: append to path dynamically
 static char *path_append(const char *base, const char *suffix) {
@@ -112,7 +142,7 @@ static const char *json_parse_primitive(const char *s, char **out) {
    return *out ? s : NULL;
 }
 
-static const char *json_parse_obj(const char *s, const char *path, dict *d, unsigned depth) {
+static const char *json_parse_obj(const char *s, const char *path, dict *d, unsigned depth, bool escaped) {
    s = skip_ws(s + 1);
 
    if (*s == '}') {
@@ -146,14 +176,16 @@ static const char *json_parse_obj(const char *s, const char *path, dict *d, unsi
          goto fail;
       }
 
-      char *newpath = path_append(path, key);
+      char *component=escaped?path_escape_component(key):NULL;
+      char *newpath = path_append(path,escaped?component:key);
+      free(component);
       free(key);
 
       if (!newpath) {
          goto fail;
       }
 
-      s = json_parse_value(s + 1, newpath, d, depth + 1);
+      s = json_parse_value(s + 1, newpath, d, depth + 1, escaped);
       free(newpath);
 
       if (!s) {
@@ -184,7 +216,7 @@ fail:
    return NULL;
 }
 
-static const char *json_parse_array(const char *s, const char *path, dict *d, unsigned depth) {
+static const char *json_parse_array(const char *s, const char *path, dict *d, unsigned depth, bool escaped) {
    s = skip_ws(s + 1);
 
    if (*s == ']') {
@@ -199,7 +231,7 @@ static const char *json_parse_array(const char *s, const char *path, dict *d, un
       if (!newpath) {
          return NULL;
       }
-      s = json_parse_value(s, newpath, d, depth + 1);
+      s = json_parse_value(s, newpath, d, depth + 1, escaped);
       free(newpath);
 
       if (!s) {
@@ -478,7 +510,7 @@ static json_node *find_child(json_node *parent, const char *key) {
 /*
  * Store a value as its final JSON representation. This means the JSON tree itself remains compatible with the existing json_node structure.
  */
-static int json_insert(json_node *root, const char *fullkey, const dict_value_t *v, val_type_t type) {
+static int json_insert(json_node *root, const char *fullkey, const dict_value_t *v, val_type_t type, bool escaped) {
    char *tmp = strdup(fullkey);
    char buf[128];
    char *jsonval = NULL;
@@ -580,21 +612,27 @@ static int json_insert(json_node *root, const char *fullkey, const dict_value_t 
       return -1;
    }
 
-   /* strtok() shares state across threads; JSON serialization runs on both the core and frontend threads. Keep tokenization state local. */
-   char *saveptr = NULL;
-   char *tok = strtok_r(tmp, ".", &saveptr);
-   json_node *cur = root;
-
-   while (tok) {
-      cur = find_child(cur, tok);
-
-      if (!cur) {
-         free(jsonval);
-         free(tmp);
-
-         return -1;
+   json_node *cur=root;
+   if(escaped) {
+      const char *part=fullkey,*p=fullkey;
+      for(;;p++) {
+         if(*p=='\\' && p[1]) {p++;continue;}
+         if(*p!='.' && *p)continue;
+         char *name=path_unescape_component(part,(size_t)(p-part));
+         if(!name || !*name){free(name);free(jsonval);free(tmp);return -1;}
+         cur=find_child(cur,name);
+         free(name);
+         if(!cur){free(jsonval);free(tmp);return -1;}
+         if(!*p)break;
+         part=p+1;
       }
-      tok = strtok_r(NULL, ".", &saveptr);
+   } else {
+      char *saveptr=NULL;
+      for(char *tok=strtok_r(tmp,".",&saveptr);tok;
+          tok=strtok_r(NULL,".",&saveptr)) {
+         cur=find_child(cur,tok);
+         if(!cur){free(jsonval);free(tmp);return -1;}
+      }
    }
    free(cur->value);
    cur->value = jsonval;
@@ -711,7 +749,7 @@ static void free_json(json_node *n) {
    }
 }
 
-char *dict2json(dict *d) {
+static char *dict2json_internal(dict *d,bool escaped) {
    const char *key;
    dict_value_t val;
    val_type_t type;
@@ -728,7 +766,7 @@ char *dict2json(dict *d) {
    }
 
    while ((rank = dict_enumerate_typed(d, rank, &key, &val, &type)) >= 0) {
-      if (json_insert(&root, key, &val, type) != 0) {
+      if (json_insert(&root, key, &val, type, escaped) != 0) {
          free_json(root.child);
 
          return NULL;
@@ -749,6 +787,8 @@ char *dict2json(dict *d) {
    return out.buf;
 }
 
+char *dict2json(dict *d) {return dict2json_internal(d,false);}
+char *dict2json_escaped(dict *d) {return dict2json_internal(d,true);}
 void dict_import_va(dict *d, int first_type, va_list ap) {
    int type = first_type;
 
@@ -861,7 +901,7 @@ static bool json_number_is_integer(const char *s) {
    return !strpbrk(s, ".eE");
 }
 
-static const char *json_parse_value(const char *s, const char *path, dict *d, unsigned depth) {
+static const char *json_parse_value(const char *s, const char *path, dict *d, unsigned depth, bool escaped) {
    s = skip_ws(s);
 
    if (!*s || depth > JSON_MAX_DEPTH) {
@@ -891,11 +931,11 @@ static const char *json_parse_value(const char *s, const char *path, dict *d, un
    }
 
    if (*s == '{') {
-      return json_parse_obj(s, path, d, depth);
+      return json_parse_obj(s, path, d, depth, escaped);
    }
 
    if (*s == '[') {
-      return json_parse_array(s, path, d, depth);
+      return json_parse_array(s, path, d, depth, escaped);
    }
 
    char *val = NULL;
@@ -1033,7 +1073,7 @@ fail:
    return NULL;
 }
 
-dict *json2dict(const char *json) {
+static dict *json2dict_internal(const char *json,bool escaped) {
    if (!json || *json == '\0') {
       return NULL;
    }
@@ -1044,7 +1084,7 @@ dict *json2dict(const char *json) {
       return NULL;
    }
 
-   const char *res = json_parse_value(json, "", d, 0);
+   const char *res = json_parse_value(json, "", d, 0, escaped);
 
    /* A websocket message must contain exactly one JSON value.  Previously trailing bytes were silently ignored, which made truncated or concatenated frames
     * look like valid dictionaries and sent the failure much later through the event bus. */
@@ -1057,9 +1097,15 @@ dict *json2dict(const char *json) {
    return d;
 }
 
+dict *json2dict(const char *json) {
+   return json2dict_internal(json,false);
+}
+dict *json2dict_escaped(const char *json) {
+   return json2dict_internal(json,true);
+}
 void json_parse_and_flatten(const char *json, dict *dptr) {
    if (!json || !dptr) {
       return;
    }
-   json_parse_value(json, "", dptr, 0);
+   json_parse_value(json, "", dptr, 0, false);
 }
