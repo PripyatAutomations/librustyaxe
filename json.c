@@ -60,7 +60,7 @@ static char *path_unescape_component(const char *s,size_t n) {
 }
 
 // helper: append to path dynamically
-static char *path_append(const char *base, const char *suffix) {
+static char *path_append(const char *base, const char *suffix, bool array_index) {
    if (!base || !suffix) {
       return NULL;
    }
@@ -74,7 +74,7 @@ static char *path_append(const char *base, const char *suffix) {
       return NULL;
    }
 
-   if (suffix[0] == '[') {
+   if (array_index && suffix[0] == '[') {
       // array index
       snprintf(newpath, len, "%s%s", base, suffix);
    } else if (base[0] != '\0') {
@@ -177,7 +177,7 @@ static const char *json_parse_obj(const char *s, const char *path, dict *d, unsi
       }
 
       char *component=escaped?path_escape_component(key):NULL;
-      char *newpath = path_append(path,escaped?component:key);
+      char *newpath = path_append(path,escaped?component:key,!escaped);
       free(component);
       free(key);
 
@@ -226,7 +226,7 @@ static const char *json_parse_array(const char *s, const char *path, dict *d, un
    while (*s) {
       char idxbuf[32];
       snprintf(idxbuf, sizeof(idxbuf), "[%u]", idx++);
-      char *newpath = path_append(path, idxbuf);
+      char *newpath = path_append(path, idxbuf, true);
 
       if (!newpath) {
          return NULL;
