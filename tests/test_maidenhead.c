@@ -65,6 +65,10 @@ static void test_bearing_distance(void) {
 static void test_location_display(void) {
    rr_location_t loc;
    char text[160];
+   CHECK(rr_location_resolve("51.5074,-0.1278", NULL, &loc));
+   CHECK(loc.valid && !loc.approximate);
+   CHECK(fabs(loc.latitude - 51.5074) < 0.0001);
+   CHECK(fabs(loc.longitude - (-0.1278)) < 0.0001);
    CHECK(rr_location_resolve("51.5074, -0.1278", "FN20", &loc));
    CHECK(loc.valid && !loc.approximate && strlen(loc.locator) == 6);
    CHECK(fabs(loc.latitude - 51.5074) < 0.0001);
