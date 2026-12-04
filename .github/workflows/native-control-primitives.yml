@@ -1,0 +1,37 @@
+name: Native tone and control primitives
+
+on:
+  push:
+    paths:
+      - 'control.sequence.*'
+      - 'patchbay.pages.*'
+      - 'tone.*'
+      - 'tests/test_control_sequence.c'
+      - 'tests/test_patchbay_pages.c'
+      - 'tests/test_tone.c'
+      - '.github/workflows/native-control-primitives.yml'
+  workflow_dispatch:
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GLib development headers
+        run: sudo apt-get update -qq && sudo apt-get install -y libglib2.0-dev
+      - name: Build and execute independent C unit tests
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cc -std=gnu11 -O1 -g -Wall -Wextra -Werror \
+            control.sequence.c tests/test_control_sequence.c \
+            -o /tmp/test-control-sequence
+          /tmp/test-control-sequence
+          cc -std=gnu11 -O1 -g -Wall -Wextra -Werror \
+            $(pkg-config --cflags glib-2.0) \
+            patchbay.pages.c tests/test_patchbay_pages.c \
+            $(pkg-config --libs glib-2.0) -o /tmp/test-patchbay-pages
+          /tmp/test-patchbay-pages
+          cc -std=gnu11 -O1 -g -Wall -Wextra -Werror \
+            tone.c tests/test_tone.c -lm -o /tmp/test-tone
+          /tmp/test-tone
