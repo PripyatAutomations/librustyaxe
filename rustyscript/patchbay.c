@@ -7,6 +7,9 @@
 #include <string.h>
 struct rrs_patch_graph {
    size_t nodes,links;
+   size_t page_count;
+   uint32_t next_page_id;
+   rrs_patch_page_t pages[RRS_PATCH_MAX_PAGES];
    uint64_t revision;
    rrs_patch_node_t node[RRS_PATCH_MAX_NODES];
    char peer[RRS_PATCH_MAX_NODES][RRS_PATCH_NAME_MAX];
@@ -35,7 +38,11 @@ static size_t port_index(const rrs_patch_node_t *n,const char *id) {
    }
    return SIZE_MAX;
 }
-rrs_patch_graph_t *rrs_patch_graph_new(void) { return calloc(1,sizeof(rrs_patch_graph_t)); }
+rrs_patch_graph_t *rrs_patch_graph_new(void) {
+   rrs_patch_graph_t *g=calloc(1,sizeof(rrs_patch_graph_t));
+   if(g){g->page_count=1;g->pages[0].id=1;g->next_page_id=2;}
+   return g;
+}
 void rrs_patch_graph_free(rrs_patch_graph_t *g) { free(g); }
 rrs_patch_graph_t *rrs_patch_graph_copy(const rrs_patch_graph_t *g) {
    if (!g) { return NULL; }
@@ -68,7 +75,7 @@ bool rrs_patch_node_add(rrs_patch_graph_t *g,const char *id,double x,double y) {
    if (!g || !name_ok(id) || !isfinite(x) || !isfinite(y) ||
        g->nodes==RRS_PATCH_MAX_NODES || node_index(g,id)!=SIZE_MAX) { return false; }
    rrs_patch_node_t *n=&g->node[g->nodes++];
-   *n=(rrs_patch_node_t){.x=x,.y=y};
+   *n=(rrs_patch_node_t){.x=x,.y=y,.page_id=1};
    g->peer[g->nodes-1][0]='\0';
    strcpy(n->id,id);
    g->revision++;
@@ -140,6 +147,83 @@ static void trunk_refresh(rrs_patch_graph_t *g) {
       }
       if (!spare && a->port_count<RRS_PATCH_MAX_PORTS) { trunk_append(a,b); }
    }
+}
+/* Stable pages are part of the graph snapshot and travel with undo/redo.
+ * A trunk pair is a semantic link, not a drawn physical cable. */
+static size_t page_index(const rrs_patch_graph_t *g,uint32_t id) {
+   if(!g)return SIZE_MAX;
+   for(size_t i=0;i<g->page_count;i++)
+      if(g->pages[i].id==id)return i;
+   return SIZE_MAX;
+}
+static bool page_text_ok(const char *s,size_t capacity) {
+   if(!s || strlen(s)>=capacity)return false;
+   for(const unsigned char *p=(const unsigned char *)s;*p;p++)
+      if(*p<32 || *p==127)return false;
+   return true;
+}
+size_t rrs_patch_page_count(const rrs_patch_graph_t *g) {
+   return g?g->page_count:0;
+}
+const rrs_patch_page_t *rrs_patch_page_at(const rrs_patch_graph_t *g,size_t i) {
+   return g && i<g->page_count?&g->pages[i]:NULL;
+}
+bool rrs_patch_page_add(rrs_patch_graph_t *g,const char *title,
+                        const char *description,uint32_t *id) {
+   if(!g || g->page_count>=RRS_PATCH_MAX_PAGES || !g->next_page_id ||
+      !page_text_ok(title,RRS_PATCH_PAGE_TITLE_MAX) ||
+      !page_text_ok(description,RRS_PATCH_PAGE_DESCRIPTION_MAX))return false;
+   rrs_patch_page_t *page=&g->pages[g->page_count++];
+   *page=(rrs_patch_page_t){.id=g->next_page_id++};
+   strcpy(page->title,title);strcpy(page->description,description);
+   if(id)*id=page->id;
+   g->revision++;return true;
+}
+bool rrs_patch_page_update(rrs_patch_graph_t *g,uint32_t id,
+                           const char *title,const char *description) {
+   size_t i=page_index(g,id);
+   if(i==SIZE_MAX || !page_text_ok(title,RRS_PATCH_PAGE_TITLE_MAX) ||
+      !page_text_ok(description,RRS_PATCH_PAGE_DESCRIPTION_MAX))return false;
+   strcpy(g->pages[i].title,title);
+   strcpy(g->pages[i].description,description);
+   g->revision++;return true;
+}
+bool rrs_patch_node_set_page(rrs_patch_graph_t *g,const char *id,uint32_t page) {
+   size_t i=node_index(g,id);
+   if(i==SIZE_MAX || page_index(g,page)==SIZE_MAX)return false;
+   if(g->node[i].page_id==page)return true;
+   /* A connected endpoint cannot be moved away from its wired peer.
+    * Moving a trunk end is legal when its local cables are disconnected. */
+   for(size_t j=0;j<g->links;j++) {
+      rrs_patch_link_t *w=&g->link[j];
+      if(!strcmp(w->from,id)) {
+         size_t other=node_index(g,w->to);
+         if(other==SIZE_MAX || g->node[other].page_id!=page)return false;
+      }
+      if(!strcmp(w->to,id)) {
+         size_t other=node_index(g,w->from);
+         if(other==SIZE_MAX || g->node[other].page_id!=page)return false;
+      }
+   }
+   g->node[i].page_id=page;g->revision++;return true;
+}
+bool rrs_patch_page_remove(rrs_patch_graph_t *g,uint32_t id) {
+   size_t p=page_index(g,id);
+   if(p==SIZE_MAX || id==1)return false;
+   /* Verify ALL projected cables before changing a single node/page. */
+   for(size_t j=0;j<g->links;j++) {
+      const rrs_patch_link_t *w=&g->link[j];
+      size_t a=node_index(g,w->from),b=node_index(g,w->to);
+      if(a==SIZE_MAX || b==SIZE_MAX)return false;
+      uint32_t pa=g->node[a].page_id==id?1:g->node[a].page_id;
+      uint32_t pb=g->node[b].page_id==id?1:g->node[b].page_id;
+      if(pa!=pb)return false;
+   }
+   for(size_t i=0;i<g->nodes;i++)
+      if(g->node[i].page_id==id)g->node[i].page_id=1;
+   memmove(&g->pages[p],&g->pages[p+1],
+      (g->page_count-p-1)*sizeof(g->pages[0]));
+   g->page_count--;g->revision++;return true;
 }
 bool rrs_patch_node_move(rrs_patch_graph_t *g,const char *id,double x,double y) {
    size_t i=node_index(g,id);
@@ -375,7 +459,8 @@ bool rrs_patch_connect(rrs_patch_graph_t *g,const char *from,const char *out,
                        const char *to,const char *in) {
    size_t a=node_index(g,from),b=node_index(g,to);
    if (a==SIZE_MAX || b==SIZE_MAX || a==b || !out || !in ||
-       g->links==RRS_PATCH_MAX_LINKS) { return false; }
+       g->links==RRS_PATCH_MAX_LINKS ||
+       g->node[a].page_id!=g->node[b].page_id) { return false; }
    size_t p=port_index(&g->node[a],out),q=port_index(&g->node[b],in);
    if (p==SIZE_MAX || q==SIZE_MAX) { return false; }
    const rrs_patch_port_t *src=&g->node[a].ports[p],*dst=&g->node[b].ports[q];
