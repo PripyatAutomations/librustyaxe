@@ -81,9 +81,12 @@ void rrs_vm_debug_trace_clear(rrs_vm_t *vm);
  * can block this callback ONLY when that VM executes on a dedicated worker.
  * Return false to stop the current handler; true to continue. */
 typedef bool (*rrs_debug_statement_hook_t)(rrs_vm_t *vm,unsigned line,
-   unsigned column,unsigned depth,bool breakpoint,void *user);
+   unsigned column,unsigned depth,bool breakpoint,const char *message,void *user);
 void rrs_vm_debug_set_statement_hook(rrs_vm_t *vm,
    rrs_debug_statement_hook_t hook,void *user);
+/* Explicit source breakpoint: no-op if no debugger is attached.
+ * Returns false if the debugger asks to terminate this invocation. */
+bool rrs_vm_debug_trigger(rrs_vm_t *vm,const char *message);
 /* Load and compile registration envelope atomically. Old handlers survive a
  * failure. Handler bodies are executed only by invoke(). */
 bool rrs_vm_load(rrs_vm_t *vm, const char *source);
