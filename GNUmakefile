@@ -49,6 +49,26 @@ OBJECTS := $(addprefix $(BUILD_DIR)/objects/,$(librustyaxe_objs))
 ifeq ($(WITH_MONGOOSE),true)
 OBJECTS += $(BUILD_DIR)/objects/mongoose.o
 endif
+# Independent optional shared-host backends; each module has its own Debian
+# package. Core libaxe never depends on either runtime or development SDK.
+WITH_PULSE ?= auto
+WITH_ALSA ?= auto
+ifeq ($(WITH_PULSE),auto)
+WITH_PULSE := $(if $(shell $(PKG_CONFIG) --exists libpulse && echo yes),true,false)
+endif
+ifeq ($(WITH_ALSA),auto)
+WITH_ALSA := $(if $(shell $(PKG_CONFIG) --exists alsa && echo yes),true,false)
+endif
+ifeq ($(filter true false,$(WITH_PULSE)),)
+$(error WITH_PULSE must be true, false or auto)
+endif
+ifeq ($(filter true false,$(WITH_ALSA)),)
+$(error WITH_ALSA must be true, false or auto)
+endif
+AUDIO_MODULEDIR ?= $(PREFIX)/lib/rustyrig/modules/audio
+PULSE_MODULE := $(BUILD_DIR)/audio/librustyaxe-pulse.so
+ALSA_MODULE := $(BUILD_DIR)/audio/librustyaxe-alsa.so
+AUDIO_BACKEND_TARGETS := $(if $(filter true,$(WITH_PULSE)),$(PULSE_MODULE)) $(if $(filter true,$(WITH_ALSA)),$(ALSA_MODULE))
 PUBLIC_HEADERS := $(filter-out termkey-internal.h tui.internal.h build_config.h,$(notdir $(wildcard *.h)))
 DEPS := glib-2.0 gio-2.0 openssl
 WITH_UI ?= true
@@ -73,7 +93,7 @@ SONAME := librustyaxe.so.$(SOVERSION)
 PC_FILE := $(BUILD_DIR)/librustyaxe.pc
 
 .PHONY: all clean distclean test tests install uninstall irc-build script-build deb src-deb source-deb
-all: $(BUILD_DIR)/generated/librustyaxe/build_config.h $(REAL_LIB) $(PC_FILE) irc-build script-build
+all: $(BUILD_DIR)/generated/librustyaxe/build_config.h $(REAL_LIB) $(PC_FILE) irc-build script-build $(AUDIO_BACKEND_TARGETS)
 ifeq ($(WITH_UI),true)
 all: ui-build
 endif
@@ -120,6 +140,20 @@ $(REAL_LIB): $(OBJECTS)
 	ln -sfn $(notdir $@) $(BUILD_DIR)/$(SONAME)
 	ln -sfn $(SONAME) $(BUILD_DIR)/librustyaxe.so
 
+# The backends link to RustyAxe and their own runtime libraries only.
+# No host application binary links -lpulse or -lasound through this API.
+$(PULSE_MODULE): audio/module.pulse.c audio.host.h $(REAL_LIB) | $(BUILD_DIR)/include/librustyaxe
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(AXE_CPPFLAGS) $(CFLAGS) -fPIC -shared -o $@ $< \
+	    -L$(BUILD_DIR) -lrustyaxe $(shell $(PKG_CONFIG) --libs libpulse) \
+	    $(shell $(PKG_CONFIG) --cflags libpulse)
+
+$(ALSA_MODULE): audio/module.alsa.c audio.host.h $(REAL_LIB) | $(BUILD_DIR)/include/librustyaxe
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(AXE_CPPFLAGS) $(CFLAGS) -fPIC -shared -o $@ $< \
+	    -L$(BUILD_DIR) -lrustyaxe $(shell $(PKG_CONFIG) --libs alsa) \
+	    $(shell $(PKG_CONFIG) --cflags alsa)
+
 $(PC_FILE): GNUmakefile
 	@mkdir -p $(BUILD_DIR)
 	@printf '%s\n' 'prefix=$(PREFIX)' 'libdir=$(LIBDIR)' 'includedir=$(INCLUDEDIR)' '' \
@@ -147,6 +181,13 @@ endif
 	@for h in $(PUBLIC_HEADERS); do install -m644 "$$h" "$(DESTDIR)$(INCLUDEDIR)/librustyaxe/$$h"; done
 	install -m644 $(BUILD_DIR)/generated/librustyaxe/build_config.h "$(DESTDIR)$(INCLUDEDIR)/librustyaxe/build_config.h"
 	install -Dm644 $(PC_FILE) "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyaxe.pc"
+	@mkdir -p "$(DESTDIR)$(AUDIO_MODULEDIR)"
+ifeq ($(WITH_PULSE),true)
+	install -Dm755 $(PULSE_MODULE) "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-pulse.so"
+endif
+ifeq ($(WITH_ALSA),true)
+	install -Dm755 $(ALSA_MODULE) "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-alsa.so"
+endif
 	$(MAKE) -C rustyscript install BUILD_DIR="$(abspath $(BUILD_DIR))/script" AXE_BUILD_DIR="$(abspath $(BUILD_DIR))" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
 	$(MAKE) -C librustyirc install BUILD_DIR="$(abspath $(BUILD_DIR))/irc" AXE_BUILD_DIR="$(abspath $(BUILD_DIR))" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
 
@@ -154,6 +195,7 @@ uninstall:
 	$(UI_MAKE) uninstall DESTDIR=$(DESTDIR)
 	$(MAKE) -C rustyscript uninstall BUILD_DIR="$(abspath $(BUILD_DIR))/script" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
 	$(MAKE) -C librustyirc uninstall BUILD_DIR="$(abspath $(BUILD_DIR))/irc" AXE_BUILD_DIR="$(abspath $(BUILD_DIR))" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
+	rm -f "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-pulse.so" "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-alsa.so"
 	rm -f "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))" "$(DESTDIR)$(LIBDIR)/$(SONAME)" "$(DESTDIR)$(LIBDIR)/librustyaxe.so" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyaxe.pc"
 	@for h in $(PUBLIC_HEADERS); do rm -f "$(DESTDIR)$(INCLUDEDIR)/librustyaxe/$$h"; done
 	rm -f "$(DESTDIR)$(INCLUDEDIR)/librustyaxe/build_config.h"
