@@ -7,9 +7,10 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 time_t now;
 int main(int argc,char **argv) {
-   assert(argc==2);
+   assert(argc==3);
    cfg=dict_new();
    assert(cfg);
    assert(dict_add(cfg,"path.audio-modules",argv[1])==0);
@@ -29,6 +30,9 @@ int main(int argc,char **argv) {
    cfg=dict_new();
    assert(dict_add(cfg,"path.audio-modules",argv[1])==0);
    /* Caller installs ALSA package later. Recheck disk, don't cache absence. */
+   char alsa_path[1024];
+   assert(snprintf(alsa_path,sizeof(alsa_path),"%s/librustyaxe-alsa.so",argv[1])>0);
+   assert(symlink(argv[2],alsa_path)==0);
    assert(rr_autoload_optional_module("librustyaxe-alsa"));
    assert(rr_audio_host_available("alsa"));
    assert(rr_autoload_optional_module("librustyaxe-pulse"));
