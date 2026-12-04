@@ -501,7 +501,31 @@ static void while_limits_and_control(void) {
    rrs_value_free(value);
    rrs_vm_free(vm);
 }
+static void debugger_call_trace(void) {
+   rrs_vm_t *vm=rrs_vm_new();
+   assert(vm);
+   assert(rrs_vm_load(vm,
+      "void helper() { int a = 3; }\n"
+      "script(\"/trace\", { helper(); helper(); })\n"));
+   rrs_vm_debug_trace_enable(vm,true);
+   assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/trace",NULL));
+   assert(rrs_vm_debug_trace_count(vm)==3);
+   rrs_debug_trace_t t={0};
+   assert(rrs_vm_debug_trace_get(vm,0,&t));
+   assert(!strcmp(t.name,"/trace") && !t.breakpoint);
+   assert(rrs_vm_debug_trace_get(vm,1,&t));
+   assert(!strcmp(t.name,"helper") && t.depth==1);
+   assert(rrs_vm_debug_trace_get(vm,2,&t));
+   assert(!strcmp(t.name,"helper"));
+   rrs_vm_debug_trace_enable(vm,false);
+   assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/trace",NULL));
+   assert(rrs_vm_debug_trace_count(vm)==3);
+   rrs_vm_debug_trace_clear(vm);
+   assert(rrs_vm_debug_trace_count(vm)==0);
+   rrs_vm_free(vm);
+}
 int main(void) {
+   debugger_call_trace();
    while_limits_and_control();
    while_loops();
    compound_assignment();
