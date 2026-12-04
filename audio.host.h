@@ -8,7 +8,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#define RR_AUDIO_HOST_ABI 3u
+#define RR_AUDIO_HOST_ABI 4u
 typedef struct {
    char backend[24];
    char direction[16]; /* capture, playback or card */
@@ -43,6 +43,9 @@ typedef struct {
    /* Return frames processed, or -1 on error. Limit blocking per call. */
    long (*transfer)(void *stream,void *pcm,size_t frames,bool capture);
    void (*close)(void *stream);
+   /* Optional virtual audio device operations (Pulse remap/null-sink). */
+   bool (*load_virtual)(const char *module,const char *arguments,uint32_t *index);
+   bool (*unload_virtual)(uint32_t index);
 } rr_audio_host_backend_t;
 bool rr_audio_host_register(const rr_audio_host_backend_t *backend);
 void rr_audio_host_unregister(const rr_audio_host_backend_t *backend);
@@ -58,4 +61,7 @@ rr_audio_host_stream_t *rr_audio_host_open(const char *backend,const char *devic
 long rr_audio_host_transfer(rr_audio_host_stream_t *stream,void *pcm,size_t frames);
 void rr_audio_host_close(rr_audio_host_stream_t *stream);
 bool rr_audio_host_can_unload(const char *name);
+bool rr_audio_host_load_virtual(const char *backend,const char *module,
+                                 const char *arguments,uint32_t *index);
+bool rr_audio_host_unload_virtual(const char *backend,uint32_t index);
 #endif
