@@ -1,0 +1,55 @@
+name: Optional audio backend modules
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'audio.host.c'
+      - 'audio.host.h'
+      - 'audio/**'
+      - 'module.c'
+      - 'module.h'
+      - 'sources.mk'
+      - 'GNUmakefile'
+      - 'debian/control'
+      - 'debian/rules'
+      - 'debian/librustyaxe-pulse.install'
+      - 'debian/librustyaxe-alsa.install'
+      - 'tests/audio_module_optional.c'
+      - '.github/workflows/audio-modules.yml'
+  workflow_dispatch:
+jobs:
+  independent:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build requirements
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y make gcc pkg-config libglib2.0-dev libbsd-dev libcrypt-dev libssl-dev libwslay-dev libpulse-dev libasound2-dev
+      - name: Build core and independently linked provider libraries
+        run: |
+          make -j2 WITH_UI=false WITH_PULSE=true WITH_ALSA=true all
+          test -f build/audio/librustyaxe-pulse.so
+          test -f build/audio/librustyaxe-alsa.so
+          if ldd build/librustyaxe.so.1 2>/dev/null | grep -E 'libpulse|libasound'; then
+            echo 'Audio backends must not be dependencies of the core library'
+            exit 1
+          fi
+      - name: Test one module installed initially and the other later
+        run: |
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          ln -s "$PWD/build/audio/librustyaxe-pulse.so" "$dir/librustyaxe-pulse.so"
+          cc -std=gnu2x -Wall -Wextra -Werror \
+            -Ibuild/include -Ibuild/generated \
+            tests/audio_module_optional.c -Lbuild -lrustyaxe \
+            -Wl,-rpath,"$PWD/build" -o "$dir/test"
+          "$dir/test" "$dir" "$PWD/build/audio/librustyaxe-alsa.so"
+      - name: Validate installation paths and SDK-free core option
+        run: |
+          dest=$(mktemp -d)
+          trap 'rm -rf "$dest"' EXIT
+          make -j2 WITH_UI=false WITH_PULSE=true WITH_ALSA=true DESTDIR="$dest" install
+          test -f "$dest/usr/lib/rustyrig/modules/audio/librustyaxe-pulse.so"
+          test -f "$dest/usr/lib/rustyrig/modules/audio/librustyaxe-alsa.so"
+          make -n WITH_UI=false WITH_PULSE=false WITH_ALSA=false all >/dev/null
