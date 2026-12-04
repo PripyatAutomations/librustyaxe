@@ -26,9 +26,11 @@ Depends: librustyaxe1 (= ${binary:Version}), libbsd-dev, libglib2.0-dev, ${misc:
 Description: Development files for librustyaxe
  Public headers, linker symlink and pkg-config metadata.
 
-Package: librustyaxe-pulse
+Package: librustyaxe-pulseaudio
 Architecture: any
 Build-Profiles: <!pkg.librustyaxe.no-pulse>
+Breaks: librustyaxe-pulse
+Replaces: librustyaxe-pulse
 Depends: librustyaxe1 (= ${binary:Version}), ${shlibs:Depends}, ${misc:Depends}
 Description: Optional RustyAxe PulseAudio and PipeWire-Pulse backend
  Separately installable host audio backend module. Detected automatically by
