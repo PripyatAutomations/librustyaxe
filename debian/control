@@ -28,7 +28,6 @@ Description: Development files for librustyaxe
 
 Package: librustyaxe-pulse
 Architecture: any
-Multi-Arch: same
 Build-Profiles: <!pkg.librustyaxe.no-pulse>
 Depends: librustyaxe1 (= ${binary:Version}), ${shlibs:Depends}, ${misc:Depends}
 Description: Optional RustyAxe PulseAudio and PipeWire-Pulse backend
@@ -37,7 +36,6 @@ Description: Optional RustyAxe PulseAudio and PipeWire-Pulse backend
 
 Package: librustyaxe-alsa
 Architecture: any
-Multi-Arch: same
 Build-Profiles: <!pkg.librustyaxe.no-alsa>
 Depends: librustyaxe1 (= ${binary:Version}), ${shlibs:Depends}, ${misc:Depends}
 Description: Optional RustyAxe native ALSA backend
