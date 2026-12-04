@@ -10,6 +10,9 @@
 #define RRS_PATCH_MAX_NODES 128
 #define RRS_PATCH_MAX_PORTS 32
 #define RRS_PATCH_MAX_LINKS 512
+#define RRS_PATCH_MAX_PAGES 64
+#define RRS_PATCH_PAGE_TITLE_MAX 80
+#define RRS_PATCH_PAGE_DESCRIPTION_MAX 256
 typedef enum { RRS_PATCH_INPUT, RRS_PATCH_OUTPUT, RRS_PATCH_UNBOUND } rrs_patch_direction_t;
 typedef struct {
    char id[RRS_PATCH_NAME_MAX];
@@ -25,9 +28,15 @@ typedef struct {
 typedef struct {
    char id[RRS_PATCH_NAME_MAX];
    double x,y;
+   uint32_t page_id; /* Stable partition ID. Legacy nodes default to 1. */
    size_t port_count;
    rrs_patch_port_t ports[RRS_PATCH_MAX_PORTS];
 } rrs_patch_node_t;
+typedef struct {
+   uint32_t id;
+   char title[RRS_PATCH_PAGE_TITLE_MAX]; /* Empty means Page N. */
+   char description[RRS_PATCH_PAGE_DESCRIPTION_MAX];
+} rrs_patch_page_t;
 typedef struct {
    char from[RRS_PATCH_NAME_MAX],out[RRS_PATCH_NAME_MAX];
    char to[RRS_PATCH_NAME_MAX],in[RRS_PATCH_NAME_MAX];
@@ -79,6 +88,17 @@ bool rrs_patch_trunk_add(rrs_patch_graph_t *graph,
                          const char *a,double ax,double ay,
                          const char *b,double bx,double by);
 const char *rrs_patch_trunk_peer(const rrs_patch_graph_t *graph,const char *id);
+/* Page operations are graph edits with the same revision/undo semantics as
+ * nodes. Cross-page physical cables are rejected; a paired trunk may bridge
+ * two pages because its ends are distinct local nodes. */
+size_t rrs_patch_page_count(const rrs_patch_graph_t *graph);
+const rrs_patch_page_t *rrs_patch_page_at(const rrs_patch_graph_t *graph,size_t index);
+bool rrs_patch_page_add(rrs_patch_graph_t *graph,const char *title,
+                        const char *description,uint32_t *page_id);
+bool rrs_patch_page_update(rrs_patch_graph_t *graph,uint32_t page_id,
+                           const char *title,const char *description);
+bool rrs_patch_page_remove(rrs_patch_graph_t *graph,uint32_t page_id);
+bool rrs_patch_node_set_page(rrs_patch_graph_t *graph,const char *id,uint32_t page_id);
 bool rrs_patch_node_move(rrs_patch_graph_t *graph,const char *id,double x,double y);
 bool rrs_patch_node_remove(rrs_patch_graph_t *graph,const char *id);
 bool rrs_patch_port_add(rrs_patch_graph_t *graph,const char *node,
