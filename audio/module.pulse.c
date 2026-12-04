@@ -12,10 +12,12 @@
 typedef struct {
    rr_audio_host_visit_fn visit;
    void *user;
-   unsigned pending,emitted;
+   unsigned pending,emitted,card_count;
+   struct {uint32_t index;char name[256];} cards[128];
 } scan_t;
 static void emit_device(scan_t *scan,const char *direction,const char *name,
-                        const char *description,const char *state) {
+                        const char *description,const char *state,
+                        uint32_t card_index) {
    if(!scan->visit || !name || !*name || scan->emitted>=512)return;
    rr_audio_host_device_t device={0};
    snprintf(device.backend,sizeof(device.backend),"pulse");
@@ -24,6 +26,9 @@ static void emit_device(scan_t *scan,const char *direction,const char *name,
    snprintf(device.description,sizeof(device.description),"%s",
       description?description:name);
    snprintf(device.state,sizeof(device.state),"%s",state);
+   for(unsigned i=0;i<scan->card_count;i++)
+      if(scan->cards[i].index==card_index)
+         snprintf(device.card,sizeof(device.card),"%s",scan->cards[i].name);
    scan->visit(&device,scan->user);
    scan->emitted++;
 }
@@ -35,7 +40,7 @@ static void on_source(pa_context *ctx,const pa_source_info *info,int eol,
    if(!info || info->monitor_of_sink!=PA_INVALID_INDEX)return;
    emit_device(scan,"capture",info->name,info->description,
       info->state==PA_SOURCE_RUNNING?"running":
-      info->state==PA_SOURCE_SUSPENDED?"suspended":"idle");
+      info->state==PA_SOURCE_SUSPENDED?"suspended":"idle",info->card);
 }
 static void on_sink(pa_context *ctx,const pa_sink_info *info,int eol,
                     void *user) {
@@ -45,7 +50,7 @@ static void on_sink(pa_context *ctx,const pa_sink_info *info,int eol,
    if(!info)return;
    emit_device(scan,"playback",info->name,info->description,
       info->state==PA_SINK_RUNNING?"running":
-      info->state==PA_SINK_SUSPENDED?"suspended":"idle");
+      info->state==PA_SINK_SUSPENDED?"suspended":"idle",info->card);
 }
 static void on_card(pa_context *ctx,const pa_card_info *info,int eol,
                     void *user) {
@@ -55,7 +60,13 @@ static void on_card(pa_context *ctx,const pa_card_info *info,int eol,
    if(!info)return;
    const char *description=info->proplist?
       pa_proplist_gets(info->proplist,PA_PROP_DEVICE_DESCRIPTION):NULL;
-   emit_device(scan,"card",info->name,description,"available");
+   if(scan->card_count<128 && info->name) {
+      unsigned index=scan->card_count++;
+      scan->cards[index].index=info->index;
+      snprintf(scan->cards[index].name,sizeof(scan->cards[index].name),"%s",info->name);
+   }
+   emit_device(scan,"card",info->name,description,
+      info->active_profile?info->active_profile->name:"available",info->index);
 }
 static long long milliseconds(void) {
    struct timespec t={0};
@@ -76,13 +87,23 @@ static void enumerate_pulse(rr_audio_host_visit_fn visit,void *user) {
          pa_context_state_t s=pa_context_get_state(ctx);
          if(s==PA_CONTEXT_READY) {
             scan_t scan={.visit=visit,.user=user};
-            pa_operation *ops[3]={
+            /* Fetch cards first so source/sink rows have stable names,
+             * rather than transient Pulse card indexes. */
+            pa_operation *op=pa_context_get_card_info_list(ctx,on_card,&scan);
+            if(op){scan.pending++;pa_operation_unref(op);}
+            deadline=milliseconds()+1200;
+            while(scan.pending && milliseconds()<deadline) {
+               if(pa_mainloop_iterate(loop,0,NULL)<0)break;
+               if(pa_context_get_state(ctx)!=PA_CONTEXT_READY)break;
+               usleep(10000);
+            }
+            if(scan.pending)break; /* No callbacks may outlive stack scan. */
+            pa_operation *ops[2]={
                pa_context_get_source_info_list(ctx,on_source,&scan),
-               pa_context_get_sink_info_list(ctx,on_sink,&scan),
-               pa_context_get_card_info_list(ctx,on_card,&scan)
+               pa_context_get_sink_info_list(ctx,on_sink,&scan)
             };
-            for(unsigned i=0;i<3;i++)
-               if(ops[i]) {scan.pending++;pa_operation_unref(ops[i]);}
+            for(unsigned i=0;i<2;i++)
+               if(ops[i]){scan.pending++;pa_operation_unref(ops[i]);}
             deadline=milliseconds()+1200;
             while(scan.pending && milliseconds()<deadline) {
                if(pa_mainloop_iterate(loop,0,NULL)<0)break;
