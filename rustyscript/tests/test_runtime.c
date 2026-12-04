@@ -501,6 +501,35 @@ static void while_limits_and_control(void) {
    rrs_value_free(value);
    rrs_vm_free(vm);
 }
+static bool debugger_hook(rrs_vm_t *vm,unsigned line,unsigned column,
+      unsigned depth,bool hit,const char *message,void *user) {
+   (void)vm;(void)line;(void)column;(void)depth;
+   int *count=user;
+   if(hit && message && !strcmp(message,"hello"))(*count)++;
+   return true;
+}
+static rrs_value_t *test_breakpoint(rrs_vm_t *vm,int argc,
+      const rrs_value_t *const args[],void *user) {
+   (void)user;
+   if(argc!=1 || rrs_value_type(args[0])!=RRS_STRING ||
+      !rrs_vm_debug_trigger(vm,rrs_value_string(args[0])))
+      return NULL;
+   return rrs_null();
+}
+static void debugger_explicit_breakpoint(void) {
+   rrs_vm_t *vm=rrs_vm_new();
+   assert(vm);
+   int hit=0;
+   assert(rrs_vm_register_native(vm,"breakpoint",test_breakpoint,NULL));
+   assert(rrs_vm_load(vm,
+      "script(\"/debug\", { breakpoint(\"hello\"); int a = 1; })"));
+   /* Debugger detached: explicit breakpoint is a no-op. */
+   assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/debug",NULL));
+   rrs_vm_debug_set_statement_hook(vm,debugger_hook,&hit);
+   assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/debug",NULL));
+   assert(hit==1);
+   rrs_vm_free(vm);
+}
 static void debugger_call_trace(void) {
    rrs_vm_t *vm=rrs_vm_new();
    assert(vm);
@@ -526,6 +555,7 @@ static void debugger_call_trace(void) {
 }
 int main(void) {
    debugger_call_trace();
+   debugger_explicit_breakpoint();
    while_limits_and_control();
    while_loops();
    compound_assignment();
