@@ -35,8 +35,53 @@ static void enumerate_alsa(rr_audio_host_visit_fn visit,void *user) {
    }
    snd_device_name_free_hint(hints);
 }
+typedef struct {
+   snd_pcm_t *pcm;
+   rr_audio_host_direction_t direction;
+} alsa_pcm_t;
+static void *alsa_open(const char *device,rr_audio_host_direction_t direction,
+                       const rr_audio_host_pcm_format_t *fmt) {
+   if(!fmt || !fmt->sample_rate || fmt->channels<1 || fmt->channels>2)return NULL;
+   snd_pcm_t *pcm=NULL;
+   const char *name=device && *device?device:"default";
+   if(snd_pcm_open(&pcm,name,direction==RR_AUDIO_HOST_CAPTURE?
+                   SND_PCM_STREAM_CAPTURE:SND_PCM_STREAM_PLAYBACK,0)<0)return NULL;
+   if(snd_pcm_set_params(pcm,SND_PCM_FORMAT_S16_LE,
+       SND_PCM_ACCESS_RW_INTERLEAVED,fmt->channels,fmt->sample_rate,1,200000)<0) {
+      snd_pcm_close(pcm);return NULL;
+   }
+   alsa_pcm_t *stream=calloc(1,sizeof(*stream));
+   if(!stream){snd_pcm_close(pcm);return NULL;}
+   stream->pcm=pcm;
+   stream->direction=direction;
+   return stream;
+}
+static long alsa_transfer(void *opaque,void *samples,size_t frames,bool capture) {
+   alsa_pcm_t *s=opaque;
+   if(!s || !samples || !frames ||
+      (capture!=(s->direction==RR_AUDIO_HOST_CAPTURE)))return -1;
+   /* Bounded read/write: no unsplittable multi-second blocking from callers. */
+   snd_pcm_sframes_t count=frames>8192?8192:(snd_pcm_sframes_t)frames;
+   snd_pcm_sframes_t n=capture?snd_pcm_readi(s->pcm,samples,(snd_pcm_uframes_t)count):
+      snd_pcm_writei(s->pcm,samples,(snd_pcm_uframes_t)count);
+   if(n<0) {
+      if(snd_pcm_recover(s->pcm,(int)n,1)<0)return -1;
+      return 0;
+   }
+   return (long)n;
+}
+static void alsa_close(void *opaque) {
+   alsa_pcm_t *s=opaque;
+   if(!s)return;
+   if(s->direction==RR_AUDIO_HOST_PLAYBACK)snd_pcm_drop(s->pcm);
+   snd_pcm_close(s->pcm);
+   free(s);
+}
 static const rr_audio_host_backend_t backend={
-   .abi_version=RR_AUDIO_HOST_ABI,.name="alsa",.enumerate=enumerate_alsa
+   .abi_version=RR_AUDIO_HOST_ABI,.name="alsa",.enumerate=enumerate_alsa,
+   .open=alsa_open,.transfer=alsa_transfer,.close=alsa_close
 };
 bool rr_module_init(void) {return rr_audio_host_register(&backend);}
 void rr_module_shutdown(void) {rr_audio_host_unregister(&backend);}
+
+bool rr_module_can_unload(void) {return rr_audio_host_can_unload("alsa");}
