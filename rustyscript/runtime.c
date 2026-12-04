@@ -636,6 +636,7 @@ static bool ident(eval_t *e,char *buf,size_t cap) {
 static rrs_value_t *expression(eval_t *e);
 static rrs_value_t *typed_dictionary(eval_t *e);
 static bool property_block(eval_t *e,rrs_value_t *target,unsigned depth,bool literal);
+static void debug_call(rrs_vm_t *vm,const char *name,unsigned line,unsigned depth);
 static bool statements(eval_t *e,bool stop_on_brace);
 static rrs_value_t *call_script(eval_t *caller,function_def_t *fn,int argc,
                                  const rrs_value_t *const args[],variable_t *origins[]) {
