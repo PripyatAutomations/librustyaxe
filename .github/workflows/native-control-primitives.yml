@@ -9,6 +9,9 @@ on:
       - 'tests/test_control_sequence.c'
       - 'tests/test_patchbay_pages.c'
       - 'tests/test_tone.c'
+      - 'rustyscript/patchbay.c'
+      - 'rustyscript/patchbay.h'
+      - 'rustyscript/tests/test_patchbay.c'
       - '.github/workflows/native-control-primitives.yml'
   workflow_dispatch:
 
@@ -35,3 +38,7 @@ jobs:
           cc -std=gnu11 -O1 -g -Wall -Wextra -Werror \
             tone.c tests/test_tone.c -lm -o /tmp/test-tone
           /tmp/test-tone
+          cc -std=gnu11 -O1 -g -Wall -Wextra -Werror \
+            rustyscript/patchbay.c rustyscript/tests/test_patchbay.c \
+            -lm -o /tmp/test-shared-patchbay
+          /tmp/test-shared-patchbay
