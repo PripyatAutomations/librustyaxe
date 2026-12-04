@@ -1445,6 +1445,16 @@ void rrs_vm_debug_set_statement_hook(rrs_vm_t *vm,
    vm->debug_statement_hook=hook;
    vm->debug_statement_user=user;
 }
+bool rrs_vm_debug_trigger(rrs_vm_t *vm,const char *message) {
+   if(!vm)return false;
+   if(!vm->debug_statement_hook)return true;
+   unsigned line=0,column=0;
+   rrs_vm_position(vm,&line,&column);
+   if(vm->debug_statement_hook(vm,line,column,vm->call_depth,
+      true,message?message:"",vm->debug_statement_user))return true;
+   rrs_vm_raise(vm,"execution stopped by debugger");
+   return false;
+}
 static bool debugger_probe(eval_t *e) {
    rrs_vm_t *vm=e->vm;
    if(!vm->debug_statement_hook)return true;
@@ -1455,7 +1465,7 @@ static bool debugger_probe(eval_t *e) {
       if(vm->debug_breakpoints[i]==e->line){hit=true;break;}
    }
    if(vm->debug_statement_hook(vm,e->line,column,
-      vm->call_depth+e->depth,hit,vm->debug_statement_user))return true;
+      vm->call_depth+e->depth,hit,NULL,vm->debug_statement_user))return true;
    rrs_vm_raise(vm,"execution stopped by debugger");
    return false;
 }
