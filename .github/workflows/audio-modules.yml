@@ -12,7 +12,7 @@ on:
       - 'GNUmakefile'
       - 'debian/control'
       - 'debian/rules'
-      - 'debian/librustyaxe-pulse.install'
+      - 'debian/librustyaxe-pulseaudio.install'
       - 'debian/librustyaxe-alsa.install'
       - 'tests/audio_module_optional.c'
       - 'tests/audio_module_pcm.c'
