@@ -15,6 +15,7 @@ on:
       - 'debian/librustyaxe-pulse.install'
       - 'debian/librustyaxe-alsa.install'
       - 'tests/audio_module_optional.c'
+      - 'tests/audio_module_pcm.c'
       - '.github/workflows/audio-modules.yml'
   workflow_dispatch:
 jobs:
@@ -46,6 +47,14 @@ jobs:
             tests/audio_module_optional.c -Lbuild -lrustyaxe \
             -Wl,-rpath,"$PWD/build" -o "$dir/test"
           "$dir/test" "$dir" "$PWD/build/audio/librustyaxe-alsa.so"
+      - name: Exercise ALSA PCM and busy-module unload safety
+        run: |
+          cc -std=gnu2x -Wall -Wextra -Werror \
+            -Ibuild/include -Ibuild/generated \
+            $(pkg-config --cflags glib-2.0 gio-2.0) \
+            tests/audio_module_pcm.c -Lbuild -lrustyaxe \
+            -Wl,-rpath,"$PWD/build" -o /tmp/rr-audio-pcm-test
+          /tmp/rr-audio-pcm-test "$PWD/build/audio"
       - name: Validate installation paths and SDK-free core option
         run: |
           dest=$(mktemp -d)
