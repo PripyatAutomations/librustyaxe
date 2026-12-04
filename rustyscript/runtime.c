@@ -58,6 +58,8 @@ struct rrs_vm {
    size_t debug_breakpoint_count;
    rrs_debug_trace_t debug_trace[256];
    size_t debug_trace_next,debug_trace_size;
+   rrs_debug_statement_hook_t debug_statement_hook;
+   void *debug_statement_user;
 };
 typedef struct value_cell {
    rrs_value_t *value;
@@ -1437,6 +1439,26 @@ static void debug_call(rrs_vm_t *vm,const char *name,unsigned line,unsigned dept
    vm->debug_trace_next=(vm->debug_trace_next+1)%256;
    if(vm->debug_trace_size<256)vm->debug_trace_size++;
 }
+void rrs_vm_debug_set_statement_hook(rrs_vm_t *vm,
+   rrs_debug_statement_hook_t hook,void *user) {
+   if(!vm)return;
+   vm->debug_statement_hook=hook;
+   vm->debug_statement_user=user;
+}
+static bool debugger_probe(eval_t *e) {
+   rrs_vm_t *vm=e->vm;
+   if(!vm->debug_statement_hook)return true;
+   unsigned column=1;
+   for(size_t i=e->pos;i>0 && e->text[i-1]!='\n';i--)column++;
+   bool hit=false;
+   for(size_t i=0;i<vm->debug_breakpoint_count;i++) {
+      if(vm->debug_breakpoints[i]==e->line){hit=true;break;}
+   }
+   if(vm->debug_statement_hook(vm,e->line,column,
+      vm->call_depth+e->depth,hit,vm->debug_statement_user))return true;
+   rrs_vm_raise(vm,"execution stopped by debugger");
+   return false;
+}
 static bool statements(eval_t *e,bool stop_on_brace) {
    if(++e->depth>64){rrs_vm_raise(e->vm,"maximum block depth exceeded");return false;}
    while(!e->vm->error[0]&&!e->returning&&e->flow==RRS_FLOW_NONE) {
@@ -1451,7 +1473,7 @@ static bool statements(eval_t *e,bool stop_on_brace) {
          advance(e);e->depth--;return true;
       }
       size_t before=e->pos;
-      if(!statement(e)){e->depth--;return false;}
+      if(!debugger_probe(e) || !statement(e)){e->depth--;return false;}
       if(e->pos==before){rrs_vm_raise(e->vm,"no parser progress");e->depth--;return false;}
    }
    /* Advance to this block's closing brace without executing other
