@@ -145,8 +145,8 @@ $(REAL_LIB): $(OBJECTS)
 $(PULSE_MODULE): audio/module.pulse.c audio.host.h $(REAL_LIB) | $(BUILD_DIR)/include/librustyaxe
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(AXE_CPPFLAGS) $(CFLAGS) -fPIC -shared -o $@ $< \
-	    -L$(BUILD_DIR) -lrustyaxe $(shell $(PKG_CONFIG) --libs libpulse) \
-	    $(shell $(PKG_CONFIG) --cflags libpulse)
+	    -L$(BUILD_DIR) -lrustyaxe $(shell $(PKG_CONFIG) --libs libpulse libpulse-simple) \
+	    $(shell $(PKG_CONFIG) --cflags libpulse libpulse-simple)
 
 $(ALSA_MODULE): audio/module.alsa.c audio.host.h $(REAL_LIB) | $(BUILD_DIR)/include/librustyaxe
 	@mkdir -p $(dir $@)
