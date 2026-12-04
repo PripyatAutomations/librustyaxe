@@ -508,6 +508,11 @@ static bool debugger_hook(rrs_vm_t *vm,unsigned line,unsigned column,
    if(hit && message && !strcmp(message,"hello"))(*count)++;
    return true;
 }
+static bool debugger_stop_hook(rrs_vm_t *vm,unsigned line,unsigned column,
+      unsigned depth,bool hit,const char *message,void *user) {
+   (void)vm;(void)line;(void)column;(void)depth;(void)message;(void)user;
+   return !hit;
+}
 static rrs_value_t *test_breakpoint(rrs_vm_t *vm,int argc,
       const rrs_value_t *const args[],void *user) {
    (void)user;
@@ -528,6 +533,14 @@ static void debugger_explicit_breakpoint(void) {
    rrs_vm_debug_set_statement_hook(vm,debugger_hook,&hit);
    assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/debug",NULL));
    assert(hit==1);
+   /* Stop this invocation only; another VM still dispatches normally. */
+   rrs_vm_debug_set_statement_hook(vm,debugger_stop_hook,NULL);
+   assert(!rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/debug",NULL));
+   assert(strstr(rrs_vm_error(vm),"stopped by debugger"));
+   rrs_vm_t *other=rrs_vm_new();
+   assert(other && rrs_vm_load(other,"script(\"/other\", { int x=42; })"));
+   assert(rrs_vm_invoke(other,RRSCRIPT_COMMAND,"/other",NULL));
+   rrs_vm_free(other);
    rrs_vm_free(vm);
 }
 static void debugger_call_trace(void) {
