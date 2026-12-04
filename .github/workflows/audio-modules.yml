@@ -27,6 +27,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y make gcc pkg-config libglib2.0-dev libbsd-dev libcrypt-dev libssl-dev libwslay-dev libpulse-dev libasound2-dev
+      - name: Check optional Debian binary package name
+        run: |
+          grep -qx 'Package: librustyaxe-pulseaudio' debian/control
+          test -f debian/librustyaxe-pulseaudio.install
+          grep -qx 'usr/lib/rustyrig/modules/audio/librustyaxe-pulse.so' debian/librustyaxe-pulseaudio.install
+          test ! -e debian/librustyaxe-pulse.install
       - name: Build core and independently linked provider libraries
         run: |
           make -j2 WITH_UI=false WITH_PULSE=true WITH_ALSA=true all
