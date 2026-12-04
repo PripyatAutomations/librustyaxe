@@ -63,11 +63,12 @@ void rrs_vm_raise(rrs_vm_t *vm, const char *message);
 const char *rrs_vm_error(const rrs_vm_t *vm);
 /* Position of the currently executing statement/native callback (1-based). */
 void rrs_vm_position(const rrs_vm_t *vm, unsigned *line, unsigned *column);
-/* Statement-level debugger observation. Trace entries are ring-buffered per VM.
- * Inspect only from the VM's execution context; these calls are not thread-safe.
- * A breakpoint records a hit without suspending synchronous execution. */
+/* Call-level execution trace: per-VM bounded history. Reading and mutation
+ * must occur on the VM execution context; the runtime is not thread-safe.
+ * Real pausing breakpoints require a separately scheduled script worker. */
 typedef struct {
    unsigned line,column,depth;
+   char name[96];
    bool breakpoint;
 } rrs_debug_trace_t;
 void rrs_vm_debug_trace_enable(rrs_vm_t *vm,bool enabled);
