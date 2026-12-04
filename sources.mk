@@ -2,6 +2,7 @@
 # rustyrig-fw in-tree build. Do not list generated/third-party objects here.
 librustyaxe_objs += audio.host.o
 librustyaxe_objs += tone.o
+librustyaxe_objs += patchbay.pages.o
 librustyaxe_objs += acl.o
 librustyaxe_objs += config.o
 librustyaxe_objs += dict.o
