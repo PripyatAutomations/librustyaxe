@@ -1,12 +1,14 @@
 /* SPDX-License-Identifier: MIT
- * ABI-stable host audio enumeration shared by rrclient and rrserver.
- * Backend packages may be installed/removed independently; restart host
- * for changes. No Pulse/ALSA headers leak through this interface. */
+ * Host-audio backend ABI, implemented by separately installed runtime modules.
+ * No Pulse/ALSA headers or SDK dependencies are exposed to consumers.
+ * A backend's callbacks remain valid until all of its streams are closed.
+ */
 #ifndef LIBRUSTYAXE_AUDIO_HOST_H
 #define LIBRUSTYAXE_AUDIO_HOST_H
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
-#define RR_AUDIO_HOST_ABI 1u
+#define RR_AUDIO_HOST_ABI 2u
 typedef struct {
    char backend[24];
    char direction[16]; /* capture, playback or card */
@@ -14,16 +16,45 @@ typedef struct {
    char description[256];
    char state[32];
 } rr_audio_host_device_t;
-typedef void (*rr_audio_host_visit_fn)(const rr_audio_host_device_t *device,
-                                       void *user);
+typedef void (*rr_audio_host_visit_fn)(const rr_audio_host_device_t *,void *);
+typedef struct {
+   char card[256], name[128], description[256];
+   bool active;
+} rr_audio_host_profile_t;
+typedef void (*rr_audio_host_profile_visit_fn)(const rr_audio_host_profile_t *,void *);
+typedef struct {
+   unsigned sample_rate;
+   unsigned channels;
+   /* S16LE interleaved PCM; sample count arguments are FRAMES. */
+} rr_audio_host_pcm_format_t;
+typedef enum {
+   RR_AUDIO_HOST_CAPTURE=1, RR_AUDIO_HOST_PLAYBACK=2
+} rr_audio_host_direction_t;
+typedef struct rr_audio_host_stream rr_audio_host_stream_t;
 typedef struct {
    uint32_t abi_version;
    const char *name;
-   /* Enumerate a bounded snapshot, never autospawn the audio server. */
-   void (*enumerate)(rr_audio_host_visit_fn visit, void *user);
+   void (*enumerate)(rr_audio_host_visit_fn visit,void *user);
+   void (*profiles)(const char *card,rr_audio_host_profile_visit_fn visit,void *user);
+   bool (*set_profile)(const char *card,const char *profile);
+   void *(*open)(const char *device,rr_audio_host_direction_t direction,
+                  const rr_audio_host_pcm_format_t *format);
+   /* Return frames processed, or -1 on error. Limit blocking per call. */
+   long (*transfer)(void *stream,void *pcm,size_t frames,bool capture);
+   void (*close)(void *stream);
 } rr_audio_host_backend_t;
 bool rr_audio_host_register(const rr_audio_host_backend_t *backend);
 void rr_audio_host_unregister(const rr_audio_host_backend_t *backend);
 bool rr_audio_host_available(const char *name);
-void rr_audio_host_enumerate(rr_audio_host_visit_fn visit, void *user);
+void rr_audio_host_enumerate(rr_audio_host_visit_fn visit,void *user);
+void rr_audio_host_profiles(const char *backend,const char *card,
+                             rr_audio_host_profile_visit_fn visit,void *user);
+bool rr_audio_host_set_profile(const char *backend,const char *card,
+                                const char *profile);
+rr_audio_host_stream_t *rr_audio_host_open(const char *backend,const char *device,
+                                           rr_audio_host_direction_t direction,
+                                           const rr_audio_host_pcm_format_t *format);
+long rr_audio_host_transfer(rr_audio_host_stream_t *stream,void *pcm,size_t frames);
+void rr_audio_host_close(rr_audio_host_stream_t *stream);
+bool rr_audio_host_can_unload(const char *name);
 #endif
