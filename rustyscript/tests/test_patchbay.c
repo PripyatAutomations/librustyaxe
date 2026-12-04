@@ -146,7 +146,44 @@ static void test_trunk_capacity(void) {
    assert(rrs_patch_node_find(g,"B")->ports[0].type==1);
    rrs_patch_graph_free(g);
 }
+static void test_interpage_trunks(void) {
+   rrs_patch_graph_t *g=rrs_patch_graph_new();
+   assert(g && rrs_patch_page_count(g)==1);
+   uint32_t page=0;
+   assert(rrs_patch_page_add(g,"Digital modes","Modems and trigger logic",&page));
+   assert(page==2 && rrs_patch_page_count(g)==2);
+   assert(!strcmp(rrs_patch_page_at(g,1)->description,"Modems and trigger logic"));
+   assert(rrs_patch_node_add(g,"source",0,0));
+   assert(rrs_patch_node_add(g,"sink",10,0));
+   assert(rrs_patch_port_add(g,"source","out",RR_SIGNAL_BOOL,RRS_PATCH_OUTPUT));
+   assert(rrs_patch_port_add(g,"sink","in",RR_SIGNAL_BOOL,RRS_PATCH_INPUT));
+   assert(rrs_patch_node_set_page(g,"source",page));
+   assert(rrs_patch_node_find(g,"source")->page_id==page);
+   assert(!rrs_patch_connect(g,"source","out","sink","in"));
+   assert(rrs_patch_trunk_add(g,"trunk.A",30,0,"trunk.B",50,0));
+   assert(rrs_patch_node_set_page(g,"trunk.A",page));
+   assert(!rrs_patch_node_set_page(g,"trunk.B",999));
+   assert(rrs_patch_connect(g,"source","out","trunk.A","P1"));
+   assert(!rrs_patch_node_set_page(g,"trunk.A",1));
+   assert(rrs_patch_connect(g,"trunk.B","P1","sink","in"));
+   int sample=17;delivery_t received={0};
+   rrs_patch_value_t v={.type=RR_SIGNAL_BOOL,.valid=true,
+      .data=&sample,.bytes=sizeof(sample)};
+   assert(rrs_patch_emit(g,"source","out",v,receive_value,&received)==1);
+   assert(received.count==1 && received.value==17);
+   rrs_patch_graph_t *copy=rrs_patch_graph_copy(g);
+   assert(copy && rrs_patch_node_find(copy,"trunk.A")->page_id==page);
+   assert(!rrs_patch_node_set_page(g,"source",1));
+   assert(rrs_patch_graph_restore(g,copy));
+   assert(rrs_patch_page_remove(g,page));
+   assert(rrs_patch_page_count(g)==1);
+   assert(rrs_patch_node_find(g,"source")->page_id==1);
+   assert(rrs_patch_node_find(g,"trunk.A")->page_id==1);
+   assert(!rrs_patch_page_remove(g,1));
+   rrs_patch_graph_free(copy);rrs_patch_graph_free(g);
+}
 int main(void) {
+   test_interpage_trunks();
    test_inspect_undo_mute();
    test_trunk();
    test_trunk_ptt_role();
