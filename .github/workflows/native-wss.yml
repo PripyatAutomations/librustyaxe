@@ -20,4 +20,4 @@ jobs:
       - name: Compile standalone RustyAxe
         run: make -j2 CC=clang-18 WITH_MONGOOSE=false
       - name: Exercise native transport and library tests
-        run: make check CC=clang-18 WITH_MONGOOSE=false
+        run: make test CC=clang-18 WITH_MONGOOSE=false
