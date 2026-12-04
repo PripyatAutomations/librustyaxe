@@ -143,7 +143,7 @@ rr_pages_t *rr_pages_import(const char *serialized) {
       if(!g_str_has_prefix(groups[i],"page."))continue;
       const char *num=groups[i]+5;char *end=NULL;
       guint64 id=g_ascii_strtoull(num,&end,10);
-      if(!*num || *end || id<1 || id>=UINT32_MAX || page_idx(p,(uint32_t)id)>=0 && id!=1) {
+      if(!*num || *end || id<1 || id>=UINT32_MAX || (page_idx(p,(uint32_t)id)>=0 && id!=1)) {
          valid=false;break;
       }
       char *name=g_key_file_get_string(kf,groups[i],"name",&error);
