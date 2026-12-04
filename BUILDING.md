@@ -66,3 +66,43 @@ for install and test. Debian's `pkg.librustyaxe.noui` build profile omits
 the UI packages and terminal development dependency.
 
 GTK backends and the declarative widget model are later work.
+
+## Independently installable host audio modules
+
+`librustyaxe1` has no runtime dependency on PulseAudio or ALSA. The
+optional modules use a versioned, backend-independent
+`<librustyaxe/audio.host.h>` device enumeration ABI.
+
+```sh
+# Locally compile only ALSA, without installing libpulse-dev:
+make WITH_UI=false WITH_PULSE=false WITH_ALSA=true
+# Or only Pulse, or neither:
+make WITH_UI=false WITH_PULSE=true WITH_ALSA=false
+make WITH_UI=false WITH_PULSE=false WITH_ALSA=false
+```
+
+With both SDKs installed, normal builds produce these separate modules:
+`build/audio/librustyaxe-pulse.so` and
+`build/audio/librustyaxe-alsa.so`. The default `auto` mode builds only
+the modules whose development libraries are available. They install to
+`/usr/lib/rustyrig/modules/audio`; neither is linked into the core
+library.
+
+Debian binary packages:
+- `librustyaxe-pulse` requires `librustyaxe1` and libpulse at runtime,
+  **not** `librustyaxe-alsa`.
+- `librustyaxe-alsa` requires `librustyaxe1` and libasound at runtime,
+  **not** `librustyaxe-pulse`.
+
+Debian source profiles `pkg.librustyaxe.no-pulse` and
+`pkg.librustyaxe.no-alsa` independently omit a module and its build
+SDK. Installing one module now and the other later requires no core
+rebuild if the corresponding versioned Debian package is available.
+Restart the host for fresh module discovery. Applications can disable
+auto-loading with `[modules] librustyaxe-pulse=noload`, independently
+from the ALSA setting.
+
+The current ABI supports **host device enumeration**. Audio stream
+capture/playback and card profile management have not yet been
+migrated to this interface; these providers must not be described as
+complete PCM drivers.
