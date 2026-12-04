@@ -43,6 +43,10 @@ typedef struct rr_module {
  * unloads the module again.
  */
 extern bool rr_load_module(const char *name);
+/* Optional shared backend autoload: only try installed modules and honor
+ * [modules] name=noload. Missing modules are not an application error.
+ * Backends named librustyaxe-* use path.audio-modules when configured. */
+extern bool rr_autoload_optional_module(const char *name);
 
 /*
  * Unload a module previously loaded by name. Runs rr_module_shutdown() (if present) then dlclose(). Returns true on success.
