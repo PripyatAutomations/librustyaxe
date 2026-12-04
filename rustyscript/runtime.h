@@ -63,6 +63,19 @@ void rrs_vm_raise(rrs_vm_t *vm, const char *message);
 const char *rrs_vm_error(const rrs_vm_t *vm);
 /* Position of the currently executing statement/native callback (1-based). */
 void rrs_vm_position(const rrs_vm_t *vm, unsigned *line, unsigned *column);
+/* Statement-level debugger observation. Trace entries are ring-buffered per VM.
+ * Inspect only from the VM's execution context; these calls are not thread-safe.
+ * A breakpoint records a hit without suspending synchronous execution. */
+typedef struct {
+   unsigned line,column,depth;
+   bool breakpoint;
+} rrs_debug_trace_t;
+void rrs_vm_debug_trace_enable(rrs_vm_t *vm,bool enabled);
+bool rrs_vm_debug_breakpoint(rrs_vm_t *vm,unsigned line,bool enabled);
+void rrs_vm_debug_clear_breakpoints(rrs_vm_t *vm);
+size_t rrs_vm_debug_trace_count(const rrs_vm_t *vm);
+bool rrs_vm_debug_trace_get(const rrs_vm_t *vm,size_t index,rrs_debug_trace_t *out);
+void rrs_vm_debug_trace_clear(rrs_vm_t *vm);
 /* Load and compile registration envelope atomically. Old handlers survive a
  * failure. Handler bodies are executed only by invoke(). */
 bool rrs_vm_load(rrs_vm_t *vm, const char *source);
