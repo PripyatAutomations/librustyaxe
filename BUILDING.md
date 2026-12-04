@@ -88,11 +88,11 @@ the modules whose development libraries are available. They install to
 `/usr/lib/rustyrig/modules/audio`; neither is linked into the core
 library.
 
-Debian binary packages:
-- `librustyaxe-pulse` requires `librustyaxe1` and libpulse at runtime,
+Debian binary packages (the PulseAudio package name differs from its stable module name):
+- `librustyaxe-pulseaudio` requires `librustyaxe1` and libpulse at runtime,
   **not** `librustyaxe-alsa`.
 - `librustyaxe-alsa` requires `librustyaxe1` and libasound at runtime,
-  **not** `librustyaxe-pulse`.
+  **not** `librustyaxe-pulseaudio`.
 
 Debian source profiles `pkg.librustyaxe.no-pulse` and
 `pkg.librustyaxe.no-alsa` independently omit a module and its build
@@ -100,7 +100,8 @@ SDK. Installing one module now and the other later requires no core
 rebuild if the corresponding versioned Debian package is available.
 Restart the host for fresh module discovery. Applications can disable
 auto-loading with `[modules] librustyaxe-pulse=noload`, independently
-from the ALSA setting.
+from the ALSA setting. The PulseAudio module remains `librustyaxe-pulse.so`
+and `[modules] librustyaxe-pulse=noload` remains valid.
 
 The current ABI supports **host device enumeration**. Audio stream
 capture/playback and card profile management have not yet been
