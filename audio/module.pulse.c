@@ -260,10 +260,71 @@ static void pulse_close(void *opaque) {
    pa_simple_free(s->stream);
    free(s);
 }
+typedef struct {
+   unsigned pending;
+   uint32_t index;
+   bool success;
+} virtual_result_t;
+static void virtual_loaded(pa_context *ctx,uint32_t index,void *user) {
+   (void)ctx;
+   virtual_result_t *r=user;
+   r->index=index;
+   r->success=index!=PA_INVALID_INDEX;
+   r->pending=0;
+}
+static void virtual_unloaded(pa_context *ctx,int success,void *user) {
+   (void)ctx;
+   virtual_result_t *r=user;
+   r->success=success!=0;
+   r->pending=0;
+}
+static bool pulse_virtual_request(const char *module,const char *arguments,
+                                   uint32_t *index,bool unload) {
+   pa_mainloop *loop=pa_mainloop_new();
+   if(!loop)return false;
+   pa_context *ctx=pa_context_new(pa_mainloop_get_api(loop),
+                                  "RustyRig virtual host audio");
+   bool success=false;
+   if(ctx && pulse_connected(loop,ctx)) {
+      virtual_result_t result={.pending=1,.index=PA_INVALID_INDEX};
+      pa_operation *op=unload?
+         pa_context_unload_module(ctx,*index,virtual_unloaded,&result):
+         pa_context_load_module(ctx,module,arguments,virtual_loaded,&result);
+      if(op) {
+         pa_operation_unref(op);
+         long long until=milliseconds()+2000;
+         while(result.pending && milliseconds()<until) {
+            if(pa_mainloop_iterate(loop,0,NULL)<0)break;
+            if(pa_context_get_state(ctx)!=PA_CONTEXT_READY)break;
+            usleep(10000);
+         }
+         success=!result.pending && result.success;
+         if(success && !unload)*index=result.index;
+      }
+   }
+   /* Disconnect while callbacks still reference stack-owned result. */
+   if(ctx){pa_context_disconnect(ctx);pa_context_unref(ctx);}
+   pa_mainloop_free(loop);
+   return success;
+}
+static bool pulse_load_virtual(const char *module,const char *args,
+                               uint32_t *index) {
+   if(!module || !*module || !index)return false;
+   /* Only the two virtual devices RustyRig already creates are allowed. */
+   if(strcmp(module,"module-null-sink") &&
+      strcmp(module,"module-remap-source"))return false;
+   *index=PA_INVALID_INDEX;
+   return pulse_virtual_request(module,args,index,false);
+}
+static bool pulse_unload_virtual(uint32_t index) {
+   if(index==PA_INVALID_INDEX)return false;
+   return pulse_virtual_request(NULL,NULL,&index,true);
+}
 static const rr_audio_host_backend_t backend={
    .abi_version=RR_AUDIO_HOST_ABI,.name="pulse",.enumerate=enumerate_pulse,
    .profiles=pulse_profiles,.set_profile=pulse_set_profile,
-   .open=pulse_open,.transfer=pulse_transfer,.close=pulse_close
+   .open=pulse_open,.transfer=pulse_transfer,.close=pulse_close,
+   .load_virtual=pulse_load_virtual,.unload_virtual=pulse_unload_virtual
 };
 bool rr_module_init(void) {return rr_audio_host_register(&backend);}
 void rr_module_shutdown(void) {rr_audio_host_unregister(&backend);}
