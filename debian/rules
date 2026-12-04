@@ -2,6 +2,9 @@
 include /usr/share/dpkg/pkg-info.mk
 WITH_UI := $(if $(filter pkg.librustyaxe.noui,$(DEB_BUILD_PROFILES)),false,true)
 WITH_CURSES := $(if $(filter pkg.librustyaxe.nocurses,$(DEB_BUILD_PROFILES)),false,true)
+# Each optional backend can be omitted from the source build independently.
+WITH_PULSE := $(if $(filter pkg.librustyaxe.no-pulse,$(DEB_BUILD_PROFILES)),false,true)
+WITH_ALSA := $(if $(filter pkg.librustyaxe.no-alsa,$(DEB_BUILD_PROFILES)),false,true)
 # Honor rrpk's DEB_BUILD_OPTIONS=parallel=N, including explicit parallel=1.
 # Debian package stages run separately; pass -j to the actual compiler make.
 DEB_CPU_JOBS := $(shell nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
@@ -21,7 +24,7 @@ endif
 	dh $@
 
 override_dh_auto_build:
-	$(MAKE) -j$(DEB_BUILD_JOBS) all VERSION=$(DEB_VERSION_UPSTREAM) WITH_MONGOOSE=false WITH_UI=$(WITH_UI) WITH_CURSES=$(WITH_CURSES)
+	$(MAKE) -j$(DEB_BUILD_JOBS) all VERSION=$(DEB_VERSION_UPSTREAM) WITH_MONGOOSE=false WITH_UI=$(WITH_UI) WITH_CURSES=$(WITH_CURSES) WITH_PULSE=$(WITH_PULSE) WITH_ALSA=$(WITH_ALSA)
 
 override_dh_auto_install:
 	$(MAKE) install VERSION=$(DEB_VERSION_UPSTREAM) DESTDIR=$(CURDIR)/debian/tmp WITH_UI=$(WITH_UI) WITH_CURSES=$(WITH_CURSES)
