@@ -3,6 +3,8 @@
  * A system/service account must never autospawn a private audio daemon. */
 #include <librustyaxe/audio.host.h>
 #include <pulse/pulseaudio.h>
+#include <pulse/simple.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -98,8 +100,151 @@ static void enumerate_pulse(rr_audio_host_visit_fn visit,void *user) {
    pa_context_unref(ctx);
    pa_mainloop_free(loop);
 }
+/* Card profile requests are performed on the same bounded, no-autospawn
+ * protocol connection as inventory. No Pulse SDK is linked into RustyAxe. */
+typedef struct {
+   rr_audio_host_profile_visit_fn visit;
+   void *user;
+   unsigned pending;
+   bool result;
+} profile_scan_t;
+static void profile_card(pa_context *ctx,const pa_card_info *info,int eol,
+                         void *user) {
+   (void)ctx;
+   profile_scan_t *s=user;
+   if(eol) {if(s->pending)s->pending--;return;}
+   if(!info)return;
+   for(uint32_t i=0;i<info->n_profiles;i++) {
+      rr_audio_host_profile_t profile={0};
+      snprintf(profile.card,sizeof(profile.card),"%s",info->name);
+      snprintf(profile.name,sizeof(profile.name),"%s",info->profiles[i].name);
+      snprintf(profile.description,sizeof(profile.description),"%s",
+               info->profiles[i].description?info->profiles[i].description:"");
+      profile.active=info->active_profile &&
+         !strcmp(info->profiles[i].name,info->active_profile->name);
+      s->visit(&profile,s->user);
+   }
+}
+static void set_profile_done(pa_context *ctx,int success,void *user) {
+   (void)ctx;
+   profile_scan_t *s=user;
+   s->result=success!=0;
+   if(s->pending)s->pending--;
+}
+static bool pulse_connected(pa_mainloop *loop,pa_context *ctx) {
+   if(pa_context_connect(ctx,NULL,PA_CONTEXT_NOAUTOSPAWN,NULL)<0)return false;
+   long long until=milliseconds()+800;
+   while(milliseconds()<until) {
+      if(pa_mainloop_iterate(loop,0,NULL)<0)break;
+      pa_context_state_t state=pa_context_get_state(ctx);
+      if(state==PA_CONTEXT_READY)return true;
+      if(state==PA_CONTEXT_FAILED || state==PA_CONTEXT_TERMINATED)break;
+      usleep(10000);
+   }
+   return false;
+}
+static void pulse_profiles(const char *card,rr_audio_host_profile_visit_fn visit,
+                           void *user) {
+   if(!visit)return;
+   pa_mainloop *loop=pa_mainloop_new();
+   if(!loop)return;
+   pa_context *ctx=pa_context_new(pa_mainloop_get_api(loop),"RustyAxe card profiles");
+   if(ctx && pulse_connected(loop,ctx)) {
+      profile_scan_t scan={.visit=visit,.user=user,.pending=1};
+      pa_operation *op=card && *card?
+         pa_context_get_card_info_by_name(ctx,card,profile_card,&scan):
+         pa_context_get_card_info_list(ctx,profile_card,&scan);
+      if(op) {
+         pa_operation_unref(op);
+         long long until=milliseconds()+1200;
+         while(scan.pending && milliseconds()<until) {
+            if(pa_mainloop_iterate(loop,0,NULL)<0)break;
+            if(pa_context_get_state(ctx)!=PA_CONTEXT_READY)break;
+            usleep(10000);
+         }
+      }
+   }
+   if(ctx){pa_context_disconnect(ctx);pa_context_unref(ctx);}
+   pa_mainloop_free(loop);
+}
+static bool pulse_set_profile(const char *card,const char *profile) {
+   if(!card || !*card || !profile || !*profile)return false;
+   pa_mainloop *loop=pa_mainloop_new();
+   if(!loop)return false;
+   pa_context *ctx=pa_context_new(pa_mainloop_get_api(loop),
+                                  "RustyAxe card profile selection");
+   bool success=false;
+   if(ctx && pulse_connected(loop,ctx)) {
+      profile_scan_t scan={.pending=1};
+      pa_operation *op=pa_context_set_card_profile_by_name(ctx,card,
+                                      profile,set_profile_done,&scan);
+      if(op) {
+         pa_operation_unref(op);
+         long long until=milliseconds()+1500;
+         while(scan.pending && milliseconds()<until) {
+            if(pa_mainloop_iterate(loop,0,NULL)<0)break;
+            if(pa_context_get_state(ctx)!=PA_CONTEXT_READY)break;
+            usleep(10000);
+         }
+         success=!scan.pending && scan.result;
+      }
+   }
+   if(ctx){pa_context_disconnect(ctx);pa_context_unref(ctx);}
+   pa_mainloop_free(loop);
+   return success;
+}
+typedef struct {
+   pa_simple *stream;
+   unsigned channels;
+   rr_audio_host_direction_t direction;
+} pulse_pcm_t;
+static void *pulse_open(const char *device,rr_audio_host_direction_t direction,
+                        const rr_audio_host_pcm_format_t *fmt) {
+   if(!fmt || !fmt->sample_rate || fmt->channels<1 || fmt->channels>2)return NULL;
+   /* Check the server already exists. Device enumeration never autospawns. */
+   pa_mainloop *loop=pa_mainloop_new();
+   if(!loop)return NULL;
+   pa_context *ctx=pa_context_new(pa_mainloop_get_api(loop),
+                                  "RustyAxe audio availability check");
+   bool ready=ctx && pulse_connected(loop,ctx);
+   if(ctx){pa_context_disconnect(ctx);pa_context_unref(ctx);}
+   pa_mainloop_free(loop);
+   if(!ready)return NULL;
+   pa_sample_spec spec={.format=PA_SAMPLE_S16LE,
+                       .rate=fmt->sample_rate,.channels=fmt->channels};
+   int error=0;
+   pa_simple *pcm=pa_simple_new(NULL,"RustyRig",direction==RR_AUDIO_HOST_CAPTURE?
+         PA_STREAM_RECORD:PA_STREAM_PLAYBACK,
+         device && *device?device:NULL,"RustyRig host PCM",&spec,
+         NULL,NULL,&error);
+   if(!pcm)return NULL;
+   pulse_pcm_t *s=calloc(1,sizeof(*s));
+   if(!s){pa_simple_free(pcm);return NULL;}
+   s->stream=pcm;s->channels=fmt->channels;s->direction=direction;
+   return s;
+}
+static long pulse_transfer(void *opaque,void *samples,size_t frames,bool capture) {
+   pulse_pcm_t *s=opaque;
+   if(!s || !samples || !frames ||
+      (capture!=(s->direction==RR_AUDIO_HOST_CAPTURE)))return -1;
+   size_t n=frames>2048?2048:frames;
+   int error=0;
+   int rc=capture?pa_simple_read(s->stream,samples,n*s->channels*2,&error):
+      pa_simple_write(s->stream,samples,n*s->channels*2,&error);
+   return rc<0?-1:(long)n;
+}
+static void pulse_close(void *opaque) {
+   pulse_pcm_t *s=opaque;
+   if(!s)return;
+   pa_simple_free(s->stream);
+   free(s);
+}
 static const rr_audio_host_backend_t backend={
-   .abi_version=RR_AUDIO_HOST_ABI,.name="pulse",.enumerate=enumerate_pulse
+   .abi_version=RR_AUDIO_HOST_ABI,.name="pulse",.enumerate=enumerate_pulse,
+   .profiles=pulse_profiles,.set_profile=pulse_set_profile,
+   .open=pulse_open,.transfer=pulse_transfer,.close=pulse_close
 };
 bool rr_module_init(void) {return rr_audio_host_register(&backend);}
 void rr_module_shutdown(void) {rr_audio_host_unregister(&backend);}
+
+bool rr_module_can_unload(void) {return rr_audio_host_can_unload("pulse");}
