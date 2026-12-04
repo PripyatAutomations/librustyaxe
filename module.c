@@ -24,6 +24,7 @@
 #include <dlfcn.h>
 #include <limits.h>
 #include <librustyaxe/core.h>
+#include <librustyaxe/cfg.modules.h>
 /* The parent-tree build historically exposed protocol declarations here. The standalone utility library must not depend on librrprotocol. */
 #ifndef LIBRUSTYAXE_STANDALONE
 #include <librrprotocol/rrprotocol.h>
@@ -58,6 +59,21 @@ char *rr_find_module(const char *name) {
 
    char *cpath = cfg_get_path("path.modules");
    char *tmp = NULL;
+   /* Shared audio backends are not UI/server plugins. The same installed
+    * modules are reusable by either process, with a separate trusted dir. */
+   if(name && !strncmp(name,"librustyaxe-",12)) {
+      char *shared=cfg_get_path("path.audio-modules");
+      if(shared && *shared) {
+         char *candidate=concat_path(shared,name,strstr(name,".so")?NULL:"so");
+         if(access(candidate,R_OK)==0) {
+            free(cpath);
+            free(shared);
+            return candidate;
+         }
+         free(candidate);
+      }
+      free(shared);
+   }
 
    if (cpath) {
       // dlopen() does not append .so to paths containing a slash, so add
@@ -71,6 +87,21 @@ char *rr_find_module(const char *name) {
    }
 
    return tmp;
+}
+
+bool rr_autoload_optional_module(const char *name) {
+   if(!name || !*name || strncmp(name,"librustyaxe-",12))return false;
+   const char *option=cfg_modules_options(name);
+   if(option && (!strcmp(option,"noload") || !strcmp(option,"off") ||
+                 !strcmp(option,"disabled"))) {
+      Log(LOG_INFO,"module","Optional backend %s disabled by [modules]",name);
+      return false;
+   }
+   char *path=rr_find_module(name);
+   bool available=path && access(path,R_OK)==0;
+   free(path);
+   if(!available)return false;
+   return rr_load_module(name);
 }
 
 bool rr_load_module(const char *name) {
