@@ -53,6 +53,11 @@ struct rrs_vm {
    unsigned active_line;
    const char *loading_source;
    struct variable *console_vars;
+   bool debug_trace_enabled;
+   unsigned *debug_breakpoints;
+   size_t debug_breakpoint_count;
+   rrs_debug_trace_t debug_trace[256];
+   size_t debug_trace_next,debug_trace_size;
 };
 typedef struct value_cell {
    rrs_value_t *value;
@@ -320,6 +325,7 @@ void rrs_vm_free(rrs_vm_t *vm) {
    free_bindings(vm->bindings,vm->count);
    free_functions(vm->functions,vm->function_count);
    free_vars(vm->console_vars);
+   free(vm->debug_breakpoints);
    native_t *n=vm->native;
    while(n){native_t *next=n->next;free(n->name);free(n);n=next;}
    free(vm);
@@ -691,6 +697,7 @@ static rrs_value_t *call_script(eval_t *caller,function_def_t *fn,int argc,
    unsigned old_line=caller->vm->active_line;
    if(!caller->vm->error[0]) {
       caller->vm->call_depth++;
+      debug_call(caller->vm,fn->name,fn->line,caller->vm->call_depth);
       caller->vm->active_body=execution.text;
       caller->vm->active_offset=0;
       caller->vm->active_line=execution.line;
@@ -1378,6 +1385,57 @@ static bool skip_block_tail(eval_t *e) {
    rrs_vm_raise(e->vm,"missing }");
    return false;
 }
+/* Tracing records function/handler calls, never statements or parameter values.
+ * Fixed ring: no allocations on the enabled hot path, oldest calls are evicted. */
+void rrs_vm_debug_trace_enable(rrs_vm_t *vm,bool enabled) {
+   if(vm)vm->debug_trace_enabled=enabled;
+}
+bool rrs_vm_debug_breakpoint(rrs_vm_t *vm,unsigned line,bool enabled) {
+   if(!vm||!line)return false;
+   size_t i=0;
+   while(i<vm->debug_breakpoint_count && vm->debug_breakpoints[i]!=line)i++;
+   if(!enabled) {
+      if(i==vm->debug_breakpoint_count)return true;
+      memmove(vm->debug_breakpoints+i,vm->debug_breakpoints+i+1,
+         (vm->debug_breakpoint_count-i-1)*sizeof(unsigned));
+      vm->debug_breakpoint_count--;
+      return true;
+   }
+   if(i<vm->debug_breakpoint_count)return true;
+   if(vm->debug_breakpoint_count>=256)return false;
+   unsigned *p=realloc(vm->debug_breakpoints,
+      (vm->debug_breakpoint_count+1)*sizeof(unsigned));
+   if(!p)return false;
+   vm->debug_breakpoints=p;
+   p[vm->debug_breakpoint_count++]=line;
+   return true;
+}
+void rrs_vm_debug_clear_breakpoints(rrs_vm_t *vm) {
+   if(!vm)return;
+   free(vm->debug_breakpoints);
+   vm->debug_breakpoints=NULL;vm->debug_breakpoint_count=0;
+}
+size_t rrs_vm_debug_trace_count(const rrs_vm_t *vm) {
+   return vm?vm->debug_trace_size:0;
+}
+bool rrs_vm_debug_trace_get(const rrs_vm_t *vm,size_t index,rrs_debug_trace_t *out) {
+   if(!vm||!out||index>=vm->debug_trace_size)return false;
+   size_t start=(vm->debug_trace_next+256-vm->debug_trace_size)%256;
+   *out=vm->debug_trace[(start+index)%256];
+   return true;
+}
+void rrs_vm_debug_trace_clear(rrs_vm_t *vm) {
+   if(vm)vm->debug_trace_next=vm->debug_trace_size=0;
+}
+static void debug_call(rrs_vm_t *vm,const char *name,unsigned line,unsigned depth) {
+   if(!vm||!vm->debug_trace_enabled)return;
+   rrs_debug_trace_t *t=&vm->debug_trace[vm->debug_trace_next];
+   memset(t,0,sizeof(*t));
+   t->line=line;t->column=1;t->depth=depth;
+   snprintf(t->name,sizeof(t->name),"%s",name?name:"");
+   vm->debug_trace_next=(vm->debug_trace_next+1)%256;
+   if(vm->debug_trace_size<256)vm->debug_trace_size++;
+}
 static bool statements(eval_t *e,bool stop_on_brace) {
    if(++e->depth>64){rrs_vm_raise(e->vm,"maximum block depth exceeded");return false;}
    while(!e->vm->error[0]&&!e->returning&&e->flow==RRS_FLOW_NONE) {
@@ -1414,6 +1472,7 @@ bool rrs_vm_invoke(rrs_vm_t *vm,rrscript_binding_kind_t kind,
       binding_t *b=&vm->bindings[i];
       if(b->info.kind!=kind||strcmp(b->name,name))continue;
       found=true;
+      debug_call(vm,name,b->body_line,vm->call_depth);
       eval_t e={.text=b->body,.line=b->body_line,.vm=vm};
        vm->active_body=e.text;
        vm->active_offset=0;
