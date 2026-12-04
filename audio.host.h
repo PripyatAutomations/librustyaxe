@@ -8,13 +8,14 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#define RR_AUDIO_HOST_ABI 2u
+#define RR_AUDIO_HOST_ABI 3u
 typedef struct {
    char backend[24];
    char direction[16]; /* capture, playback or card */
    char name[256];
    char description[256];
    char state[32];
+   char card[256]; /* Optional stable physical card name, not numeric PA index. */
 } rr_audio_host_device_t;
 typedef void (*rr_audio_host_visit_fn)(const rr_audio_host_device_t *,void *);
 typedef struct {
