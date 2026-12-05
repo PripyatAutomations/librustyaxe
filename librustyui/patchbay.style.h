@@ -42,6 +42,35 @@ static inline rrui_patch_rect_t rrui_patch_io_band(
       x+(output?half:0.), y+height*.52, half, height*.48
    };
 }
+/* Uniform port tabs: label text may be measured with Pango, Cairo, DOM,
+ * or terminal backends; all placement remains renderer-independent. */
+typedef struct {
+   rrui_patch_rect_t bounds;
+   rrui_patch_rgb_t signal_color,direction_color;
+   double label_x,label_y,chevron_x,chevron_y,label_width;
+   bool output;
+} rrui_patch_port_layout_t;
+static inline rrui_patch_port_layout_t rrui_patch_port_layout(
+   double socket_x,double socket_y,double label_advance,
+   rrui_patch_signal_t signal,bool output)
+{
+   if(!isfinite(label_advance)||label_advance<0.)label_advance=0.;
+   double width=fmax(43.,fmin(78.,label_advance+29.));
+   double height=19.;
+   double x=socket_x+(output?-width+3.:-3.);
+   double y=socket_y-height*.5;
+   return (rrui_patch_port_layout_t){
+      .bounds={x,y,width,height},
+      .signal_color=rrui_patch_signal_rgb(signal),
+      .direction_color=rrui_patch_direction_rgb(output),
+      .label_x=output?x+4.:x+20.,
+      .label_y=y+3.,
+      .chevron_x=output?x+width-20.:x+3.,
+      .chevron_y=y+13.,
+      .label_width=width-26.,
+      .output=output
+   };
+}
 /* The wire joins the exact socket center, without visual-only offsets. */
 static inline void rrui_patch_wire_mate(
    double node_x,double node_y,double port_x,double port_y,
