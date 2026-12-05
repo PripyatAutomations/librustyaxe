@@ -103,4 +103,6 @@ size_t rrs_vm_binding_count(const rrs_vm_t *vm);
 /* Enumerate current registrations to attach/unattach host command, key and
  * event hooks. Borrowed pointers live until next load or VM destruction. */
 const rrscript_binding_t *rrs_vm_binding(const rrs_vm_t *vm, size_t index);
+/* Stable command metadata API; avoids consumers depending on struct layout. */
+const char *rrs_vm_binding_description(const rrs_vm_t *vm,size_t index);
 #endif
