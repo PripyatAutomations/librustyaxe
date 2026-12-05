@@ -11,6 +11,11 @@ typedef enum {
    RRUI_PATCH_WIRE_HIGHLIGHT,
    RRUI_PATCH_DUPLICATE_BLOCK
 } rrui_patch_menu_action_t;
+/* Automatic cable emphasis is a one-block affordance, never a group
+ * operation. Explicit context-menu highlights may cover any selection. */
+static inline bool rrui_patch_auto_highlight(bool enabled,size_t selected_count) {
+   return enabled && selected_count==1;
+}
 typedef struct {
    size_t selected_blocks;
    size_t adjacent_links;
