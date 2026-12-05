@@ -151,6 +151,22 @@ int rrscript_parse_registrations(const char *source, rrscript_register_fn cb,
          if (quoted(&s,&b.name,&b.name_length)) return -1;
          if (!b.name_length || b.name[0] != '/')
             return fail(&s,"script command must begin with /");
+         if (expect(&s,',')) return -1;
+         if (skip_space(&s)) return -1;
+         if (peek(&s) != '"')
+            return fail(&s,"script command requires a quoted description");
+         if (quoted(&s,&b.description,&b.description_length)) return -1;
+         if (!b.description_length || b.description_length>160)
+            return fail(&s,"script command description must be 1..160 characters");
+         bool nonblank=false;
+         for(size_t i=0;i<b.description_length;i++) {
+            unsigned char c=(unsigned char)b.description[i];
+            if(c<' ' || c==127 || c=='\\' || c=='"')
+               return fail(&s,"command description must be plain single-line text");
+            if(!isspace(c))nonblank=true;
+         }
+         if(!nonblank)
+            return fail(&s,"script command description must not be blank");
          if (expect(&s,',') || block(&s,&b.body,&b.body_length) ||
              expect(&s,')')) return -1;
       } else if (word(&s, "hotkey")) {
