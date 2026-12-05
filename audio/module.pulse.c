@@ -225,7 +225,7 @@ typedef struct {
 } pulse_pcm_t;
 static void *pulse_open(const char *device,rr_audio_host_direction_t direction,
                         const rr_audio_host_pcm_format_t *fmt) {
-   if(!fmt || !fmt->sample_rate || fmt->channels<1 || fmt->channels>2)return NULL;
+   if(!fmt || !fmt->sample_rate || fmt->channels<1 || fmt->channels>8)return NULL;
    /* Check the server already exists. Device enumeration never autospawns. */
    pa_mainloop *loop=pa_mainloop_new();
    if(!loop)return NULL;
