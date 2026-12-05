@@ -31,7 +31,7 @@ int main(void) {
    state s={0};
    rrscript_error_t e;
    const char *code =
-      "script(\"/test\", { print(\"{braces}\"); }) ;\n"
+      "script(\"/test\", \"Test command\", { print(\"{braces}\"); }) ;\n"
       "hotkey _&^X { if (true) { print('}'); } }\n"
       "event irc.privmsg { /* } ignored */ print(event.text) }\n";
    int result=rrscript_parse_registrations(code,collect,&s,&e);
@@ -45,12 +45,12 @@ int main(void) {
    assert(rrscript_parse_registrations(
       "event sample.one {}  ;\n"
       "hotkey ^X {} /* comment */ ;\n"
-      "script(\"/example\", {})\n ;\n",NULL,NULL,&e)==0);
+      "script(\"/example\", \"Example\", {})\n ;\n",NULL,NULL,&e)==0);
    /* All three comment styles work outside registrations and inside
     * handler blocks; punctuation in quoted strings is never a comment. */
    assert(rrscript_parse_registrations(
       "# initial configuration comment\n"
-      "script(\"/hash\", { # } ignored brace\n"
+      "script(\"/hash\", \"Hash handler\", { # } ignored brace\n"
       "  print(\"# // /* not comments\") // } ignored brace\n"
       "  /* { ignored brace } */ print(1)\n"
       "}) # trailing registration comment\n"
@@ -64,7 +64,7 @@ int main(void) {
    bad("# opening comment\n event sample.bad { /* never ends");
    bad("event irc.privmsg print(1)");
    bad("hotkey ^^X { print(1) }");
-   bad("script(\"test\", { print(1) })");
+   bad("script(\"test\", \"Bad command\", { print(1) })");
    bad("event irc.privmsg { print(1)");
    bad("event irc.privmsg { /* unfinished");
    assert(rrscript_parse_registrations(
