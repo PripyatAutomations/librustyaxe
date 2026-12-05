@@ -187,7 +187,7 @@ rr_audio_host_stream_t *rr_audio_host_open(const char *name,const char *device,
                   const rr_audio_host_pcm_format_t *format) {
    int i=backend_index(name);
    if(i<0 || !format || !format->sample_rate ||
-      !format->channels || format->channels>2 ||
+      !format->channels || format->channels>8 ||
       (direction!=RR_AUDIO_HOST_CAPTURE && direction!=RR_AUDIO_HOST_PLAYBACK))
       return NULL;
    rr_audio_host_stream_t *s=calloc(1,sizeof(*s));
