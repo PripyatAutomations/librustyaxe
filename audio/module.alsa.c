@@ -41,7 +41,7 @@ typedef struct {
 } alsa_pcm_t;
 static void *alsa_open(const char *device,rr_audio_host_direction_t direction,
                        const rr_audio_host_pcm_format_t *fmt) {
-   if(!fmt || !fmt->sample_rate || fmt->channels<1 || fmt->channels>2)return NULL;
+   if(!fmt || !fmt->sample_rate || fmt->channels<1 || fmt->channels>8)return NULL;
    snd_pcm_t *pcm=NULL;
    const char *name=device && *device?device:"default";
    if(snd_pcm_open(&pcm,name,direction==RR_AUDIO_HOST_CAPTURE?
