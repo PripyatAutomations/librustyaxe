@@ -1,6 +1,7 @@
 /* RustyScript registration parser. SPDX-License-Identifier: MIT */
 #include "rrscript.h"
 #include <ctype.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 
