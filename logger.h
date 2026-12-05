@@ -62,6 +62,8 @@ void logger_init(const char *logfile, bool tui_mode);
 /* Core/owner-thread operation: open first, replace destination only on
  * success; preserves callbacks, filters, and asynchronous logging. */
 bool logger_reopen(const char *path);
+/* Update terminal output policy if GUI startup falls back to TUI. */
+void logger_set_tui_mode(bool tui_mode);
 /* Migrate the worker log drain to a specific GLib context; NULL selects default. */
 void logger_set_drain_context(GMainContext *context);
 /* Override the configured timestamp policy for embedded/subprocess logs. */
