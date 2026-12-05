@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: MIT */
+#include <librustyui/patchbay.style.h>
+#include <librustyui/patchbay.legend.h>
+#include <assert.h>
+#include <math.h>
+int main(void) {
+   rrui_patch_rect_t in=rrui_patch_io_band(10.,20.,160.,112.,false);
+   rrui_patch_rect_t out=rrui_patch_io_band(10.,20.,160.,112.,true);
+   assert(in.x==10. && out.x==90. && in.w==80. && out.w==80.);
+   assert(in.y==out.y && in.h==out.h);
+   assert(fabs(in.y-78.24)<.0001);
+   rrui_patch_rgb_t red=rrui_patch_signal_rgb(RRUI_PATCH_PTT);
+   rrui_patch_rgb_t yellow=rrui_patch_signal_rgb(RRUI_PATCH_COS);
+   assert(red.r>red.g && yellow.r>yellow.b);
+   assert(rrui_patch_signal_rgb(RRUI_PATCH_AUDIO_L).b>
+          rrui_patch_signal_rgb(RRUI_PATCH_AUDIO_L).r);
+   assert(rrui_patch_direction_rgb(true).b>rrui_patch_direction_rgb(false).b);
+   double x=-1.,y=-1.;
+   rrui_patch_wire_mate(100.,200.,0.,68.,&x,&y);
+   assert(x==100. && y==268.);
+   double cx=0.,cy0=0.,cy1=0.;
+   rrui_patch_wire_bezier(0.,10.,100.,20.,300.,&cx,&cy0,&cy1);
+   assert(cx==50. && cy0==250. && cy1==260.);
+   assert(RRUI_PATCH_SHAPE_LEGEND_COUNT>=4);
+   assert(RRUI_PATCH_SIGNAL_LEGEND_COUNT>=7);
+   return 0;
+}
