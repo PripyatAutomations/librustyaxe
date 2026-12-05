@@ -25,7 +25,7 @@ static void syntax_and_invocation(void) {
    fixture_t f={0};
    assert(rrs_vm_register_native(vm,"test.record",record,&f));
    assert(rrs_vm_load(vm,
-      "script(\"/test\", { int x = 2; test.record(x + 3) });\n"
+      "script(\"/test\", \"test command\", { int x = 2; test.record(x + 3) });\n"
       "hotkey _&^X { test.record(7); }\n"
       "event irc.privmsg { if (event.count == 12) { test.record(42); } else { test.record(1); } }\n"));
    assert(rrs_vm_binding_count(vm)==3);
@@ -54,7 +54,7 @@ static void comment_forms(void) {
    assert(vm && rrs_vm_register_native(vm,"test.record",record,&f));
    assert(rrs_vm_load(vm,
       "# file header\n"
-      "script(\"/comments\", {\n"
+      "script(\"/comments\", \"comments command\", {\n"
       "  // single-line comment }\n"
       "  /* multiline comment {\n"
       "     still inside comment } */\n"
@@ -114,13 +114,13 @@ static void panel_script(void) {
    assert(rrs_vm_register_native(vm,"window.find",fake_find,NULL));
    assert(rrs_vm_register_native(vm,"window.move",fake_move,&state));
    assert(rrs_vm_load(vm,
-      "script(\"/dock\", {\n"
+      "script(\"/dock\", \"dock command\", {\n"
       "  dict w = window.find(\"Spectrum\", \"W\")\n"
       "  if (w != null) {\n"
       "    window.move(w.id, \"E\", 20, 40)\n"
       "  }\n"
       "});\n"
-      "script(\"/dock-restore\", {\n"
+      "script(\"/dock-restore\", \"dock-restore command\", {\n"
       "  dict w = window.find(\"Spectrum\", \"W\")\n"
       "  window.move(w.id, \"E\")\n"
       "});\n"));
@@ -243,7 +243,7 @@ static void functions_and_memory(void) {
       "int read(const int value) { return value; }\n"
       "int fact(int n) { if (n <= 1) { return 1; } else { return n * fact(n - 1); } }\n"
       "void change(int value) { value = 73; }\n"
-      "script(\"/function-test\", { int x = 4; increment(x); if (x == 5) { change(x); } })\n"));
+      "script(\"/function-test\", \"function-test command\", { int x = 4; increment(x); if (x == 5) { change(x); } })\n"));
    assert(rrs_vm_binding_count(vm)==1);
    rrs_value_t *value=NULL;
    assert(rrs_vm_eval(vm,"int number = 5",&value));
@@ -426,7 +426,7 @@ static void while_loops(void) {
       "  while (n > 0) { if (n == 3) { return n; } n--; } "
       "  return 0; "
       "} "
-      "script(\"/loop\", { int x = 0; while (x < 4) { x++; } })"));
+      "script(\"/loop\", \"loop command\", { int x = 0; while (x < 4) { x++; } })"));
    assert(rrs_vm_eval(vm,"stop_at(5)",&value));
    assert(rrs_value_int(value)==3);
    rrs_value_free(value);
@@ -444,24 +444,24 @@ static void while_limits_and_control(void) {
    assert(strstr(rrs_vm_error(vm),"1000 iterations"));
    assert(rrs_vm_load(vm,
       "// rustyscript: while_limit=3000\n"
-      "script(\"/many\", { int n = 0; while (n < 2000) { n++; } })"));
+      "script(\"/many\", \"many command\", { int n = 0; while (n < 2000) { n++; } })"));
    assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/many",NULL));
    /* Bad limits must not replace the previously working script. */
    assert(!rrs_vm_load(vm,
       "// rustyscript: while_limit=1000001\n"
-      "script(\"/new\", { })"));
+      "script(\"/new\", \"new command\", { })"));
    assert(strstr(rrs_vm_error(vm),"while_limit"));
    assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/many",NULL));
    assert(!rrs_vm_load(vm,
       "// rustyscript: while_limit=0\n"
-      "script(\"/new\", { })"));
+      "script(\"/new\", \"new command\", { })"));
    assert(!rrs_vm_load(vm,
       "// rustyscript: while_limit=2500\n"
       "# rustyscript: while_limit=2501\n"
-      "script(\"/new\", { })"));
+      "script(\"/new\", \"new command\", { })"));
    assert(rrs_vm_load(vm,
       "# rustyscript: while_limit=1500\n"
-      "script(\"/control\", {"
+      "script(\"/control\", \"control command\", {"
       "  int i = 0; int hits = 0;"
       "  while (i < 10) {"
       "    i++;"
@@ -477,7 +477,7 @@ static void while_limits_and_control(void) {
    assert(fixture.calls==1 && fixture.last==5);
    assert(rrs_vm_load(vm,
       "// rustyscript: while_limit=2\n"
-      "script(\"/small\", { int i=0; while (i < 3) { i++; } })"));
+      "script(\"/small\", \"small command\", { int i=0; while (i < 3) { i++; } })"));
    assert(!rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/small",NULL));
    assert(strstr(rrs_vm_error(vm),"2 iterations"));
    assert(!rrs_vm_eval(vm,"break",&value));
@@ -486,7 +486,7 @@ static void while_limits_and_control(void) {
    assert(strstr(rrs_vm_error(vm),"outside while"));
    /* The /small script set a per-loop cap of 2. Restore the default
     * before checking an outer loop that legitimately runs three times. */
-   assert(rrs_vm_load(vm,"script(\"/nested\", { })"));
+   assert(rrs_vm_load(vm,"script(\"/nested\", \"nested command\", { })"));
    /* Inner break must leave the outer while running. */
    assert(rrs_vm_eval(vm,
       "int outer2 = 0; int inner2 = 0; int total2 = 0;"
@@ -527,7 +527,7 @@ static void debugger_explicit_breakpoint(void) {
    int hit=0;
    assert(rrs_vm_register_native(vm,"breakpoint",test_breakpoint,NULL));
    assert(rrs_vm_load(vm,
-      "script(\"/debug\", { breakpoint(\"hello\"); int a = 1; })"));
+      "script(\"/debug\", \"debug command\", { breakpoint(\"hello\"); int a = 1; })"));
    /* Debugger detached: explicit breakpoint is a no-op. */
    assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/debug",NULL));
    rrs_vm_debug_set_statement_hook(vm,debugger_hook,&hit);
@@ -538,7 +538,7 @@ static void debugger_explicit_breakpoint(void) {
    assert(!rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/debug",NULL));
    assert(strstr(rrs_vm_error(vm),"stopped by debugger"));
    rrs_vm_t *other=rrs_vm_new();
-   assert(other && rrs_vm_load(other,"script(\"/other\", { int x=42; })"));
+   assert(other && rrs_vm_load(other,"script(\"/other\", \"other command\", { int x=42; })"));
    assert(rrs_vm_invoke(other,RRSCRIPT_COMMAND,"/other",NULL));
    rrs_vm_free(other);
    rrs_vm_free(vm);
@@ -548,7 +548,7 @@ static void debugger_call_trace(void) {
    assert(vm);
    assert(rrs_vm_load(vm,
       "void helper() { int a = 3; }\n"
-      "script(\"/trace\", { helper(); helper(); })\n"));
+      "script(\"/trace\", \"trace command\", { helper(); helper(); })\n"));
    rrs_vm_debug_trace_enable(vm,true);
    assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/trace",NULL));
    assert(rrs_vm_debug_trace_count(vm)==3);
