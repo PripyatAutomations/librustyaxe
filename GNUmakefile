@@ -53,17 +53,31 @@ endif
 # package. Core libaxe never depends on either runtime or development SDK.
 WITH_PULSE ?= auto
 WITH_ALSA ?= auto
+# Auto probes are opportunistic; an explicit true must fail early if the SDK
+# is missing rather than produce an unclear compile/link error later.
+PULSE_SDK_READY := $(shell $(PKG_CONFIG) --exists libpulse libpulse-simple && echo yes)
+ALSA_SDK_READY := $(shell $(PKG_CONFIG) --exists alsa && echo yes)
 ifeq ($(WITH_PULSE),auto)
-WITH_PULSE := $(if $(shell $(PKG_CONFIG) --exists libpulse && echo yes),true,false)
+WITH_PULSE := $(if $(filter yes,$(PULSE_SDK_READY)),true,false)
 endif
 ifeq ($(WITH_ALSA),auto)
-WITH_ALSA := $(if $(shell $(PKG_CONFIG) --exists alsa && echo yes),true,false)
+WITH_ALSA := $(if $(filter yes,$(ALSA_SDK_READY)),true,false)
 endif
 ifeq ($(filter true false,$(WITH_PULSE)),)
 $(error WITH_PULSE must be true, false or auto)
 endif
 ifeq ($(filter true false,$(WITH_ALSA)),)
 $(error WITH_ALSA must be true, false or auto)
+endif
+ifeq ($(WITH_PULSE),true)
+ifneq ($(PULSE_SDK_READY),yes)
+$(error WITH_PULSE=true requires pkg-config modules libpulse and libpulse-simple)
+endif
+endif
+ifeq ($(WITH_ALSA),true)
+ifneq ($(ALSA_SDK_READY),yes)
+$(error WITH_ALSA=true requires pkg-config module alsa)
+endif
 endif
 AUDIO_MODULEDIR ?= $(PREFIX)/lib/rustyrig/modules/audio
 PULSE_MODULE := $(BUILD_DIR)/audio/librustyaxe-pulse.so
