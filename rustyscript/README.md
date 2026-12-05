@@ -13,7 +13,7 @@ librustyaxe repository. The initial host integration is in rustyrig-fw
 Three host registration forms are recognized:
 
 ```c
-script("/hello", {
+script("/hello", "Say hello", {
     log.info("Hello from RustyScript")
 });
 
@@ -35,7 +35,7 @@ Block comments must be terminated before the end of the script.
 
 ```c
 # My custom script
-script("/hello", {
+script("/hello", "Say hello", {
     // This executes when the command is invoked
     log.info("Hello # not a comment") /* another comment */
 });
