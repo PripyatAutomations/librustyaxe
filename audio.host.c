@@ -20,6 +20,7 @@ static GAsyncQueue *inventory_completed;
 static GPtrArray *inventory_snapshot;
 static gboolean inventory_busy;
 static gboolean inventory_refresh_pending;
+static uint64_t inventory_revision;
 typedef struct { GPtrArray *rows; } rr_audio_inventory_scan_t;
 static void inventory_record(const rr_audio_host_device_t *device,void *opaque) {
    rr_audio_inventory_scan_t *scan=opaque;
@@ -74,11 +75,15 @@ bool rr_audio_host_inventory_poll(void) {
    }
    if(inventory_snapshot)g_ptr_array_unref(inventory_snapshot);
    inventory_snapshot=next;
+   inventory_revision++;
    if(inventory_refresh_pending) {
       inventory_refresh_pending=FALSE;
       rr_audio_host_inventory_request();
    }
    return changed;
+}
+uint64_t rr_audio_host_inventory_revision(void) {
+   return inventory_revision;
 }
 void rr_audio_host_inventory_foreach(rr_audio_host_visit_fn visit,void *user) {
    if(!visit)return;
