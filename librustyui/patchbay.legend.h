@@ -16,12 +16,12 @@ typedef struct {
 } rrui_patch_signal_legend_t;
 static const rrui_patch_shape_legend_t rrui_patch_shape_legend[] = {
    {RRUI_SHAPE_RECT,"Processor / DSP","Mixers, resamplers, filters"},
+   {RRUI_SHAPE_CAPSULE,"Source / Sink","Devices, transports, audio I/O"},
+   {RRUI_SHAPE_MODEM,"Modem / Decoder","FT8, APRS, WEFAX and other modes"},
    {RRUI_SHAPE_UTILITY,"Utility","Meters, probes, script tools"},
    {RRUI_SHAPE_AND,"Logic / control","AND, OR, NOT, thresholds"},
    {RRUI_SHAPE_THRESHOLD,"Threshold","Comparators and level gates"}
 };
-/* Sources, sinks and modem bodies can use app-defined silhouettes: their
- * precise shapes must be registered by the embedding frontend. */
 static const rrui_patch_signal_legend_t rrui_patch_signal_legend[] = {
    {RRUI_PATCH_AUDIO_L,"Audio left"},
    {RRUI_PATCH_AUDIO_R,"Audio right"},
