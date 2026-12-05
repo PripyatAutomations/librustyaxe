@@ -57,6 +57,8 @@ void rr_audio_host_enumerate(rr_audio_host_visit_fn visit,void *user);
  * All three are called on the same host main thread. */
 bool rr_audio_host_inventory_request(void);
 bool rr_audio_host_inventory_poll(void);
+/* Increments on every completed scan, even when no devices changed. */
+uint64_t rr_audio_host_inventory_revision(void);
 void rr_audio_host_inventory_foreach(rr_audio_host_visit_fn visit,void *user);
 void rr_audio_host_inventory_shutdown(void);
 void rr_audio_host_profiles(const char *backend,const char *card,
