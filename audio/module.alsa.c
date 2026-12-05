@@ -46,9 +46,26 @@ static void *alsa_open(const char *device,rr_audio_host_direction_t direction,
    const char *name=device && *device?device:"default";
    if(snd_pcm_open(&pcm,name,direction==RR_AUDIO_HOST_CAPTURE?
                    SND_PCM_STREAM_CAPTURE:SND_PCM_STREAM_PLAYBACK,0)<0)return NULL;
-   if(snd_pcm_set_params(pcm,SND_PCM_FORMAT_S16_LE,
-       SND_PCM_ACCESS_RW_INTERLEAVED,fmt->channels,fmt->sample_rate,1,200000)<0) {
-      snd_pcm_close(pcm);return NULL;
+   int configured=snd_pcm_set_params(pcm,SND_PCM_FORMAT_S16_LE,
+       SND_PCM_ACCESS_RW_INTERLEAVED,fmt->channels,fmt->sample_rate,1,200000);
+   /* Bare hw: devices frequently reject 16 kHz mono. Use ALSA's native
+    * plug layer for format/rate conversion instead of requiring fwdsp.
+    * Preserve the stable enumerated hw: device ID in the application. */
+   if(configured<0 && !strncmp(name,"hw:",3)) {
+      snd_pcm_close(pcm);
+      pcm=NULL;
+      char plug[300];
+      snprintf(plug,sizeof(plug),"plughw:%s",name+3);
+      if(snd_pcm_open(&pcm,plug,direction==RR_AUDIO_HOST_CAPTURE?
+                       SND_PCM_STREAM_CAPTURE:SND_PCM_STREAM_PLAYBACK,0)>=0) {
+         configured=snd_pcm_set_params(pcm,SND_PCM_FORMAT_S16_LE,
+             SND_PCM_ACCESS_RW_INTERLEAVED,fmt->channels,
+             fmt->sample_rate,1,200000);
+      }
+   }
+   if(configured<0 || !pcm) {
+      if(pcm)snd_pcm_close(pcm);
+      return NULL;
    }
    alsa_pcm_t *stream=calloc(1,sizeof(*stream));
    if(!stream){snd_pcm_close(pcm);return NULL;}
