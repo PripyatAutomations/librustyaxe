@@ -530,6 +530,11 @@ size_t rrs_vm_binding_count(const rrs_vm_t *vm){return vm?vm->count:0;}
 const rrscript_binding_t *rrs_vm_binding(const rrs_vm_t *vm,size_t i) {
    return vm&&i<vm->count?&vm->bindings[i].info:NULL;
 }
+const char *rrs_vm_binding_description(const rrs_vm_t *vm,size_t i) {
+   if(!vm || i>=vm->count || vm->bindings[i].info.kind!=RRSCRIPT_COMMAND)
+      return NULL;
+   return vm->bindings[i].description;
+}
 static void release_cell(value_cell_t *c) {
    if(!c)return;
    if(c->vm&&c->vm->reference_bindings)c->vm->reference_bindings--;
