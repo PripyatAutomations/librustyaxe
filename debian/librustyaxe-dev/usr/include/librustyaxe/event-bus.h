@@ -46,6 +46,14 @@ typedef void (*event_dispatch_fn_t)(void *arg);
 
 typedef void (*event_dispatch_t)(event_dispatch_fn_t fn, void *arg, void *user);
 
+/* Inspect a dispatched callback's *event name and subscriber*, not just its
+ * shared trampoline function. Call only before invoking fn(arg), while its
+ * owned envelope is still alive. Does not dereference radio/network payload.
+ * Unknown dispatchers return false. Truncates/sanitizes name for safe logs. */
+extern bool event_delivery_diagnostic(event_dispatch_fn_t fn,const void *arg,
+                                      char *event_name,size_t event_name_size,
+                                      unsigned *subscriber_id);
+
 /*
  * Listener structures.
  *
