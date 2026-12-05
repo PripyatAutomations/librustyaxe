@@ -5,6 +5,7 @@
  * Shape means component kind; direction sets the I/O strip; signal type
  * determines the pin/chevron background AND cable color. */
 #include <stdbool.h>
+#include <math.h>
 typedef struct { double r,g,b; } rrui_patch_rgb_t;
 typedef enum {
    RRUI_PATCH_AUDIO_L, RRUI_PATCH_AUDIO_R, RRUI_PATCH_PTT,
@@ -26,6 +27,39 @@ static inline rrui_patch_rgb_t rrui_patch_signal_rgb(rrui_patch_signal_t type) {
 static inline rrui_patch_rgb_t rrui_patch_direction_rgb(bool output) {
    return output?(rrui_patch_rgb_t){.13,.31,.66}:
                  (rrui_patch_rgb_t){.08,.39,.35};
+}
+
+/* Toolkit-neutral bounds; clip to the actual component silhouette in a
+ * renderer. A GTK, curses, web or other backend can share these dimensions. */
+typedef struct { double x,y,w,h; } rrui_patch_rect_t;
+static inline rrui_patch_rect_t rrui_patch_io_band(
+   double x,double y,double width,double height,bool output)
+{
+   if(!isfinite(width)||width<0.)width=0.;
+   if(!isfinite(height)||height<0.)height=0.;
+   double half=width*.5;
+   return (rrui_patch_rect_t){
+      x+(output?half:0.), y+height*.52, half, height*.48
+   };
+}
+/* The wire joins the exact socket center, without visual-only offsets. */
+static inline void rrui_patch_wire_mate(
+   double node_x,double node_y,double port_x,double port_y,
+   double *wire_x,double *wire_y)
+{
+   if(wire_x)*wire_x=node_x+port_x;
+   if(wire_y)*wire_y=node_y+port_y;
+}
+/* Geometry shared by drawing and cable hit-testing. */
+static inline void rrui_patch_wire_bezier(
+   double x0,double y0,double x1,double y1,double sag,
+   double *cx,double *cy0,double *cy1)
+{
+   if(!isfinite(sag)||sag<0.)sag=0.;
+   if(sag>240.)sag=240.;
+   if(cx)*cx=(x0+x1)*.5;
+   if(cy0)*cy0=y0+sag;
+   if(cy1)*cy1=y1+sag;
 }
 /* Input chevrons point toward the block's center (rightwards on its left
  * edge), while output chevrons point outwards (rightwards on right edge).
