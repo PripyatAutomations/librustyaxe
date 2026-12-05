@@ -46,6 +46,8 @@ static void syntax_and_invocation(void) {
    assert(f.calls==3&&f.last==42);
    rrs_value_free(ev);
    assert(!rrs_vm_load(vm,"event wrong { print(1)"));
+   assert(!rrs_vm_load(vm,"script(\"/undocumented\", { })"));
+   /* Failed replacement does not evict earlier documented commands. */
    assert(rrs_vm_binding_count(vm)==3);
    assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/test",NULL));
    assert(f.calls==4);
