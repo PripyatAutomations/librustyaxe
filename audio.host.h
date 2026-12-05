@@ -51,6 +51,14 @@ bool rr_audio_host_register(const rr_audio_host_backend_t *backend);
 void rr_audio_host_unregister(const rr_audio_host_backend_t *backend);
 bool rr_audio_host_available(const char *name);
 void rr_audio_host_enumerate(rr_audio_host_visit_fn visit,void *user);
+/* Shared, nonblocking device inventory. Request starts one bounded worker;
+ * poll completes on the caller's main loop and reports real changes.
+ * foreach reads the last complete snapshot without contacting the host.
+ * All three are called on the same host main thread. */
+bool rr_audio_host_inventory_request(void);
+bool rr_audio_host_inventory_poll(void);
+void rr_audio_host_inventory_foreach(rr_audio_host_visit_fn visit,void *user);
+void rr_audio_host_inventory_shutdown(void);
 void rr_audio_host_profiles(const char *backend,const char *card,
                              rr_audio_host_profile_visit_fn visit,void *user);
 bool rr_audio_host_set_profile(const char *backend,const char *card,
