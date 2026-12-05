@@ -61,6 +61,19 @@ static inline void rrui_patch_wire_bezier(
    if(cy0)*cy0=y0+sag;
    if(cy1)*cy1=y1+sag;
 }
+/* Three rightward cable chevrons. Output direction is +1; inputs can
+ * mirror them with -1. Return a V-shaped polyline per index (0..2).
+ * This is presentation geometry only, never a connection offset. */
+static inline void rrui_patch_chevron_points(
+   double x,double y,int direction,unsigned index,double points[6])
+{
+   double dir=direction<0?-1.:1.;
+   double tip=x-dir*(3.+index*5.);
+   double tail=tip-dir*4.;
+   points[0]=tail;points[1]=y-3.;
+   points[2]=tip;points[3]=y;
+   points[4]=tail;points[5]=y+3.;
+}
 /* Input chevrons point toward the block's center (rightwards on its left
  * edge), while output chevrons point outwards (rightwards on right edge).
  * Pin/cable geometry is kept by the graph renderer, not inferred here. */
