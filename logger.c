@@ -453,20 +453,19 @@ void logger_init(const char *logfile, bool tui_mode) {
    ll = "crazy";
    cfg_log_show_ts = cfg_get_bool("log.show-ts", true);
 
-   // save tui mode state so we don't trash the console...
+   // Save terminal policy before selecting the output destination.
    tui_mode_enabled = tui_mode;
+   if(tui_mode_enabled && logfp==stdout)logfp=NULL;
 
-   if (logfile[0] == '-' && logfile[1] == '\0') {
-      logfp = tui_mode_enabled ? NULL : stdout;
-   } else {
-      if (!logfp) {
-         logfp = fopen(logfile, "a+");
-
-         if (!logfp) {
-            fprintf(stderr, "Couldn't open log file %s: %s\n", logfile, strerror(errno));
-            logfp = tui_mode_enabled ? NULL : stdout;
-         }
-      }
+   if (!logfile || !*logfile || (logfile[0]=='-' && logfile[1]=='\0')) {
+      FILE *old=logfp;
+      logfp=tui_mode_enabled?NULL:stdout;
+      if(old && old!=stdout && old!=stderr)fclose(old);
+   } else if (!logger_reopen(logfile)) {
+      /* The previous file stays active when possible; never silently
+       * discard a usable destination or write into a curses screen. */
+      fprintf(stderr, "Couldn't open log file %s: %s\n", logfile, strerror(errno));
+      if(!logfp)logfp=tui_mode_enabled?NULL:stdout;
    }
 
    /* Default to asynchronous worker logging. A queue is deliberately retained across logger_end/reinitialization to avoid worker UAF. */
