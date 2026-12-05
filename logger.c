@@ -457,14 +457,14 @@ void logger_init(const char *logfile, bool tui_mode) {
    tui_mode_enabled = tui_mode;
 
    if (logfile[0] == '-' && logfile[1] == '\0') {
-      logfp = stdout;
+      logfp = tui_mode_enabled ? NULL : stdout;
    } else {
       if (!logfp) {
          logfp = fopen(logfile, "a+");
 
          if (!logfp) {
-            fprintf(stderr, "Couldn't open log file %s, falling back to stdout\n", logfile);
-            logfp = stdout;
+            fprintf(stderr, "Couldn't open log file %s: %s\n", logfile, strerror(errno));
+            logfp = tui_mode_enabled ? NULL : stdout;
          }
       }
    }
@@ -502,6 +502,11 @@ bool logger_reopen(const char *path) {
    logfp=next;
    if(old && old!=stdout && old!=stderr)fclose(old);
    return true;
+}
+
+void logger_set_tui_mode(bool tui_mode) {
+   tui_mode_enabled=tui_mode;
+   if(tui_mode && logfp==stdout)logfp=NULL;
 }
 
 void logger_set_show_timestamp(bool enabled) {
