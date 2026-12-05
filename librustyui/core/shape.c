@@ -11,7 +11,7 @@ bool rrui_shape_pins_compatible(const rrui_pin_t *a,const rrui_pin_t *b) {
 
 bool rrui_shape_pin_position(rrui_shape_t shape,rrui_shape_bounds_t b,
                             const rrui_pin_t *pin,double *x,double *y) {
-   if (!pin || !x || !y || (unsigned)shape>RRUI_SHAPE_UTILITY ||
+   if (!pin || !x || !y || (unsigned)shape>RRUI_SHAPE_MODEM ||
        (unsigned)pin->side>RRUI_PIN_BOTTOM ||
        !isfinite(b.x) || !isfinite(b.y) || !isfinite(b.w) || !isfinite(b.h) ||
        b.w<=0 || b.h<=0 || !isfinite(pin->offset) ||
@@ -43,7 +43,7 @@ static void command(rrui_path_fn emit,void *user,rrui_path_kind_t kind,
 }
 bool rrui_shape_path(rrui_shape_t shape,rrui_shape_bounds_t b,
                      bool decorations,rrui_path_fn emit,void *user) {
-   if (!emit || (unsigned)shape>RRUI_SHAPE_UTILITY ||
+   if (!emit || (unsigned)shape>RRUI_SHAPE_MODEM ||
        !isfinite(b.x) || !isfinite(b.y) || !isfinite(b.w) || !isfinite(b.h) ||
        b.w<=0 || b.h<=0 || !isfinite(b.x+b.w) || !isfinite(b.y+b.h)) {
       return false;
@@ -84,6 +84,20 @@ bool rrui_shape_path(rrui_shape_t shape,rrui_shape_bounds_t b,
          case RRUI_SHAPE_UTILITY:
             M(.20,.10); L(.80,.10); L(.91,.23); L(.91,.77);
             L(.80,.90); L(.20,.90); L(.09,.77); L(.09,.23); Z(); break;
+         case RRUI_SHAPE_CAPSULE: {
+            /* Same rounded device/transport silhouette at any scale. */
+            const double radius=fmin(b.h*.20,b.w*.20);
+            const double u=radius/b.w,v=radius/b.h;
+            M(u,0);L(1-u,0);
+            A(1-u,v,radius,radius,-pi/2,0);
+            L(1,1-v);A(1-u,1-v,radius,radius,0,pi/2);
+            L(u,1);A(u,1-v,radius,radius,pi/2,pi);
+            L(0,v);A(u,v,radius,radius,pi,3*pi/2);
+            Z();break;
+         }
+         case RRUI_SHAPE_MODEM:
+            M(.13,.02);L(.87,.02);L(1,.5);
+            L(.87,.98);L(.13,.98);L(0,.5);Z();break;
          case RRUI_SHAPE_ELLIPSE:
             M(1,.5); A(.5,.5,b.w*.5,b.h*.5,0,2*pi); Z(); break;
          case RRUI_SHAPE_TRIANGLE:
