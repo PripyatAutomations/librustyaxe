@@ -491,6 +491,19 @@ void logger_init(const char *logfile, bool tui_mode) {
 #endif
 }
 
+/* Reopen without resetting filters, callbacks or the asynchronous worker queue.
+ * Called on the logger owner/core thread. Open first so errors preserve the
+ * previous destination. File paths must already be expanded by cfg_get_path. */
+bool logger_reopen(const char *path) {
+   if(!path || !*path || (path[0]=='-' && !path[1]))return false;
+   FILE *next=fopen(path,"a");
+   if(!next)return false;
+   FILE *old=logfp;
+   logfp=next;
+   if(old && old!=stdout && old!=stderr)fclose(old);
+   return true;
+}
+
 void logger_set_show_timestamp(bool enabled) {
    cfg_log_show_ts = enabled;
 }
