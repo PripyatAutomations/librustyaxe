@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include <glib.h>
 static unsigned found;
 static void visit(const rr_audio_host_device_t *d,void *unused) {
    (void)unused;
@@ -18,6 +19,20 @@ int main(int argc,char **argv) {
    assert(rr_autoload_optional_module("librustyaxe-alsa"));
    assert(rr_audio_host_available("alsa"));
    rr_audio_host_enumerate(visit,NULL);
+   uint64_t original=rr_audio_host_inventory_revision();
+   assert(rr_audio_host_inventory_request());
+   for(unsigned retries=0;
+       rr_audio_host_inventory_revision()==original && retries<1000;
+       retries++) {
+      (void)rr_audio_host_inventory_poll();
+      g_usleep(10000);
+   }
+   assert(rr_audio_host_inventory_revision()>original);
+   unsigned direct=found;
+   found=0;
+   rr_audio_host_inventory_foreach(visit,NULL);
+   assert(found==direct);
+   rr_audio_host_inventory_shutdown();
    rr_audio_host_pcm_format_t fmt={.sample_rate=48000,.channels=2};
    rr_audio_host_stream_t *s=rr_audio_host_open("alsa","null",
                                RR_AUDIO_HOST_PLAYBACK,&fmt);
