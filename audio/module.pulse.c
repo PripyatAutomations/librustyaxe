@@ -97,7 +97,11 @@ static void enumerate_pulse(rr_audio_host_visit_fn visit,void *user) {
                if(pa_context_get_state(ctx)!=PA_CONTEXT_READY)break;
                usleep(10000);
             }
-            if(scan.pending)break; /* No callbacks may outlive stack scan. */
+            /* Card discovery is enrichment, not a prerequisite for PCM
+             * source/sink discovery. PipeWire-Pulse may leave the card
+             * operation pending (or reject it) while sources are ready.
+             * Still request both endpoint lists and keep all callbacks
+             * confined to this scan's lifetime. */
             pa_operation *ops[2]={
                pa_context_get_source_info_list(ctx,on_source,&scan),
                pa_context_get_sink_info_list(ctx,on_sink,&scan)
