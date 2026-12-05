@@ -10,6 +10,8 @@ static int collect(const rrscript_binding_t *b, void *data) {
    if (s->count==1) {
       assert(b->kind==RRSCRIPT_COMMAND && b->name_length==5 &&
              !strncmp(b->name,"/test",5));
+      assert(b->description_length==12);
+      assert(!strncmp(b->description,"Test command",12));
    }
    if (s->count==2) {
       assert(b->kind==RRSCRIPT_HOTKEY && b->name_length==4 &&
@@ -65,6 +67,11 @@ int main(void) {
    bad("event irc.privmsg print(1)");
    bad("hotkey ^^X { print(1) }");
    bad("script(\"test\", \"Bad command\", { print(1) })");
+   /* Descriptions are a syntax requirement, not an optional help hint. */
+   bad("script(\"/undocumented\", { })");
+   bad("script(\"/empty\", \"\", { })");
+   bad("script(\"/spaces\", \"   \", { })");
+   bad("script(\"/unterminated\", \"oops, { })");
    bad("event irc.privmsg { print(1)");
    bad("event irc.privmsg { /* unfinished");
    assert(rrscript_parse_registrations(
