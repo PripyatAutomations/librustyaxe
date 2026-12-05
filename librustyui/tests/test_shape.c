@@ -29,11 +29,14 @@ int main(void) {
    assert(x==20 && y==20);
    a.offset=NAN;
    assert(!rrui_shape_pin_position(RRUI_SHAPE_RECT,bounds,&a,&x,&y));
-   for (unsigned i=0;i<=RRUI_SHAPE_UTILITY;i++) {
+   for (unsigned i=0;i<=RRUI_SHAPE_MODEM;i++) {
       moves=closes=arcs=0;
       assert(rrui_shape_path((rrui_shape_t)i,bounds,false,path,NULL));
       assert(moves==1 && closes==1);
    }
+   moves=closes=arcs=0;
+   assert(rrui_shape_path(RRUI_SHAPE_CAPSULE,bounds,false,path,NULL));
+   assert(moves==1 && closes==1 && arcs==4);
    moves=closes=arcs=0;
    assert(rrui_shape_path(RRUI_SHAPE_XNOR,bounds,true,path,NULL));
    assert(moves==2 && closes==0 && arcs==1);
