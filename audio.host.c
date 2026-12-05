@@ -18,10 +18,11 @@ static unsigned live_virtuals[RR_AUDIO_MAX_BACKENDS];
 static GThread *inventory_thread;
 static GAsyncQueue *inventory_completed;
 static GPtrArray *inventory_snapshot;
+static GPtrArray *inventory_profiles;
 static gboolean inventory_busy;
 static gboolean inventory_refresh_pending;
 static uint64_t inventory_revision;
-typedef struct { GPtrArray *rows; } rr_audio_inventory_scan_t;
+typedef struct { GPtrArray *rows,*profiles; } rr_audio_inventory_scan_t;
 static void inventory_record(const rr_audio_host_device_t *device,void *opaque) {
    rr_audio_inventory_scan_t *scan=opaque;
    if(!device || !device->backend[0] || !device->name[0] ||
@@ -38,13 +39,27 @@ static void inventory_record(const rr_audio_host_device_t *device,void *opaque) 
    *copy=*device;
    g_ptr_array_add(scan->rows,copy);
 }
+static void inventory_profile_record(const rr_audio_host_profile_t *profile,void *opaque) {
+   rr_audio_inventory_scan_t *scan=opaque;
+   if(!profile || !profile->card[0] || !profile->name[0] ||
+      scan->profiles->len>=1024)return;
+   rr_audio_host_profile_t *copy=g_new(rr_audio_host_profile_t,1);
+   *copy=*profile;
+   g_ptr_array_add(scan->profiles,copy);
+}
+typedef struct {GPtrArray *rows,*profiles;} rr_audio_inventory_result_t;
 static gpointer inventory_worker(gpointer unused) {
    (void)unused;
    rr_audio_inventory_scan_t scan={
-      .rows=g_ptr_array_new_with_free_func(g_free)
+      .rows=g_ptr_array_new_with_free_func(g_free),
+      .profiles=g_ptr_array_new_with_free_func(g_free)
    };
    rr_audio_host_enumerate(inventory_record,&scan);
-   g_async_queue_push(inventory_completed,scan.rows);
+   rr_audio_host_profiles("pulse",NULL,inventory_profile_record,&scan);
+   rr_audio_inventory_result_t *result=g_new0(rr_audio_inventory_result_t,1);
+   result->rows=scan.rows;
+   result->profiles=scan.profiles;
+   g_async_queue_push(inventory_completed,result);
    return NULL;
 }
 bool rr_audio_host_inventory_request(void) {
@@ -58,8 +73,9 @@ bool rr_audio_host_inventory_request(void) {
 }
 bool rr_audio_host_inventory_poll(void) {
    if(!inventory_completed || !inventory_busy)return false;
-   GPtrArray *next=g_async_queue_try_pop(inventory_completed);
-   if(!next)return false;
+   rr_audio_inventory_result_t *result=g_async_queue_try_pop(inventory_completed);
+   if(!result)return false;
+   GPtrArray *next=result->rows;
    g_thread_join(inventory_thread);
    inventory_thread=NULL;inventory_busy=FALSE;
    gboolean changed=!inventory_snapshot ||
@@ -75,6 +91,9 @@ bool rr_audio_host_inventory_poll(void) {
    }
    if(inventory_snapshot)g_ptr_array_unref(inventory_snapshot);
    inventory_snapshot=next;
+   g_clear_pointer(&inventory_profiles,g_ptr_array_unref);
+   inventory_profiles=result->profiles;
+   g_free(result);
    inventory_revision++;
    if(inventory_refresh_pending) {
       inventory_refresh_pending=FALSE;
@@ -90,6 +109,11 @@ void rr_audio_host_inventory_foreach(rr_audio_host_visit_fn visit,void *user) {
    for(guint i=0;inventory_snapshot && i<inventory_snapshot->len;i++)
       visit(g_ptr_array_index(inventory_snapshot,i),user);
 }
+void rr_audio_host_inventory_profiles(rr_audio_host_profile_visit_fn visit,void *user) {
+   if(!visit)return;
+   for(guint i=0;inventory_profiles && i<inventory_profiles->len;i++)
+      visit(g_ptr_array_index(inventory_profiles,i),user);
+}
 void rr_audio_host_inventory_shutdown(void) {
    if(inventory_thread) {
       g_thread_join(inventory_thread);
@@ -97,12 +121,17 @@ void rr_audio_host_inventory_shutdown(void) {
    }
    if(inventory_completed) {
       gpointer next;
-      while((next=g_async_queue_try_pop(inventory_completed)))
-         g_ptr_array_unref(next);
+      while((next=g_async_queue_try_pop(inventory_completed))) {
+         rr_audio_inventory_result_t *result=next;
+         g_ptr_array_unref(result->rows);
+         g_ptr_array_unref(result->profiles);
+         g_free(result);
+      }
       g_async_queue_unref(inventory_completed);
       inventory_completed=NULL;
    }
    g_clear_pointer(&inventory_snapshot,g_ptr_array_unref);
+   g_clear_pointer(&inventory_profiles,g_ptr_array_unref);
    inventory_busy=FALSE;
    inventory_refresh_pending=FALSE;
 }
@@ -126,6 +155,7 @@ void rr_audio_host_unregister(const rr_audio_host_backend_t *backend) {
       if(backends[i]==backend && !live_streams[i] && !live_virtuals[i] && !inventory_busy) {
          backends[i]=NULL;
          g_clear_pointer(&inventory_snapshot,g_ptr_array_unref);
+         g_clear_pointer(&inventory_profiles,g_ptr_array_unref);
       }
 }
 bool rr_audio_host_available(const char *name) {
