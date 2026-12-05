@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: MIT
+/* Native, bounded PCM device boundary. No GStreamer or application routing
+ * dependencies; the owning application drains capture on its core context. */
+#include <librustyaxe/audio.host.h>
+#include <glib.h>
+#include <string.h>
+
+#define RR_ENDPOINT_QUEUE_LIMIT 6
+#define RR_ENDPOINT_MAX_CHANNELS 8
+typedef struct {
+   size_t frames;
+   int16_t pcm[];
+} rr_endpoint_packet_t;
+struct rr_audio_host_endpoint {
+   char backend[24], device[256];
+   rr_audio_host_direction_t direction;
+   rr_audio_host_pcm_format_t format;
+   GAsyncQueue *queue;
+   GThread *thread;
+   volatile gint stopping,ready;
+};
+static void endpoint_clear_queue(rr_audio_host_endpoint_t *ep) {
+   gpointer packet;
+   while((packet=g_async_queue_try_pop(ep->queue)))g_free(packet);
+}
+static void endpoint_enqueue(rr_audio_host_endpoint_t *ep,
+                             rr_endpoint_packet_t *packet) {
+   /* Bound latency and memory. Prefer the most recent audio to stale audio
+    * after a device stalls or the core temporarily falls behind. */
+   while(g_async_queue_length(ep->queue)>=RR_ENDPOINT_QUEUE_LIMIT) {
+      gpointer old=g_async_queue_try_pop(ep->queue);
+      if(!old)break;
+      g_free(old);
+   }
+   g_async_queue_push(ep->queue,packet);
+}
+static gpointer endpoint_worker(gpointer userdata) {
+   rr_audio_host_endpoint_t *ep=userdata;
+   unsigned frames=ep->format.sample_rate/50u;
+   if(!frames)frames=1;
+   const size_t samples=(size_t)frames*ep->format.channels;
+   int16_t *silence=g_new0(int16_t,samples);
+   while(!g_atomic_int_get(&ep->stopping)) {
+      rr_audio_host_stream_t *stream=rr_audio_host_open(ep->backend,
+         ep->device,ep->direction,&ep->format);
+      if(stream) {
+         g_atomic_int_set(&ep->ready,1);
+         while(!g_atomic_int_get(&ep->stopping)) {
+            if(ep->direction==RR_AUDIO_HOST_CAPTURE) {
+               rr_endpoint_packet_t *packet=g_malloc(sizeof(*packet)+
+                                            samples*sizeof(int16_t));
+               long n=rr_audio_host_transfer(stream,packet->pcm,frames);
+               if(n<0) {g_free(packet);break;}
+               if(!n) {g_free(packet);g_usleep(2000);continue;}
+               packet->frames=(size_t)n;
+               endpoint_enqueue(ep,packet);
+            } else {
+               rr_endpoint_packet_t *packet=
+                  g_async_queue_timeout_pop(ep->queue,20000);
+               const int16_t *pcm=packet?packet->pcm:silence;
+               const size_t count=packet?packet->frames:frames;
+               size_t written=0;
+               bool failed=false;
+               while(written<count && !g_atomic_int_get(&ep->stopping)) {
+                  long n=rr_audio_host_transfer(stream,
+                     (void *)(pcm+written*ep->format.channels),count-written);
+                  if(n<0) {failed=true;break;}
+                  if(!n) {g_usleep(2000);continue;}
+                  written+=(size_t)n;
+               }
+               g_free(packet);
+               if(failed)break;
+            }
+         }
+         g_atomic_int_set(&ep->ready,0);
+         rr_audio_host_close(stream);
+      }
+      endpoint_clear_queue(ep);
+      /* A missing/unplugged device must not destroy patchbay connections.
+       * Retry without blocking the owning core or busy-spinning the worker. */
+      for(unsigned i=0;i<100 && !g_atomic_int_get(&ep->stopping);i++)
+         g_usleep(20000);
+   }
+   g_free(silence);
+   return NULL;
+}
+rr_audio_host_endpoint_t *rr_audio_host_endpoint_new(const char *backend,
+   const char *device,rr_audio_host_direction_t direction,
+   const rr_audio_host_pcm_format_t *format) {
+   if(!backend || !*backend || !format ||
+      !format->sample_rate || format->sample_rate>192000 ||
+      !format->channels || format->channels>RR_ENDPOINT_MAX_CHANNELS ||
+      (direction!=RR_AUDIO_HOST_CAPTURE &&
+       direction!=RR_AUDIO_HOST_PLAYBACK) ||
+      !rr_audio_host_available(backend) ||
+      strlen(backend)>=24 || (device && strlen(device)>=256))
+      return NULL;
+   rr_audio_host_endpoint_t *ep=g_new0(rr_audio_host_endpoint_t,1);
+   g_strlcpy(ep->backend,backend,sizeof(ep->backend));
+   if(device)g_strlcpy(ep->device,device,sizeof(ep->device));
+   ep->direction=direction;
+   ep->format=*format;
+   ep->queue=g_async_queue_new();
+   ep->thread=g_thread_new("rr-host-pcm",endpoint_worker,ep);
+   return ep;
+}
+bool rr_audio_host_endpoint_ready(const rr_audio_host_endpoint_t *endpoint) {
+   return endpoint && g_atomic_int_get(&endpoint->ready)!=0;
+}
+bool rr_audio_host_endpoint_submit(rr_audio_host_endpoint_t *ep,
+   const int16_t *pcm,size_t frames) {
+   if(!ep || ep->direction!=RR_AUDIO_HOST_PLAYBACK ||
+      !pcm || !frames || frames>4096 ||
+      g_atomic_int_get(&ep->stopping))return false;
+   const size_t bytes=frames*ep->format.channels*sizeof(*pcm);
+   rr_endpoint_packet_t *packet=g_malloc(sizeof(*packet)+bytes);
+   packet->frames=frames;
+   memcpy(packet->pcm,pcm,bytes);
+   endpoint_enqueue(ep,packet);
+   return true;
+}
+size_t rr_audio_host_endpoint_drain(rr_audio_host_endpoint_t *ep,
+   rr_audio_host_pcm_visit_fn callback,void *user,size_t max_blocks) {
+   if(!ep || ep->direction!=RR_AUDIO_HOST_CAPTURE || !callback)return 0;
+   size_t done=0;
+   for(;done<max_blocks;done++) {
+      rr_endpoint_packet_t *packet=g_async_queue_try_pop(ep->queue);
+      if(!packet)break;
+      callback(packet->pcm,packet->frames,user);
+      g_free(packet);
+   }
+   return done;
+}
+void rr_audio_host_endpoint_close(rr_audio_host_endpoint_t *ep) {
+   if(!ep)return;
+   g_atomic_int_set(&ep->stopping,1);
+   if(ep->thread)g_thread_join(ep->thread);
+   endpoint_clear_queue(ep);
+   g_async_queue_unref(ep->queue);
+   g_free(ep);
+}
