@@ -1038,7 +1038,7 @@ static rrs_value_t *expr_prec(eval_t *e,int min) {
          if(sign=='+') lhs=rrs_value_copy(v);
          else if(v->type==RRS_INT && v->as.integer!=INT64_MIN)
             lhs=rrs_integer(-v->as.integer);
-         else lhs=rrs_floating(-rrs_value_double(v));
+         else lhs=rrs_floating(v->type==RRS_INT?-(double)v->as.integer:-v->as.real);
       } else if(v && !e->vm->error[0]) {
          rrs_vm_raise(e->vm,"unary sign requires numeric operand");
       }
