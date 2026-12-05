@@ -37,6 +37,11 @@ static void binary_cb(const char *event, const void *data, size_t length, rrconn
 
 static void enqueue(event_dispatch_fn_t fn, void *arg, void *user) {
    (void)user;
+   char name[96];
+   unsigned callback_id=0;
+   assert(event_delivery_diagnostic(fn,arg,name,sizeof(name),&callback_id));
+   assert(!strcmp(name,"test.cross-domain"));
+   assert(callback_id!=0);
    pthread_mutex_lock(&lock);
    assert(!queued_fn);
    queued_fn = fn;
