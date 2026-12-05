@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
-#include <glib.h>
+#include <unistd.h>
 static unsigned found;
 static void visit(const rr_audio_host_device_t *d,void *unused) {
    (void)unused;
@@ -25,7 +25,7 @@ int main(int argc,char **argv) {
        rr_audio_host_inventory_revision()==original && retries<1000;
        retries++) {
       (void)rr_audio_host_inventory_poll();
-      g_usleep(10000);
+      usleep(10000);
    }
    assert(rr_audio_host_inventory_revision()>original);
    unsigned direct=found;
