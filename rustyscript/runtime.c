@@ -319,7 +319,7 @@ static void free_functions(function_def_t *f,size_t n) {
    free(f);
 }
 static void free_bindings(binding_t *b,size_t n) {
-   for(size_t i=0;i<n;i++){free(b[i].name);free(b[i].body);}
+   for(size_t i=0;i<n;i++){free(b[i].name);free(b[i].body);free(b[i].description);}
    free(b);
 }
 static void free_vars(variable_t *v);
