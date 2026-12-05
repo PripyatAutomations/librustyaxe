@@ -2,6 +2,7 @@
 #include <librustyaxe/audio.host.h>
 #include <stdlib.h>
 #include <string.h>
+#include <glib.h>
 #define RR_AUDIO_MAX_BACKENDS 8
 struct rr_audio_host_stream {
    const rr_audio_host_backend_t *backend;
@@ -11,6 +12,95 @@ struct rr_audio_host_stream {
 static const rr_audio_host_backend_t *backends[RR_AUDIO_MAX_BACKENDS];
 static unsigned live_streams[RR_AUDIO_MAX_BACKENDS];
 static unsigned live_virtuals[RR_AUDIO_MAX_BACKENDS];
+/* One inventory for every RustyAxe consumer. Backends perform their
+ * bounded enumeration on a worker; the application never probes Pulse or
+ * ALSA directly from its main loop. */
+static GThread *inventory_thread;
+static GAsyncQueue *inventory_completed;
+static GPtrArray *inventory_snapshot;
+static gboolean inventory_busy;
+static gboolean inventory_refresh_pending;
+typedef struct { GPtrArray *rows; } rr_audio_inventory_scan_t;
+static void inventory_record(const rr_audio_host_device_t *device,void *opaque) {
+   rr_audio_inventory_scan_t *scan=opaque;
+   if(!device || !device->backend[0] || !device->name[0] ||
+      !device->direction[0] || scan->rows->len>=1024)return;
+   for(guint i=0;i<scan->rows->len;i++) {
+      rr_audio_host_device_t *prev=g_ptr_array_index(scan->rows,i);
+      if(!strcmp(prev->backend,device->backend) &&
+         !strcmp(prev->direction,device->direction) &&
+         !strcmp(prev->name,device->name)) {
+         *prev=*device;return;
+      }
+   }
+   rr_audio_host_device_t *copy=g_new(rr_audio_host_device_t,1);
+   *copy=*device;
+   g_ptr_array_add(scan->rows,copy);
+}
+static gpointer inventory_worker(gpointer unused) {
+   (void)unused;
+   rr_audio_inventory_scan_t scan={
+      .rows=g_ptr_array_new_with_free_func(g_free)
+   };
+   rr_audio_host_enumerate(inventory_record,&scan);
+   g_async_queue_push(inventory_completed,scan.rows);
+   return NULL;
+}
+bool rr_audio_host_inventory_request(void) {
+   if(inventory_busy) {inventory_refresh_pending=TRUE;return true;}
+   if(!inventory_completed)
+      inventory_completed=g_async_queue_new();
+   inventory_busy=TRUE;
+   inventory_thread=g_thread_new("rr-audio-inventory",inventory_worker,NULL);
+   if(!inventory_thread) {inventory_busy=FALSE;return false;}
+   return true;
+}
+bool rr_audio_host_inventory_poll(void) {
+   if(!inventory_completed || !inventory_busy)return false;
+   GPtrArray *next=g_async_queue_try_pop(inventory_completed);
+   if(!next)return false;
+   g_thread_join(inventory_thread);
+   inventory_thread=NULL;inventory_busy=FALSE;
+   gboolean changed=!inventory_snapshot ||
+      inventory_snapshot->len!=next->len;
+   if(!changed)for(guint i=0;i<next->len;i++) {
+      const rr_audio_host_device_t *want=g_ptr_array_index(next,i);
+      gboolean found=FALSE;
+      for(guint j=0;j<inventory_snapshot->len;j++) {
+         const rr_audio_host_device_t *old=g_ptr_array_index(inventory_snapshot,j);
+         if(!memcmp(old,want,sizeof(*want))) {found=TRUE;break;}
+      }
+      if(!found) {changed=TRUE;break;}
+   }
+   if(inventory_snapshot)g_ptr_array_unref(inventory_snapshot);
+   inventory_snapshot=next;
+   if(inventory_refresh_pending) {
+      inventory_refresh_pending=FALSE;
+      rr_audio_host_inventory_request();
+   }
+   return changed;
+}
+void rr_audio_host_inventory_foreach(rr_audio_host_visit_fn visit,void *user) {
+   if(!visit)return;
+   for(guint i=0;inventory_snapshot && i<inventory_snapshot->len;i++)
+      visit(g_ptr_array_index(inventory_snapshot,i),user);
+}
+void rr_audio_host_inventory_shutdown(void) {
+   if(inventory_thread) {
+      g_thread_join(inventory_thread);
+      inventory_thread=NULL;
+   }
+   if(inventory_completed) {
+      gpointer next;
+      while((next=g_async_queue_try_pop(inventory_completed)))
+         g_ptr_array_unref(next);
+      g_async_queue_unref(inventory_completed);
+      inventory_completed=NULL;
+   }
+   g_clear_pointer(&inventory_snapshot,g_ptr_array_unref);
+   inventory_busy=FALSE;
+   inventory_refresh_pending=FALSE;
+}
 static int backend_index(const char *name) {
    if(!name)return -1;
    for(unsigned i=0;i<RR_AUDIO_MAX_BACKENDS;i++)
@@ -21,21 +111,24 @@ bool rr_audio_host_register(const rr_audio_host_backend_t *backend) {
    if(!backend || backend->abi_version!=RR_AUDIO_HOST_ABI ||
       !backend->name || !*backend->name || !backend->enumerate ||
       !backend->open || !backend->transfer || !backend->close ||
-      backend_index(backend->name)>=0)return false;
+      backend_index(backend->name)>=0 || inventory_busy)return false;
    for(unsigned i=0;i<RR_AUDIO_MAX_BACKENDS;i++)
       if(!backends[i]) {backends[i]=backend;live_streams[i]=0;live_virtuals[i]=0;return true;}
    return false;
 }
 void rr_audio_host_unregister(const rr_audio_host_backend_t *backend) {
    for(unsigned i=0;i<RR_AUDIO_MAX_BACKENDS;i++)
-      if(backends[i]==backend && !live_streams[i] && !live_virtuals[i])backends[i]=NULL;
+      if(backends[i]==backend && !live_streams[i] && !live_virtuals[i] && !inventory_busy) {
+         backends[i]=NULL;
+         g_clear_pointer(&inventory_snapshot,g_ptr_array_unref);
+      }
 }
 bool rr_audio_host_available(const char *name) {
    return backend_index(name)>=0;
 }
 bool rr_audio_host_can_unload(const char *name) {
    int i=backend_index(name);
-   return i<0 || (!live_streams[i] && !live_virtuals[i]);
+   return i<0 || (!live_streams[i] && !live_virtuals[i] && !inventory_busy);
 }
 void rr_audio_host_enumerate(rr_audio_host_visit_fn visit,void *user) {
    if(!visit)return;
