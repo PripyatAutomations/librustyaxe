@@ -21,6 +21,11 @@ int main(void) {
    double cx=0.,cy0=0.,cy1=0.;
    rrui_patch_wire_bezier(0.,10.,100.,20.,300.,&cx,&cy0,&cy1);
    assert(cx==50. && cy0==250. && cy1==260.);
+   double pts[6];
+   rrui_patch_chevron_points(100.,20.,1,0,pts);
+   assert(pts[2]==97. && pts[0]==93. && pts[3]==20.);
+   rrui_patch_chevron_points(100.,20.,-1,0,pts);
+   assert(pts[2]==103. && pts[0]==107.);
    assert(RRUI_PATCH_SHAPE_LEGEND_COUNT>=4);
    assert(RRUI_PATCH_SIGNAL_LEGEND_COUNT>=7);
    return 0;
