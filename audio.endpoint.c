@@ -5,6 +5,8 @@
 #include <glib.h>
 #include <string.h>
 
+extern bool rr_audio_host_endpoint_hold(const char *name);
+extern void rr_audio_host_endpoint_release(const char *name);
 #define RR_ENDPOINT_QUEUE_LIMIT 6
 #define RR_ENDPOINT_MAX_CHANNELS 8
 typedef struct {
@@ -92,9 +94,9 @@ rr_audio_host_endpoint_t *rr_audio_host_endpoint_new(const char *backend,
       !format->channels || format->channels>RR_ENDPOINT_MAX_CHANNELS ||
       (direction!=RR_AUDIO_HOST_CAPTURE &&
        direction!=RR_AUDIO_HOST_PLAYBACK) ||
-      !rr_audio_host_available(backend) ||
       strlen(backend)>=24 || (device && strlen(device)>=256))
       return NULL;
+   if(!rr_audio_host_endpoint_hold(backend))return NULL;
    rr_audio_host_endpoint_t *ep=g_new0(rr_audio_host_endpoint_t,1);
    g_strlcpy(ep->backend,backend,sizeof(ep->backend));
    if(device)g_strlcpy(ep->device,device,sizeof(ep->device));
@@ -137,5 +139,6 @@ void rr_audio_host_endpoint_close(rr_audio_host_endpoint_t *ep) {
    if(ep->thread)g_thread_join(ep->thread);
    endpoint_clear_queue(ep);
    g_async_queue_unref(ep->queue);
+   rr_audio_host_endpoint_release(ep->backend);
    g_free(ep);
 }
