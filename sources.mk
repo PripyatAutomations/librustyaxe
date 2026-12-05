@@ -1,6 +1,7 @@
 # Shared object inventory: included by the standalone GNUmakefile and the
 # rustyrig-fw in-tree build. Do not list generated/third-party objects here.
 librustyaxe_objs += audio.host.o
+librustyaxe_objs += audio.endpoint.o
 librustyaxe_objs += tone.o
 librustyaxe_objs += patchbay.pages.o
 librustyaxe_objs += control.sequence.o
