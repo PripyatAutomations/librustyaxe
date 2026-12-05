@@ -17,6 +17,8 @@ typedef struct {
    rrscript_binding_kind_t kind;
    const char *name;
    size_t name_length;
+   const char *description;
+   size_t description_length;
    const char *body;
    size_t body_length;
    const char *params;
