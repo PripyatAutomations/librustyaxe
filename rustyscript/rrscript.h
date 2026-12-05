@@ -17,8 +17,6 @@ typedef struct {
    rrscript_binding_kind_t kind;
    const char *name;
    size_t name_length;
-   const char *description; /* Mandatory for command registrations. */
-   size_t description_length;
    const char *body;
    size_t body_length;
    const char *params;
@@ -26,6 +24,9 @@ typedef struct {
    const char *return_type;
    size_t return_type_length;
    unsigned line;
+   /* Appended to preserve offsets for old embedders; absent in old SDK. */
+   const char *description;
+   size_t description_length;
 } rrscript_binding_t;
 typedef int (*rrscript_register_fn)(const rrscript_binding_t *, void *);
 typedef struct {
