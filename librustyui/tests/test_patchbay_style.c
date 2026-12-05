@@ -26,6 +26,15 @@ int main(void) {
    assert(pts[2]==97. && pts[0]==93. && pts[3]==20.);
    rrui_patch_chevron_points(100.,20.,-1,0,pts);
    assert(pts[2]==103. && pts[0]==107.);
+   rrui_patch_port_layout_t input=rrui_patch_port_layout(
+      10.,50.,40.,RRUI_PATCH_NUMBER,false);
+   rrui_patch_port_layout_t output=rrui_patch_port_layout(
+      170.,50.,40.,RRUI_PATCH_NUMBER,true);
+   assert(input.bounds.w==69. && output.bounds.w==69.);
+   assert(input.bounds.x==7. && output.bounds.x==104.);
+   assert(input.label_x>input.chevron_x);
+   assert(output.label_x<output.chevron_x);
+   assert(input.signal_color.g==output.signal_color.g);
    assert(RRUI_PATCH_SHAPE_LEGEND_COUNT>=4);
    assert(RRUI_PATCH_SIGNAL_LEGEND_COUNT>=7);
    return 0;
