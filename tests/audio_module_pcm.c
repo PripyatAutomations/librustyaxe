@@ -43,6 +43,16 @@ int main(int argc,char **argv) {
    long n=rr_audio_host_transfer(s,silence,480);
    assert(n==480);
    rr_audio_host_close(s);
+   rr_audio_host_endpoint_t *endpoint=rr_audio_host_endpoint_new("alsa","null",
+      RR_AUDIO_HOST_PLAYBACK,&fmt);
+   assert(endpoint);
+   /* A module must remain pinned even if the PCM worker is between opens. */
+   assert(!rr_audio_host_can_unload("alsa"));
+   for(unsigned tries=0;!rr_audio_host_endpoint_ready(endpoint) && tries<250;tries++)
+      usleep(10000);
+   assert(rr_audio_host_endpoint_ready(endpoint));
+   assert(rr_audio_host_endpoint_submit(endpoint,silence,480));
+   rr_audio_host_endpoint_close(endpoint);
    assert(rr_audio_host_can_unload("alsa"));
    assert(rr_unload_module("librustyaxe-alsa"));
    assert(!rr_audio_host_available("alsa"));
