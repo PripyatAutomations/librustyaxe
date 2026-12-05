@@ -801,6 +801,51 @@ static void event_dispatch_binary_run(void *arg) {
    free(queued);
 }
 
+/* The dispatcher trampoline has the same function pointer for *every*
+ * subscriber of a given event kind. Hash the actual callback representation
+ * so a slow GTK/core event can be traced to its owning consumer, without an
+ * ISO C-invalid function->object-pointer cast or an ASLR-sensitive address. */
+static unsigned event_diagnostic_hash(const unsigned char *bytes,size_t count) {
+   unsigned hash=2166136261u;
+   for(size_t i=0;i<count;i++)hash=(hash^bytes[i])*16777619u;
+   return hash;
+}
+bool event_delivery_diagnostic(event_dispatch_fn_t fn,const void *arg,
+                               char *event_name,size_t event_name_size,
+                               unsigned *subscriber_id) {
+   if(event_name && event_name_size)event_name[0]='\0';
+   if(subscriber_id)*subscriber_id=0;
+   if(!arg || !event_name || !event_name_size)return false;
+   const char *event=NULL;
+   if(fn==deliver_message) {
+      const pending_message_t *p=arg;
+      event=p->name;
+      if(subscriber_id)*subscriber_id=event_diagnostic_hash(
+         (const unsigned char *)&p->cb,sizeof(p->cb));
+   } else if(fn==event_dispatch_run) {
+      const queued_event_t *p=arg;
+      event=p->event;
+      if(subscriber_id)*subscriber_id=event_diagnostic_hash(
+         (const unsigned char *)&p->cb,sizeof(p->cb));
+   } else if(fn==event_dispatch_binary_run) {
+      const queued_binary_event_t *p=arg;
+      event=p->event;
+      if(subscriber_id)*subscriber_id=event_diagnostic_hash(
+         (const unsigned char *)&p->cb,sizeof(p->cb));
+   } else return false;
+   if(!event) return false;
+   size_t index=0;
+   for(const unsigned char *p=(const unsigned char *)event;
+       *p && index<event_name_size-1;p++) {
+      unsigned char c=*p;
+      event_name[index++]=(c>='a'&&c<='z')||
+         (c>='A'&&c<='Z')||(c>='0'&&c<='9')||
+         c=='.'||c=='_'||c=='-'||c=='/'||c==':'?c:'_';
+   }
+   event_name[index]='\0';
+   return true;
+}
+
 /*
  * Deliver one text event to one listener.
  */
