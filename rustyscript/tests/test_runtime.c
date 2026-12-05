@@ -29,6 +29,10 @@ static void syntax_and_invocation(void) {
       "hotkey _&^X { test.record(7); }\n"
       "event irc.privmsg { if (event.count == 12) { test.record(42); } else { test.record(1); } }\n"));
    assert(rrs_vm_binding_count(vm)==3);
+   const rrscript_binding_t *command=rrs_vm_binding(vm,0);
+   assert(command && command->kind==RRSCRIPT_COMMAND);
+   assert(command->description && !strcmp(command->description,"test command"));
+   assert(command->description_length==strlen("test command"));
    assert(f.calls==0);
    assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/test",NULL));
    assert(f.calls==1&&f.last==5);
