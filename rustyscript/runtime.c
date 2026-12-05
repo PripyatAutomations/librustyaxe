@@ -1028,9 +1028,20 @@ static rrs_value_t *expr_prec(eval_t *e,int min) {
    if(!lhs && ep(e)=='!'&&e->text[e->pos+1]!='=') {
       advance(e);rrs_value_t *v=expr_prec(e,7);
       if(v){lhs=rrs_boolean(!rrs_value_bool(v));rrs_value_free(v);}
-   } else if(!lhs && ep(e)=='-'&&!isdigit((unsigned char)e->text[e->pos+1])) {
-      advance(e);rrs_value_t *v=expr_prec(e,7);
-      if(v&&numeric(v))lhs=v->type==RRS_INT?rrs_integer(-v->as.integer):rrs_floating(-v->as.real);
+   } else if(!lhs && (ep(e)=='-' || ep(e)=='+') &&
+             e->text[e->pos+1]!=ep(e)) {
+      /* Unary signs apply to literals as well as expressions. The old
+       * digit exclusion made rackbay.control(..., -60, 12) fail to parse. */
+      char sign=advance(e);
+      rrs_value_t *v=expr_prec(e,7);
+      if(v && numeric(v)) {
+         if(sign=='+') lhs=rrs_value_copy(v);
+         else if(v->type==RRS_INT && v->as.integer!=INT64_MIN)
+            lhs=rrs_integer(-v->as.integer);
+         else lhs=rrs_floating(-rrs_value_double(v));
+      } else if(v && !e->vm->error[0]) {
+         rrs_vm_raise(e->vm,"unary sign requires numeric operand");
+      }
       if(v)rrs_value_free(v);
    } else if(!lhs) { lhs=primary(e); }
    while(lhs&&!e->vm->error[0]) {
