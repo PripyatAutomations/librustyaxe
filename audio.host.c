@@ -11,6 +11,8 @@ struct rr_audio_host_stream {
 };
 static const rr_audio_host_backend_t *backends[RR_AUDIO_MAX_BACKENDS];
 static unsigned live_streams[RR_AUDIO_MAX_BACKENDS];
+static unsigned live_endpoints[RR_AUDIO_MAX_BACKENDS];
+static GMutex audio_host_lock;
 static unsigned live_virtuals[RR_AUDIO_MAX_BACKENDS];
 /* One inventory for every RustyAxe consumer. Backends perform their
  * bounded enumeration on a worker; the application never probes Pulse or
@@ -144,26 +146,58 @@ static int backend_index(const char *name) {
 bool rr_audio_host_register(const rr_audio_host_backend_t *backend) {
    if(!backend || backend->abi_version!=RR_AUDIO_HOST_ABI ||
       !backend->name || !*backend->name || !backend->enumerate ||
-      !backend->open || !backend->transfer || !backend->close ||
-      backend_index(backend->name)>=0 || inventory_busy)return false;
-   for(unsigned i=0;i<RR_AUDIO_MAX_BACKENDS;i++)
-      if(!backends[i]) {backends[i]=backend;live_streams[i]=0;live_virtuals[i]=0;return true;}
-   return false;
+      !backend->open || !backend->transfer || !backend->close)return false;
+   bool ok=false;
+   g_mutex_lock(&audio_host_lock);
+   if(backend_index(backend->name)<0 && !inventory_busy)
+      for(unsigned i=0;i<RR_AUDIO_MAX_BACKENDS;i++)
+         if(!backends[i]) {
+            backends[i]=backend;
+            live_streams[i]=live_virtuals[i]=live_endpoints[i]=0;
+            ok=true;break;
+         }
+   g_mutex_unlock(&audio_host_lock);
+   return ok;
 }
 void rr_audio_host_unregister(const rr_audio_host_backend_t *backend) {
+   g_mutex_lock(&audio_host_lock);
    for(unsigned i=0;i<RR_AUDIO_MAX_BACKENDS;i++)
-      if(backends[i]==backend && !live_streams[i] && !live_virtuals[i] && !inventory_busy) {
+      if(backends[i]==backend && !live_streams[i] &&
+         !live_virtuals[i] && !live_endpoints[i] && !inventory_busy) {
          backends[i]=NULL;
          g_clear_pointer(&inventory_snapshot,g_ptr_array_unref);
          g_clear_pointer(&inventory_profiles,g_ptr_array_unref);
       }
+   g_mutex_unlock(&audio_host_lock);
 }
 bool rr_audio_host_available(const char *name) {
-   return backend_index(name)>=0;
+   g_mutex_lock(&audio_host_lock);
+   bool found=backend_index(name)>=0;
+   g_mutex_unlock(&audio_host_lock);
+   return found;
 }
 bool rr_audio_host_can_unload(const char *name) {
+   g_mutex_lock(&audio_host_lock);
    int i=backend_index(name);
-   return i<0 || (!live_streams[i] && !live_virtuals[i] && !inventory_busy);
+   bool safe=i<0 || (!live_streams[i] && !live_virtuals[i] &&
+                      !live_endpoints[i] && !inventory_busy);
+   g_mutex_unlock(&audio_host_lock);
+   return safe;
+}
+/* Internal lifetime pin used by audio.endpoint.c. Retains the module while
+ * the worker sleeps between reconnection attempts. */
+bool rr_audio_host_endpoint_hold(const char *name) {
+   g_mutex_lock(&audio_host_lock);
+   int i=backend_index(name);
+   if(i>=0)live_endpoints[i]++;
+   g_mutex_unlock(&audio_host_lock);
+   return i>=0;
+}
+void rr_audio_host_endpoint_release(const char *name) {
+   g_mutex_lock(&audio_host_lock);
+   int i=backend_index(name);
+   if(i>=0 && live_endpoints[i])live_endpoints[i]--;
+   g_mutex_unlock(&audio_host_lock);
 }
 void rr_audio_host_enumerate(rr_audio_host_visit_fn visit,void *user) {
    if(!visit)return;
@@ -185,29 +219,48 @@ bool rr_audio_host_set_profile(const char *name,const char *card,
 rr_audio_host_stream_t *rr_audio_host_open(const char *name,const char *device,
                   rr_audio_host_direction_t direction,
                   const rr_audio_host_pcm_format_t *format) {
+   if(!format || !format->sample_rate || !format->channels ||
+      format->channels>8 ||
+      (direction!=RR_AUDIO_HOST_CAPTURE &&
+       direction!=RR_AUDIO_HOST_PLAYBACK))return NULL;
+   g_mutex_lock(&audio_host_lock);
    int i=backend_index(name);
-   if(i<0 || !format || !format->sample_rate ||
-      !format->channels || format->channels>8 ||
-      (direction!=RR_AUDIO_HOST_CAPTURE && direction!=RR_AUDIO_HOST_PLAYBACK))
+   const rr_audio_host_backend_t *backend=i>=0?backends[i]:NULL;
+   if(i>=0)live_streams[i]++; /* Pin before the blocking backend open. */
+   g_mutex_unlock(&audio_host_lock);
+   if(!backend)return NULL;
+   void *driver=backend->open(device,direction,format);
+   if(!driver) {
+      g_mutex_lock(&audio_host_lock);
+      if(i>=0 && live_streams[i])live_streams[i]--;
+      g_mutex_unlock(&audio_host_lock);
       return NULL;
+   }
    rr_audio_host_stream_t *s=calloc(1,sizeof(*s));
-   if(!s)return NULL;
-   s->driver_stream=backends[i]->open(device,direction,format);
-   if(!s->driver_stream){free(s);return NULL;}
-   s->backend=backends[i];
+   if(!s) {
+      backend->close(driver);
+      g_mutex_lock(&audio_host_lock);
+      if(i>=0 && live_streams[i])live_streams[i]--;
+      g_mutex_unlock(&audio_host_lock);
+      return NULL;
+   }
+   s->driver_stream=driver;
+   s->backend=backend;
    s->capture=direction==RR_AUDIO_HOST_CAPTURE;
-   live_streams[i]++;
    return s;
 }
+
 long rr_audio_host_transfer(rr_audio_host_stream_t *s,void *pcm,size_t frames) {
    if(!s || !pcm || !frames)return -1;
    return s->backend->transfer(s->driver_stream,pcm,frames,s->capture);
 }
 void rr_audio_host_close(rr_audio_host_stream_t *s) {
    if(!s)return;
-   int i=backend_index(s->backend->name);
    s->backend->close(s->driver_stream);
+   g_mutex_lock(&audio_host_lock);
+   int i=backend_index(s->backend->name);
    if(i>=0 && live_streams[i])live_streams[i]--;
+   g_mutex_unlock(&audio_host_lock);
    free(s);
 }
 
