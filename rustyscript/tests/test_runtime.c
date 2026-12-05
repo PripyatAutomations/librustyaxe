@@ -54,6 +54,21 @@ static void syntax_and_invocation(void) {
    assert(!rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/missing",NULL));
    rrs_vm_free(vm);
 }
+static void signed_literals(void) {
+   rrs_vm_t *vm=rrs_vm_new();
+   fixture_t f={0};
+   assert(vm && rrs_vm_register_native(vm,"test.record",record,&f));
+   assert(rrs_vm_load(vm,
+      "event script.init {\n"
+      " test.record(-60)\n"
+      " test.record(+12)\n"
+      " test.record(-(1 + 2))\n"
+      " test.record(- -4)\n"
+      "}\n"));
+   assert(rrs_vm_invoke(vm,RRSCRIPT_EVENT,"script.init",NULL));
+   assert(f.calls==4 && f.last==4);
+   rrs_vm_free(vm);
+}
 static void comment_forms(void) {
    rrs_vm_t *vm=rrs_vm_new();
    fixture_t f={0};
@@ -581,6 +596,7 @@ int main(void) {
    anonymous_dicts();
    property_blocks();
    syntax_and_invocation();
+   signed_literals();
    comment_forms();
    repeated_events();
    panel_script();
