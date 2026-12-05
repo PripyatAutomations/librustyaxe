@@ -1,3 +1,9 @@
+librustyaxe (0.2.4-1) unstable; urgency=medium
+
+  * Release upstream version 0.2.4.
+
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Sat, 05 Dec 2026 14:20:46 -0500
+
 librustyaxe (0.2.3-1) unstable; urgency=medium
 
   * Release upstream version 0.2.3.
