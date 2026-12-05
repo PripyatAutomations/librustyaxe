@@ -1,3 +1,11 @@
+librustyaxe (0.2.5-1) unstable; urgency=medium
+
+  * Release upstream version 0.2.5.
+  * Synchronize development and runtime package versions with RustyRig's
+    minimum RustyAxe audio API dependency.
+
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Sat, 05 Dec 2026 18:46:00 -0500
+
 librustyaxe (0.2.4-1) unstable; urgency=medium
 
   * Release upstream version 0.2.4.
