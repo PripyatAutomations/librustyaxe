@@ -72,6 +72,24 @@ rr_audio_host_stream_t *rr_audio_host_open(const char *backend,const char *devic
                                            const rr_audio_host_pcm_format_t *format);
 long rr_audio_host_transfer(rr_audio_host_stream_t *stream,void *pcm,size_t frames);
 void rr_audio_host_close(rr_audio_host_stream_t *stream);
+
+/* Bounded native hardware endpoint. All host PCM open/read/write/close runs
+ * on a dedicated worker, never the GTK/server control or mixer thread.
+ * Capture is drained explicitly on the owner core context; no radio/PTT
+ * operations run on the device thread. PCM frames are interleaved S16LE.
+ * Keep the endpoint alive for retries until the owner closes it. */
+typedef struct rr_audio_host_endpoint rr_audio_host_endpoint_t;
+typedef void (*rr_audio_host_pcm_visit_fn)(const int16_t *pcm,size_t frames,void *user);
+rr_audio_host_endpoint_t *rr_audio_host_endpoint_new(const char *backend,
+   const char *device,rr_audio_host_direction_t direction,
+   const rr_audio_host_pcm_format_t *format);
+bool rr_audio_host_endpoint_ready(const rr_audio_host_endpoint_t *endpoint);
+bool rr_audio_host_endpoint_submit(rr_audio_host_endpoint_t *endpoint,
+   const int16_t *pcm,size_t frames);
+size_t rr_audio_host_endpoint_drain(rr_audio_host_endpoint_t *endpoint,
+   rr_audio_host_pcm_visit_fn callback,void *user,size_t max_blocks);
+void rr_audio_host_endpoint_close(rr_audio_host_endpoint_t *endpoint);
+
 bool rr_audio_host_can_unload(const char *name);
 bool rr_audio_host_load_virtual(const char *backend,const char *module,
                                  const char *arguments,uint32_t *index);
