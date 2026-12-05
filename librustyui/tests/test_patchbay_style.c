@@ -1,9 +1,25 @@
 /* SPDX-License-Identifier: MIT */
 #include <librustyui/patchbay.style.h>
 #include <librustyui/patchbay.legend.h>
+#include <librustyui/patchbay.menu.h>
 #include <assert.h>
 #include <math.h>
 int main(void) {
+   assert(!rrui_patch_auto_highlight(false,1));
+   assert(!rrui_patch_auto_highlight(true,0));
+   assert(rrui_patch_auto_highlight(true,1));
+   assert(!rrui_patch_auto_highlight(true,2));
+   rrui_patch_menu_state_t policy={
+      .selected_blocks=1,.adjacent_links=2,.editable=true,
+      .all_clonable=false,.autorouter_available=false
+   };
+   assert(rrui_patch_menu_enabled(RRUI_PATCH_WIRE_HIGHLIGHT,policy));
+   assert(rrui_patch_menu_enabled(RRUI_PATCH_WIRE_DISCONNECT_ALL,policy));
+   assert(!rrui_patch_menu_enabled(RRUI_PATCH_WIRE_AUTOCONNECT,policy));
+   assert(!rrui_patch_menu_enabled(RRUI_PATCH_DUPLICATE_BLOCK,policy));
+   policy.editable=false;
+   assert(rrui_patch_menu_enabled(RRUI_PATCH_WIRE_HIGHLIGHT,policy));
+   assert(!rrui_patch_menu_enabled(RRUI_PATCH_WIRE_DISCONNECT_ALL,policy));
    rrui_patch_rect_t in=rrui_patch_io_band(10.,20.,160.,112.,false);
    rrui_patch_rect_t out=rrui_patch_io_band(10.,20.,160.,112.,true);
    assert(in.x==10. && out.x==90. && in.w==80. && out.w==80.);
