@@ -34,6 +34,7 @@ typedef struct binding {
    rrscript_binding_t info;
    char *name;
    char *body;
+   char *description;
    unsigned body_line;
 } binding_t;
 struct rrs_vm {
@@ -396,7 +397,10 @@ static int collect(const rrscript_binding_t *b,void *arg) {
    memset(dst,0,sizeof(*dst));
    dst->name=strndup(b->name,b->name_length);
    dst->body=strndup(b->body,b->body_length);
-   if(!dst->name||!dst->body){free(dst->name);free(dst->body);return -1;}
+   if(b->description)dst->description=strndup(b->description,b->description_length);
+   if(!dst->name||!dst->body||(b->description&&!dst->description)){
+      free(dst->name);free(dst->body);free(dst->description);return -1;
+   }
    dst->body_line=b->line;
    if(v->loading_source && b->body>=v->loading_source) {
       dst->body_line=1;
@@ -405,6 +409,7 @@ static int collect(const rrscript_binding_t *b,void *arg) {
    }
    dst->info=*b;
    dst->info.name=dst->name;dst->info.body=dst->body;
+   dst->info.description=dst->description;
    dst->info.name_length=strlen(dst->name);
    dst->info.body_length=strlen(dst->body);
    v->count++;
