@@ -66,21 +66,26 @@ static bool read_all(int fd, void *data, size_t len) {
    return true;
 }
 
-static int connect_host(const char *host, unsigned port) {
+static int connect_host(const char *host, unsigned port, char *reason, size_t reason_size) {
    char portbuf[12];
    snprintf(portbuf, sizeof(portbuf), "%u", port);
    struct addrinfo hint = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM};
    struct addrinfo *list = NULL;
 
-   if (getaddrinfo(host, portbuf, &hint, &list)) {
+   int gai_error = getaddrinfo(host, portbuf, &hint, &list);
+   if (gai_error) {
+      if (reason && reason_size)
+         snprintf(reason, reason_size, "DNS lookup failed for %s:%u: %s", host, port, gai_strerror(gai_error));
       return -1;
    }
    int fd = -1;
+   int last_error = 0;
 
    for (struct addrinfo *a = list; a; a = a->ai_next) {
       fd = socket(a->ai_family, a->ai_socktype | SOCK_NONBLOCK | SOCK_CLOEXEC, a->ai_protocol);
 
       if (fd < 0) {
+         last_error = errno;
          continue;
       }
       int rc = connect(fd, a->ai_addr, a->ai_addrlen);
@@ -91,7 +96,11 @@ static int connect_host(const char *host, unsigned port) {
 
          if (!getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &size) && !error) {
             rc = 0;
+         } else {
+            last_error = error > 0 ? error : errno;
          }
+      } else if (rc < 0) {
+         last_error = errno;
       }
 
       if (!rc) {
@@ -102,7 +111,9 @@ static int connect_host(const char *host, unsigned port) {
    }
 
    freeaddrinfo(list);
-
+   if (fd < 0 && reason && reason_size)
+      snprintf(reason, reason_size, "TCP connection to %s:%u failed: %s", host, port,
+               last_error ? strerror(last_error) : "no reachable address");
    return fd;
 }
 
@@ -273,17 +284,9 @@ int rr_tcp_dial_ex(const char *host, uint16_t port, const char *proxy_url, const
 
       return -1;
    }
-   int fd = connect_host(proxied ? proxy_host : host, proxied ? proxy_port : port);
+   int fd = connect_host(proxied ? proxy_host : host, proxied ? proxy_port : port, reason, reason_size);
 
    if (fd < 0) {
-      if (reason && reason_size) {
-         if (proxied) {
-            snprintf(reason, reason_size, "Could not reach SOCKS5 proxy %s:%u (destination %s:%u)", proxy_host, proxy_port, host, (unsigned)port);
-         } else {
-            snprintf(reason, reason_size, "Could not reach TCP destination %s:%u", host, (unsigned)port);
-         }
-      }
-
       return -1;
    }
 
