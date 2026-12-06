@@ -88,6 +88,11 @@ const char *rrs_patch_trunk_peer(const rrs_patch_graph_t *g,const char *id) {
    size_t i=node_index(g,id);
    return i!=SIZE_MAX && g->peer[i][0] ? g->peer[i] : NULL;
 }
+bool rrs_patch_trunk_is_a(const rrs_patch_graph_t *g,const char *id) {
+   size_t i=node_index(g,id);
+   return i!=SIZE_MAX && peer_index(g,i)!=SIZE_MAX &&
+      i<peer_index(g,i);
+}
 bool rrs_patch_trunk_pin_label(const rrs_patch_graph_t *g,
                                const char *id,const char *pin,char label[6]) {
    size_t i=node_index(g,id);
