@@ -206,6 +206,39 @@ bool rrs_patch_page_update(rrs_patch_graph_t *g,uint32_t id,
    strcpy(g->pages[i].description,description);
    g->revision++;return true;
 }
+bool rrs_patch_nodes_set_page_many(rrs_patch_graph_t *g,
+                                   const char *const *ids,size_t count,
+                                   uint32_t page,const char **blocking_node) {
+   if(blocking_node)*blocking_node=NULL;
+   if(!g || !ids || !count || count>RRS_PATCH_MAX_NODES ||
+      page_index(g,page)==SIZE_MAX)return false;
+   bool moving[RRS_PATCH_MAX_NODES]={0};
+   for(size_t k=0;k<count;k++) {
+      size_t n=node_index(g,ids[k]);
+      if(n==SIZE_MAX || moving[n])return false;
+      moving[n]=true;
+   }
+   for(size_t k=0;k<g->links;k++) {
+      const rrs_patch_link_t *w=&g->link[k];
+      size_t a=node_index(g,w->from),b=node_index(g,w->to);
+      if(a==SIZE_MAX || b==SIZE_MAX)return false;
+      uint32_t pa=moving[a]?page:g->node[a].page_id;
+      uint32_t pb=moving[b]?page:g->node[b].page_id;
+      if(pa!=pb) {
+         if(blocking_node)
+            *blocking_node=moving[a]?g->node[b].id:g->node[a].id;
+         return false;
+      }
+   }
+   bool changed=false;
+   for(size_t i=0;i<g->nodes;i++) {
+      if(moving[i] && g->node[i].page_id!=page) {
+         g->node[i].page_id=page;changed=true;
+      }
+   }
+   if(changed)g->revision++;
+   return true;
+}
 bool rrs_patch_node_set_page(rrs_patch_graph_t *g,const char *id,uint32_t page) {
    size_t i=node_index(g,id);
    if(i==SIZE_MAX || page_index(g,page)==SIZE_MAX)return false;
