@@ -213,13 +213,21 @@ typedef struct resolver_task {
    unsigned port;
    int notify;
 } resolver_task_t;
+/* Report the socket and the dial error together. Passing only -1 hid the
+ * destination and whether DNS, proxy, or TCP establishment failed. */
+typedef struct resolver_result {
+   int fd;
+   char reason[256];
+} resolver_result_t;
 static void *resolve_worker(void *opaque) {
    resolver_task_t *task = opaque;
    /* DNS and SOCKS5 negotiation run off the core/audio thread. A configured proxy may never fall back to direct dialing. */
-   int fd = rr_tcp_dial(task->host, (uint16_t)task->port, task->proxy_url, task->proxy_user, task->proxy_pass);
+   resolver_result_t result = {.fd = -1};
+   result.fd = rr_tcp_dial_ex(task->host, (uint16_t)task->port, task->proxy_url, task->proxy_user, task->proxy_pass, result.reason,
+                              sizeof(result.reason));
 
-   if (send(task->notify, &fd, sizeof(fd), MSG_NOSIGNAL) != (ssize_t)sizeof(fd) && fd >= 0) {
-      close(fd);
+   if (send(task->notify, &result, sizeof(result), MSG_NOSIGNAL) != (ssize_t)sizeof(result) && result.fd >= 0) {
+      close(result.fd);
    }
    close(task->notify);
    free(task);
@@ -270,17 +278,17 @@ static bool resolver_ready(native_wss_t *c, int timeout_ms) {
    if (ready <= 0) {
       return false;
    }
-   int fd = -1;
-   ssize_t n = recv(c->resolver_fd, &fd, sizeof(fd), 0);
+   resolver_result_t result = {.fd = -1};
+   ssize_t n = recv(c->resolver_fd, &result, sizeof(result), 0);
    close(c->resolver_fd);
    c->resolver_fd = -1;
 
-   if (n != (ssize_t)sizeof(fd) || fd < 0) {
-      error(c, "WebSocket DNS resolution / TCP connection failed");
+   if (n != (ssize_t)sizeof(result) || result.fd < 0) {
+      error(c, n == (ssize_t)sizeof(result) && result.reason[0] ? result.reason : "WebSocket TCP resolver IPC failed");
 
       return false;
    }
-   c->fd = fd;
+   c->fd = result.fd;
    c->stage = CONNECTING;
 
    return true;
