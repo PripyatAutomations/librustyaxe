@@ -3,7 +3,6 @@
  * A system/service account must never autospawn a private audio daemon. */
 #include <librustyaxe/audio.host.h>
 #include <pulse/pulseaudio.h>
-#include <pulse/simple.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
