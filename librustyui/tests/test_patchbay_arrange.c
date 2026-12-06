@@ -6,7 +6,7 @@ static int near(double a,double b) { return fabs(a-b)<1e-9; }
 int main(void) {
    rrui_patch_arrange_box_t b[3]={{10,5,20,30},{100,30,40,20},{250,60,10,40}};
    assert(rrui_patch_arrange(b,3,RRUI_PATCH_DISTRIBUTE_HORIZONTAL,12));
-   assert(near(b[0].x,10) && near(b[1].x,110) && near(b[2].x,250));
+   assert(near(b[0].x,10) && near(b[1].x,120) && near(b[2].x,250));
    assert(rrui_patch_arrange(b,3,RRUI_PATCH_ALIGN_BOTTOM,12));
    assert(near(b[0].y,70) && near(b[1].y,80) && near(b[2].y,60));
    assert(rrui_patch_arrange(b,3,RRUI_PATCH_PACK_HORIZONTAL,16));
