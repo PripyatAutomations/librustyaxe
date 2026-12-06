@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: MIT */
+#ifndef RRUI_PATCHBAY_TRUNK_H
+#define RRUI_PATCHBAY_TRUNK_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <rustyscript/patchbay.h>
+
+/* Shared GTK/TUI/web adapter for the authoritative paired trunk graph.
+ * One source of truth for creation, page movement, labels and row geometry.
+ * Editors must use the same graph for actual signal delivery; these helpers
+ * never synthesize a cable or grant PTT permissions. */
+#define RRUI_TRUNK_BLOCK_WIDTH 216.
+#define RRUI_TRUNK_HEADER_HEIGHT 43.
+#define RRUI_TRUNK_ROW_HEIGHT 34.
+#define RRUI_TRUNK_FOOTER_HEIGHT 13.
+typedef struct {
+   char id[RRS_PATCH_NAME_MAX];
+   char label[6];           /* "A>B", "B>A", or "SPARE" */
+   uint32_t type,role;
+   rrs_patch_direction_t direction;
+   double x,y;              /* Local socket center in block coordinates */
+   bool spare;
+} rrui_trunk_pin_t;
+typedef struct {
+   char id[RRS_PATCH_NAME_MAX],peer[RRS_PATCH_NAME_MAX];
+   bool is_a;
+   uint32_t page_id,peer_page_id;
+   double x,y,width,height;
+   size_t count;
+   rrui_trunk_pin_t pins[RRS_PATCH_MAX_PORTS];
+} rrui_trunk_block_t;
+
+/* Choose stable pair names trunk.N.A / trunk.N.B. Both start on page_id.
+ * Distinct coordinates avoid visually stacking the new blocks. */
+bool rrui_trunk_create(rrs_patch_graph_t *graph,uint32_t page_id,
+                       double x,double y,
+                       char a[RRS_PATCH_NAME_MAX],char b[RRS_PATCH_NAME_MAX]);
+/* Move exactly ONE end; its peer remains on the original page. The model
+ * rejects moves which strand ordinary physical cables across pages. */
+bool rrui_trunk_send_to_page(rrs_patch_graph_t *graph,const char *id,
+                             uint32_t destination);
+/* A snapshot ready for a GTK, curses, or other renderer. Pin direction
+ * determines left/right placement, never whether the end is A or B. */
+bool rrui_trunk_block(const rrs_patch_graph_t *graph,const char *id,
+                      rrui_trunk_block_t *out);
+#endif
