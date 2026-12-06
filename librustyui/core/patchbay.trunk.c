@@ -51,7 +51,7 @@ bool rrui_trunk_attach_terminal(rrs_patch_graph_t *g,
       !signal || !page_exists(g,terminal_page) ||
       !rrs_patch_trunk_peer(g,trunk_id) ||
       rrs_patch_trunk_peer(g,terminal_id))return false;
-   const rrs_patch_node_t *trunk=rrs_patch_node_find(candidate,trunk_id);
+   const rrs_patch_node_t *trunk=rrs_patch_node_find(g,trunk_id);
    if(!trunk || trunk->page_id!=terminal_page)return false;
    rrs_patch_graph_t *candidate=rrs_patch_graph_copy(g);
    if(!candidate)return false;
