@@ -23,6 +23,11 @@ struct rustyirc_connection {
    char nick[NICKLEN + 1];
    char recvq[RECVQLEN + 1];
    bool registered, sent_login;
+   /* Per-connection nonblocking paced channel auto-joins. */
+   char autojoin[AUTOJOIN_LEN + 1];
+   size_t autojoin_next;
+   uint64_t autojoin_due_ms;
+   bool autojoin_active;
    int fd;
    unsigned references;
    bool closing;
@@ -49,6 +54,7 @@ typedef struct rustyirc_numeric {
 
 extern const rustyirc_command_t irc_commands[];
 extern const rustyirc_numeric_t irc_numerics[];
+void rustyirc_connection_autojoin_ready(irc_conn_t *);
 bool rustyirc_connection_hold(irc_conn_t *);
 void rustyirc_connection_release(irc_conn_t *);
 void rustyirc_event_emit(const char *, irc_conn_t *, const char *);
