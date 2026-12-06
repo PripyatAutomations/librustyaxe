@@ -10,7 +10,8 @@ typedef struct { double r,g,b; } rrui_patch_rgb_t;
 typedef enum {
    RRUI_PATCH_AUDIO_L, RRUI_PATCH_AUDIO_R, RRUI_PATCH_PTT,
    RRUI_PATCH_COS, RRUI_PATCH_NUMBER, RRUI_PATCH_IQ,
-   RRUI_PATCH_BYPASS, RRUI_PATCH_DISABLED
+   RRUI_PATCH_BYPASS, RRUI_PATCH_DISABLED,
+   RRUI_PATCH_SERIAL, RRUI_PATCH_SPECTRUM, RRUI_PATCH_TEXT
 } rrui_patch_signal_t;
 static inline rrui_patch_rgb_t rrui_patch_signal_rgb(rrui_patch_signal_t type) {
    switch(type) {
@@ -21,6 +22,9 @@ static inline rrui_patch_rgb_t rrui_patch_signal_rgb(rrui_patch_signal_t type) {
       case RRUI_PATCH_NUMBER: return (rrui_patch_rgb_t){.29,.84,.46};
       case RRUI_PATCH_IQ: return (rrui_patch_rgb_t){.80,.52,.98};
       case RRUI_PATCH_BYPASS: return (rrui_patch_rgb_t){.96,.65,.27};
+      case RRUI_PATCH_SERIAL: return (rrui_patch_rgb_t){.98,.64,.32};
+      case RRUI_PATCH_SPECTRUM: return (rrui_patch_rgb_t){.71,.51,.96};
+      case RRUI_PATCH_TEXT: return (rrui_patch_rgb_t){.70,.83,.86};
       default: return (rrui_patch_rgb_t){.43,.45,.48};
    }
 }
