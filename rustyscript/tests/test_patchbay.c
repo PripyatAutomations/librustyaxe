@@ -105,6 +105,32 @@ static void test_trunk(void) {
    assert(rrs_patch_link_count(g)==0);
    rrs_patch_graph_free(g);
 }
+static void test_trunk_b_first_move(void) {
+   rrs_patch_graph_t *g=rrs_patch_graph_new();
+   assert(g);
+   uint32_t other=0;
+   assert(rrs_patch_page_add(g,"Other","",&other));
+   assert(rrs_patch_trunk_add(g,"trunk.A",0,0,"trunk.B",50,0));
+   /* Both endpoints originate on the current (default) page. */
+   assert(rrs_patch_node_find(g,"trunk.A")->page_id==1);
+   assert(rrs_patch_node_find(g,"trunk.B")->page_id==1);
+   assert(rrs_patch_node_set_page(g,"trunk.B",other));
+   assert(rrs_patch_node_find(g,"trunk.A")->page_id==1);
+   assert(rrs_patch_node_find(g,"trunk.B")->page_id==other);
+   assert(rrs_patch_node_add(g,"source",100,0));
+   assert(rrs_patch_port_add(g,"source","out",7,RRS_PATCH_OUTPUT));
+   assert(rrs_patch_node_set_page(g,"source",other));
+   assert(rrs_patch_connect(g,"source","out","trunk.B","P1"));
+   char label[6];
+   assert(rrs_patch_trunk_pin_label(g,"trunk.A","P1",label));
+   assert(!strcmp(label,"B>A"));
+   assert(rrs_patch_trunk_pin_label(g,"trunk.B","P1",label));
+   assert(!strcmp(label,"B>A"));
+   assert(rrs_patch_node_find(g,"trunk.A")->ports[0].direction==RRS_PATCH_OUTPUT);
+   assert(rrs_patch_node_find(g,"trunk.A")->ports[1].direction==RRS_PATCH_UNBOUND);
+   assert(rrs_patch_node_find(g,"trunk.B")->ports[1].direction==RRS_PATCH_UNBOUND);
+   rrs_patch_graph_free(g);
+}
 static void test_trunk_ptt_role(void) {
    rrs_patch_graph_t *g=rrs_patch_graph_new();
    assert(g);
@@ -198,6 +224,7 @@ int main(void) {
    test_interpage_trunks();
    test_inspect_undo_mute();
    test_trunk();
+   test_trunk_b_first_move();
    test_trunk_ptt_role();
    test_trunk_capacity();
    rrs_patch_graph_t *g=rrs_patch_graph_new();
