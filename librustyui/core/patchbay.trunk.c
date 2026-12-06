@@ -42,6 +42,67 @@ bool rrui_trunk_send_to_page(rrs_patch_graph_t *g,const char *id,
    return g && id && rrs_patch_trunk_peer(g,id) &&
       rrs_patch_node_set_page(g,id,destination);
 }
+bool rrui_trunk_attach_terminal(rrs_patch_graph_t *g,
+   const char *trunk_id,const char *trunk_pin,
+   const char *terminal_id,const char *terminal_pin,
+   uint32_t signal,uint32_t role,bool terminal_is_output,
+   uint32_t terminal_page) {
+   if(!g || !trunk_id || !trunk_pin || !terminal_id || !terminal_pin ||
+      !signal || !page_exists(g,terminal_page) ||
+      !rrs_patch_trunk_peer(g,trunk_id) ||
+      rrs_patch_trunk_peer(g,terminal_id))return false;
+   const rrs_patch_node_t *trunk=rrs_patch_node_find(g,trunk_id);
+   if(!trunk || trunk->page_id!=terminal_page)return false;
+   rrs_patch_graph_t *before=rrs_patch_graph_copy(g);
+   if(!before)return false;
+   bool ok=true;
+   const rrs_patch_node_t *terminal=rrs_patch_node_find(g,terminal_id);
+   if(!terminal) {
+      ok=rrs_patch_node_add(g,terminal_id,0.,0.);
+      if(ok && terminal_page!=1)
+         ok=rrs_patch_node_set_page(g,terminal_id,terminal_page);
+   } else if(terminal->page_id!=terminal_page)ok=false;
+   if(ok) {
+      terminal=rrs_patch_node_find(g,terminal_id);
+      const rrs_patch_port_t *existing=NULL;
+      for(size_t i=0;terminal && i<terminal->port_count;i++)
+         if(!strcmp(terminal->ports[i].id,terminal_pin)) {
+            existing=&terminal->ports[i];break;
+         }
+      if(existing) {
+         ok=existing->type==signal &&
+            existing->direction==(terminal_is_output?
+               RRS_PATCH_OUTPUT:RRS_PATCH_INPUT) &&
+            (!existing->role || !role || existing->role==role);
+      } else {
+         ok=rrs_patch_port_add(g,terminal_id,terminal_pin,signal,
+               terminal_is_output?RRS_PATCH_OUTPUT:RRS_PATCH_INPUT);
+      }
+   }
+   if(ok && role)
+      ok=rrs_patch_port_metadata(g,terminal_id,terminal_pin,role,
+                                  "",false,0.,0.);
+   if(ok)
+      ok=terminal_is_output?
+         rrs_patch_connect(g,terminal_id,terminal_pin,
+                           trunk_id,trunk_pin):
+         rrs_patch_connect(g,trunk_id,trunk_pin,
+                           terminal_id,terminal_pin);
+   if(!ok)(void)rrs_patch_graph_restore(g,before);
+   rrs_patch_graph_free(before);
+   return ok;
+}
+bool rrui_trunk_detach_terminal(rrs_patch_graph_t *g,
+   const char *trunk_id,const char *trunk_pin,
+   const char *terminal_id,const char *terminal_pin,
+   bool terminal_is_output) {
+   if(!g || !rrs_patch_trunk_peer(g,trunk_id))return false;
+   if(terminal_is_output)
+      return rrs_patch_disconnect(g,terminal_id,terminal_pin,
+                                  trunk_id,trunk_pin);
+   return rrs_patch_disconnect(g,trunk_id,trunk_pin,
+                                terminal_id,terminal_pin);
+}
 bool rrui_trunk_block(const rrs_patch_graph_t *g,const char *id,
                       rrui_trunk_block_t *out) {
    if(!g || !id || !out)return false;
