@@ -108,6 +108,15 @@ bool rrs_patch_page_update(rrs_patch_graph_t *graph,uint32_t page_id,
                            const char *title,const char *description);
 bool rrs_patch_page_remove(rrs_patch_graph_t *graph,uint32_t page_id);
 bool rrs_patch_node_set_page(rrs_patch_graph_t *graph,const char *id,uint32_t page_id);
+/* Move a connected selection in ONE transaction. Every connected terminal
+ * must land on the same page; paired trunk peers are exempt from that
+ * restriction, since the trunk itself is the inter-page connection.
+ * On rejection, *blocking_node identifies a connected block omitted from
+ * the selection (borrowed until graph mutation); may be NULL. */
+bool rrs_patch_nodes_set_page_many(rrs_patch_graph_t *graph,
+                                   const char *const *ids,size_t count,
+                                   uint32_t page_id,const char **blocking_node);
+
 bool rrs_patch_node_move(rrs_patch_graph_t *graph,const char *id,double x,double y);
 bool rrs_patch_node_remove(rrs_patch_graph_t *graph,const char *id);
 bool rrs_patch_port_add(rrs_patch_graph_t *graph,const char *node,
