@@ -52,7 +52,7 @@ bool rrui_trunk_block(const rrs_patch_graph_t *g,const char *id,
    if(!other || other->port_count!=n->port_count)return false;
    rrui_trunk_block_t v={0};
    strcpy(v.id,id);strcpy(v.peer,peer);
-   v.is_a=strcmp(id,peer)<0; /* UUID pair suffixes .A and .B */
+   v.is_a=rrs_patch_trunk_is_a(g,id);
    v.page_id=n->page_id;v.peer_page_id=other->page_id;
    v.x=n->x;v.y=n->y;v.width=RRUI_TRUNK_BLOCK_WIDTH;
    v.count=n->port_count;
