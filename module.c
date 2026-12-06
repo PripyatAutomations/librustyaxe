@@ -73,6 +73,17 @@ char *rr_find_module(const char *name) {
          free(candidate);
       }
       free(shared);
+      /* The standard RustyAxe audio module directory is separate from
+       * rrserver/rrclient plugin directories. An older executable or
+       * incomplete default config may not define path.audio-modules yet.
+       * Look at the installed location before falling back to path.modules. */
+      char *standard=concat_path("/usr/lib/rustyrig/modules/audio",name,
+                                 strstr(name,".so") ? NULL : "so");
+      if (access(standard,R_OK)==0) {
+         free(cpath);
+         return standard;
+      }
+      free(standard);
    }
 
    if (cpath) {
@@ -102,9 +113,15 @@ bool rr_autoload_optional_module(const char *name) {
    bool available = path && access(path, R_OK) == 0;
    free(path);
    if (!available) {
+      Log(LOG_WARN,"module","Audio backend %s not found at resolved module search path; "
+          "set path.audio-modules or install its Debian runtime package",name);
       return false;
    }
-   return rr_load_module(name);
+   const bool loaded=rr_load_module(name);
+   if (!loaded)
+      Log(LOG_WARN,"module","Audio backend %s is present but loading or registration failed; "
+          "review the preceding dlopen/ABI error",name);
+   return loaded;
 }
 
 bool rr_load_module(const char *name) {
