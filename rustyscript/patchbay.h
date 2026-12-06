@@ -80,7 +80,7 @@ bool rrs_patch_noise_gate_add(rrs_patch_graph_t *graph,const char *id,double x,d
 /* Trunks are paired nodes with independently directed, dynamically typed
  * circuits. An unbound port has type zero and direction UNBOUND. At least
  * one completely free circuit is maintained while capacity permits.
- * The final slot is usable; a full trunk has no spare until a circuit is freed.
+ * The final slot remains spare; binding it without room for a successor fails.
  * Either end may be connected first. Two unbound ports cannot infer a type.
  * Removing either node removes both; individual trunk ports are managed
  * internally. Peer IDs and node pointers are borrowed until the next edit. */
@@ -88,6 +88,13 @@ bool rrs_patch_trunk_add(rrs_patch_graph_t *graph,
                          const char *a,double ax,double ay,
                          const char *b,double bx,double by);
 const char *rrs_patch_trunk_peer(const rrs_patch_graph_t *graph,const char *id);
+/* UI label for an assigned channel, e.g. "A>B" or "B>A".
+ * A and B refer to creation order, not physical position or page.
+ * A spare is labelled "SPARE". Caller provides at least 6 bytes.
+ * Returns false for a nonexistent pin or a non-trunk node. */
+bool rrs_patch_trunk_pin_label(const rrs_patch_graph_t *graph,
+                               const char *node,const char *pin,
+                               char label[6]);
 /* Page operations are graph edits with the same revision/undo semantics as
  * nodes. Cross-page physical cables are rejected; a paired trunk may bridge
  * two pages because its ends are distinct local nodes. */
