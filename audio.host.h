@@ -8,7 +8,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#define RR_AUDIO_HOST_ABI 4u
+#define RR_AUDIO_HOST_ABI 5u
 typedef struct {
    char backend[24];
    char direction[16]; /* capture, playback or card */
@@ -46,6 +46,9 @@ typedef struct {
    /* Optional virtual audio device operations (Pulse remap/null-sink). */
    bool (*load_virtual)(const char *module,const char *arguments,uint32_t *index);
    bool (*unload_virtual)(uint32_t index);
+   /* Thread-safe wakeup, callable while transfer() blocks. Do not destroy
+    * the stream: its owning worker still calls close() after returning. */
+   void (*interrupt)(void *stream);
 } rr_audio_host_backend_t;
 bool rr_audio_host_register(const rr_audio_host_backend_t *backend);
 void rr_audio_host_unregister(const rr_audio_host_backend_t *backend);
@@ -72,6 +75,7 @@ rr_audio_host_stream_t *rr_audio_host_open(const char *backend,const char *devic
                                            const rr_audio_host_pcm_format_t *format);
 long rr_audio_host_transfer(rr_audio_host_stream_t *stream,void *pcm,size_t frames);
 void rr_audio_host_close(rr_audio_host_stream_t *stream);
+void rr_audio_host_interrupt(rr_audio_host_stream_t *stream);
 
 /* Bounded native hardware endpoint. All host PCM open/read/write/close runs
  * on a dedicated worker, never the GTK/server control or mixer thread.
