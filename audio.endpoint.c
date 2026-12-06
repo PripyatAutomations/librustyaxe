@@ -14,7 +14,7 @@ typedef struct {
    int16_t pcm[];
 } rr_endpoint_packet_t;
 struct rr_audio_host_endpoint {
-   char backend[24], device[256];
+   char backend[24], device[256], client_name[80];
    rr_audio_host_direction_t direction;
    rr_audio_host_pcm_format_t format;
    GAsyncQueue *queue;
@@ -42,6 +42,7 @@ static gpointer endpoint_worker(gpointer userdata) {
    if(!frames)frames=1;
    const size_t samples=(size_t)frames*ep->format.channels;
    int16_t *silence=g_new0(int16_t,samples);
+   rr_audio_host_stream_client_name_set(ep->client_name);
    while(!g_atomic_int_get(&ep->stopping)) {
       rr_audio_host_stream_t *stream=rr_audio_host_open(ep->backend,
          ep->device,ep->direction,&ep->format);
@@ -83,28 +84,38 @@ static gpointer endpoint_worker(gpointer userdata) {
       for(unsigned i=0;i<100 && !g_atomic_int_get(&ep->stopping);i++)
          g_usleep(20000);
    }
+   rr_audio_host_stream_client_name_set(NULL);
    g_free(silence);
    return NULL;
 }
-rr_audio_host_endpoint_t *rr_audio_host_endpoint_new(const char *backend,
+rr_audio_host_endpoint_t *rr_audio_host_endpoint_new_named(const char *backend,
    const char *device,rr_audio_host_direction_t direction,
-   const rr_audio_host_pcm_format_t *format) {
+   const rr_audio_host_pcm_format_t *format,const char *client_name) {
    if(!backend || !*backend || !format ||
       !format->sample_rate || format->sample_rate>192000 ||
       !format->channels || format->channels>RR_ENDPOINT_MAX_CHANNELS ||
       (direction!=RR_AUDIO_HOST_CAPTURE &&
        direction!=RR_AUDIO_HOST_PLAYBACK) ||
-      strlen(backend)>=24 || (device && strlen(device)>=256))
+      strlen(backend)>=24 || (device && strlen(device)>=256) ||
+      (client_name && strlen(client_name)>=80))
       return NULL;
    if(!rr_audio_host_endpoint_hold(backend))return NULL;
    rr_audio_host_endpoint_t *ep=g_new0(rr_audio_host_endpoint_t,1);
    g_strlcpy(ep->backend,backend,sizeof(ep->backend));
    if(device)g_strlcpy(ep->device,device,sizeof(ep->device));
+   if(client_name)g_strlcpy(ep->client_name,client_name,
+                             sizeof(ep->client_name));
    ep->direction=direction;
    ep->format=*format;
    ep->queue=g_async_queue_new();
    ep->thread=g_thread_new("rr-host-pcm",endpoint_worker,ep);
    return ep;
+}
+rr_audio_host_endpoint_t *rr_audio_host_endpoint_new(const char *backend,
+   const char *device,rr_audio_host_direction_t direction,
+   const rr_audio_host_pcm_format_t *format) {
+   return rr_audio_host_endpoint_new_named(backend,device,direction,
+                                           format,NULL);
 }
 bool rr_audio_host_endpoint_ready(const rr_audio_host_endpoint_t *endpoint) {
    return endpoint && g_atomic_int_get(&endpoint->ready)!=0;
