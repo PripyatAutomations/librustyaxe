@@ -103,6 +103,54 @@ static inline void rrui_patch_chevron_points(
    points[2]=tip;points[3]=y;
    points[4]=tail;points[5]=y+3.;
 }
+/* One authoritative connector style, used for BOTH named ports and
+ * legacy gain/PCM sockets. The three symbol strokes are separate from
+ * the colored tab bounds, hitbox, and wire mating coordinate. The outer
+ * stroke protrudes 1/3 of the 8.6-unit glyph beyond the socket edge. */
+#define RRUI_PATCH_CONNECTOR_GLYPH_WIDTH 8.6
+static inline void rrui_patch_connector_chevron_points(
+   double socket_x,double socket_y,bool output,unsigned index,
+   double points[6])
+{
+   double direction=output?1.:-1.;
+   double tip=socket_x+direction*
+      (RRUI_PATCH_CONNECTOR_GLYPH_WIDTH/3.-(double)index*2.8);
+   points[0]=tip-direction*3.;points[1]=socket_y-3.5;
+   points[2]=tip;points[3]=socket_y;
+   points[4]=tip-direction*3.;points[5]=socket_y+3.5;
+}
+/* A wire has exactly ONE endpoint marker, not three. The tip stops
+ * beside the connector body so the two symbols do not collide. The
+ * direction describes the direction of approach to the destination. */
+static inline void rrui_patch_wire_endpoint_points(
+   double socket_x,double socket_y,bool approach_from_left,
+   double points[6])
+{
+   double direction=approach_from_left?1.:-1.;
+   double tip=socket_x-direction*5.;
+   points[0]=tip-direction*5.;points[1]=socket_y-3.;
+   points[2]=tip;points[3]=socket_y;
+   points[4]=tip-direction*5.;points[5]=socket_y+3.;
+}
+/* Shared faceplate tab widths. Inset utility pins need shorter labels
+ * and are clipped to their shaped node; standard ports stay at the
+ * actual outer wall. Pango supplies text measurement, not placement. */
+static inline rrui_patch_port_layout_t rrui_patch_face_port_layout(
+   double socket_x,double socket_y,double label_advance,
+   rrui_patch_signal_t signal,bool output,bool inset)
+{
+   rrui_patch_port_layout_t tab=rrui_patch_port_layout(
+      socket_x,socket_y,label_advance,signal,output);
+   double width=inset?(output?72.:102.):(output?94.:108.);
+   if(inset || tab.bounds.w<width) {
+      tab.bounds.x=output?socket_x-width:socket_x;
+      tab.bounds.w=width;
+      tab.label_x=tab.bounds.x+(output?8.:23.);
+      tab.label_width=width-(output?30.:29.);
+      if(output)tab.chevron_x=socket_x-9.;
+   }
+   return tab;
+}
 /* Input chevrons point toward the block's center (rightwards on its left
  * edge), while output chevrons point outwards (rightwards on right edge).
  * Pin/cable geometry is kept by the graph renderer, not inferred here. */
