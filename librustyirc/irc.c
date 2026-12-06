@@ -19,7 +19,7 @@ void irc_message_free(irc_message_t *mp) {
    }
 
    if (mp->argv) {
-      for (int i = 0 ; i < mp->argc ; i++) {
+      for (int i = 0; i < mp->argc; i++) {
          free(mp->argv[i]);
       }
 
@@ -69,14 +69,14 @@ irc_message_t *irc_parse_message(const char *msg) {
       if (space) {
          *space = '\0';
       }
-      mp->prefix = strdup(s);   // store sender
+      mp->prefix = strdup(s); // store sender
       s = space ? space + 1 : NULL;
    }
 
    // Command
    if (s && *s) {
       while (*s == ' ') {
-         s++;                   // skip leading spaces
+         s++; // skip leading spaces
       }
 
       if (*s) {
@@ -127,7 +127,7 @@ irc_message_t *irc_parse_message(const char *msg) {
    }
 
    if (!argc || argc > 16) {
-      for (int i = 0 ; i < argc ; i++) {
+      for (int i = 0; i < argc; i++) {
          free(argv[i]);
       }
 

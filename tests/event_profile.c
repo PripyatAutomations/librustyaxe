@@ -72,12 +72,12 @@ void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
       // rrserver's hostlog callback sends binary media while handling Log().
       forwarded++;
       event_emit_binary("protocol.media.send", NULL, message, strlen(message));
-      event_profile_dump();     // Re-entry must retain the five-minute limit.
+      event_profile_dump(); // Re-entry must retain the five-minute limit.
    }
 }
 
 int main(void) {
-   alarm(5);                    // A regression must fail rather than hang the entire test suite.
+   alarm(5); // A regression must fail rather than hang the entire test suite.
    event_init();
    event_on("profile.text", text_listener, NULL);
    event_on("profile.remove", text_listener, NULL);

@@ -7,11 +7,7 @@
  * This is NOT authentication, an authorization grant or a sudo substitute.
  * The server must check roles again before executing the operation.
  * No callback is invoked by this library: UI handles user consent locally. */
-typedef enum {
-   RRUI_CONFIRM_CAUTION=1,
-   RRUI_CONFIRM_DISRUPTIVE=2,
-   RRUI_CONFIRM_PRIVILEGED=3
-} rrui_confirm_severity_t;
+typedef enum { RRUI_CONFIRM_CAUTION = 1, RRUI_CONFIRM_DISRUPTIVE = 2, RRUI_CONFIRM_PRIVILEGED = 3 } rrui_confirm_severity_t;
 typedef struct {
    const char *title;
    const char *summary;
@@ -25,6 +21,5 @@ typedef struct {
 bool rrui_confirm_valid(const rrui_confirm_spec_t *spec);
 /* The caller must always ask the human; this only validates their answer.
  * Nonempty challenge phrases are case-sensitive, with no trimming. */
-bool rrui_confirm_response(const rrui_confirm_spec_t *spec,
-                           bool accepted,const char *typed);
+bool rrui_confirm_response(const rrui_confirm_spec_t *spec, bool accepted, const char *typed);
 #endif

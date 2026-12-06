@@ -38,7 +38,7 @@ rr_reactor_watch_t *rr_reactor_watch_fd(GMainContext *loop, int fd, GIOCondition
 
       return NULL;
    }
-   g_source_set_callback(watch->source, (GSourceFunc) (void (*) (void)) rr_reactor_fd_cb, watch, free);
+   g_source_set_callback(watch->source, (GSourceFunc)(void (*)(void))rr_reactor_fd_cb, watch, free);
 
    if (!g_source_attach(watch->source, loop)) {
       g_source_destroy(watch->source);
@@ -62,7 +62,7 @@ void rr_reactor_dispatch_ready(GMainContext *loop) {
    GMainContext *ctx = loop ? loop : g_main_context_default();
 
    /* Bound dispatch so a busy mesh socket cannot starve the client loop. */
-   for (unsigned i = 0 ; i < 64 && g_main_context_pending(ctx) ; ++i) {
+   for (unsigned i = 0; i < 64 && g_main_context_pending(ctx); ++i) {
       g_main_context_iteration(ctx, FALSE);
    }
 }

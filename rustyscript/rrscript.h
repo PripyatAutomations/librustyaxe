@@ -5,12 +5,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-typedef enum {
-   RRSCRIPT_COMMAND = 1,
-   RRSCRIPT_HOTKEY,
-   RRSCRIPT_EVENT,
-   RRSCRIPT_FUNCTION
-} rrscript_binding_kind_t;
+typedef enum { RRSCRIPT_COMMAND = 1, RRSCRIPT_HOTKEY, RRSCRIPT_EVENT, RRSCRIPT_FUNCTION } rrscript_binding_kind_t;
 /* Body/source spans are borrowed from the source passed to parse(). The host
  * must copy them if it stores them beyond the parse callback. */
 typedef struct {
@@ -36,8 +31,7 @@ typedef struct {
 /* Parse registrations and typed top-level function definitions. Bodies are
  * balanced and retained, but not executed or fully expression-checked here.
  * Returns 0 on success, -1 on invalid input/callback failure. */
-int rrscript_parse_registrations(const char *source, rrscript_register_fn register_fn,
-                                void *user, rrscript_error_t *error);
+int rrscript_parse_registrations(const char *source, rrscript_register_fn register_fn, void *user, rrscript_error_t *error);
 #ifdef __cplusplus
 }
 #endif

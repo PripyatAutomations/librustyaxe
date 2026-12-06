@@ -9,7 +9,7 @@
 unsigned irc_hash_nick(const char *nick) {
    unsigned h = 5381;
 
-   for (const unsigned char *p = (const unsigned char *)nick ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)nick; *p; p++) {
       h = ((h << 5) + h) ^ tolower(*p);
    }
 
@@ -19,7 +19,7 @@ unsigned irc_hash_nick(const char *nick) {
 irc_chan_user_t *chan_find_user(irc_channel_t *chan, const char *nick) {
    unsigned h = irc_hash_nick(nick);
 
-   for (irc_chan_user_t *u = chan->user_table[h] ; u ; u = u->next) {
+   for (irc_chan_user_t *u = chan->user_table[h]; u; u = u->next) {
       if (strcasecmp(u->nick, nick) == 0) {
          return u;
       }
@@ -42,9 +42,7 @@ irc_chan_user_t *chan_add_user(irc_channel_t *chan, const char *raw) {
       }
       p++;
    }
-   char nick[NICKLEN + 1] = {
-      0
-   };
+   char nick[NICKLEN + 1] = {0};
    size_t n = 0;
    while (*p && !isspace((unsigned char)*p) && n + 1 < sizeof(nick)) {
       nick[n++] = *p++;
@@ -93,7 +91,7 @@ void chan_remove_user(irc_channel_t *chan, const char *nick) {
 }
 
 void chan_clear_users(irc_channel_t *chan) {
-   for (int i = 0 ; i < USER_HASHSZ ; i++) {
+   for (int i = 0; i < USER_HASHSZ; i++) {
       irc_chan_user_t *u = chan->user_table[i];
 
       while (u) {
@@ -158,10 +156,10 @@ void handle_numeric_353(irc_channel_t *chan, const irc_message_t *msg) {
    if (!chan || !msg || msg->argc < 5) {
       return;
    }
-   const char *names = msg->argv[4];   // usually :user1 @op user2
+   const char *names = msg->argv[4]; // usually :user1 @op user2
 
    if (names[0] == ':') {
-      names++;                  // skip leading ':'
+      names++; // skip leading ':'
    }
    irc_handle_353(chan, names);
 }
@@ -170,10 +168,8 @@ void handle_join(irc_channel_t *chan, const irc_message_t *msg) {
    if (!chan || !msg || !msg->prefix || msg->argc < 2) {
       return;
    }
-   const char *nick = msg->prefix;  // prefix = nick!user@host
-   char clean_nick[NICKLEN + 1] = {
-      0
-   };
+   const char *nick = msg->prefix; // prefix = nick!user@host
+   char clean_nick[NICKLEN + 1] = {0};
    const char *p = nick;
    while (*p && *p != '!') {
       p++;
@@ -193,10 +189,8 @@ void handle_part_or_quit(irc_channel_t *chan, const irc_message_t *msg) {
    if (!chan || !msg || !msg->prefix) {
       return;
    }
-   const char *nick = msg->prefix;  // prefix = nick!user@host
-   char clean_nick[NICKLEN + 1] = {
-      0
-   };
+   const char *nick = msg->prefix; // prefix = nick!user@host
+   char clean_nick[NICKLEN + 1] = {0};
    const char *p = nick;
    while (*p && *p != '!') {
       p++;
@@ -217,11 +211,9 @@ void handle_nick_change(irc_channel_t *chan, const irc_message_t *msg) {
       return;
    }
    const char *old_nick = msg->prefix;
-   const char *new_nick = msg->argv[1];   // new nick
+   const char *new_nick = msg->argv[1]; // new nick
 
-   char clean_old[NICKLEN + 1] = {
-      0
-   };
+   char clean_old[NICKLEN + 1] = {0};
    const char *p = old_nick;
    while (*p && *p != '!') {
       p++;

@@ -38,12 +38,10 @@ static void binary_cb(const char *event, const void *data, size_t length, rrconn
 static void enqueue(event_dispatch_fn_t fn, void *arg, void *user) {
    (void)user;
    char name[96];
-   unsigned callback_id=0;
-   assert(event_delivery_diagnostic(fn,arg,name,sizeof(name),&callback_id));
-   assert(!strcmp(name,"test.cross-domain") ||
-          !strcmp(name,"test.named-text") ||
-          !strcmp(name,"test.named-binary"));
-   assert(callback_id!=0);
+   unsigned callback_id = 0;
+   assert(event_delivery_diagnostic(fn, arg, name, sizeof(name), &callback_id));
+   assert(!strcmp(name, "test.cross-domain") || !strcmp(name, "test.named-text") || !strcmp(name, "test.named-binary"));
+   assert(callback_id != 0);
    pthread_mutex_lock(&lock);
    assert(!queued_fn);
    queued_fn = fn;
@@ -84,12 +82,8 @@ int main(void) {
    assert(!event_on_message_domain_token("test.cross-domain", cb, NULL, "unknown"));
    assert(token);
    char sender[] = "node.123/connection.456/7";
-   char bytes[] = {
-      'a', 0, 'b', 'c'
-   };
-   rr_event_message_t msg = {
-      "test.cross-domain", sender, bytes, sizeof(bytes), 0
-   };
+   char bytes[] = {'a', 0, 'b', 'c'};
+   rr_event_message_t msg = {"test.cross-domain", sender, bytes, sizeof(bytes), 0};
    pthread_t worker;
    assert(!pthread_create(&worker, NULL, consume, NULL));
    event_emit_message(&msg);
@@ -113,19 +107,17 @@ int main(void) {
 
    /* Text and binary dispatchers share a trampoline with all listeners of
     * their kind; diagnostics must still recover the actual event name. */
-   rr_event_token_t text_token=event_on_domain_token(
-      "test.named-text",legacy_cb,NULL,"gtk");
+   rr_event_token_t text_token = event_on_domain_token("test.named-text", legacy_cb, NULL, "gtk");
    assert(text_token);
-   assert(!pthread_create(&worker,NULL,consume,NULL));
-   event_emit("test.named-text",NULL,"hi");
-   pthread_join(worker,NULL);
+   assert(!pthread_create(&worker, NULL, consume, NULL));
+   event_emit("test.named-text", NULL, "hi");
+   pthread_join(worker, NULL);
    event_off_token(text_token);
-   rr_event_token_t binary_token=event_on_binary_domain_token(
-      "test.named-binary",binary_cb,NULL,"gtk");
+   rr_event_token_t binary_token = event_on_binary_domain_token("test.named-binary", binary_cb, NULL, "gtk");
    assert(binary_token);
-   assert(!pthread_create(&worker,NULL,consume,NULL));
-   event_emit_binary("test.named-binary",NULL,"xx",2);
-   pthread_join(worker,NULL);
+   assert(!pthread_create(&worker, NULL, consume, NULL));
+   event_emit_binary("test.named-binary", NULL, "xx", 2);
+   pthread_join(worker, NULL);
    event_off_token(binary_token);
 
    assert(event_domain_unregister("gtk"));

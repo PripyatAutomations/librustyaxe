@@ -7,7 +7,7 @@
 // The software is not for sale. It is freely available, always.
 //
 // Licensed under MIT license, if built without mongoose or GPL if built with.
-#if     !defined(__rr_util_file_h)
+#if !defined(__rr_util_file_h)
 #define __rr_util_file_h
 
 extern bool file_exists(const char *path);
@@ -18,6 +18,5 @@ extern bool is_file(const char *path);
 extern bool mkdir_p(const char *path);
 extern char *expand_path(const char *path);
 extern char *find_file_by_list(const char *files[], int file_count);
-
 
 #endif // !defined(__rr_util_file_h)

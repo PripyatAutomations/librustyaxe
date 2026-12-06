@@ -11,7 +11,7 @@ static void handler(struct mg_connection *c, int ev, void *data) {
    if (ev == MG_EV_ERROR) {
       assert(strstr(data, "SOCKS5:"));
       errors++;
-      c->is_closing = 0;        /* Failure must stay closed even if a callback clears it. */
+      c->is_closing = 0; /* Failure must stay closed even if a callback clears it. */
    }
 }
 
@@ -31,11 +31,10 @@ int main(void) {
    rr_socks_t s;
    assert(!rr_socks_init(&s, "", NULL, NULL, host, port));
    const char *invalid[] = {
-      "http://localhost", "socks4://localhost", "socks5h://", "socks5h://localhost:0",
-      "socks5h://localhost:65536", "socks5h://user:secret@localhost", "socks5h://localhost/path", "socks5h://[bad]"
-   };
+      "http://localhost",         "socks4://localhost", "socks5h://", "socks5h://localhost:0", "socks5h://localhost:65536", "socks5h://user:secret@localhost",
+      "socks5h://localhost/path", "socks5h://[bad]"};
 
-   for (unsigned i = 0 ; i < sizeof(invalid) / sizeof(invalid[0]) ; i++) {
+   for (unsigned i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
       assert(!rr_socks_init(&s, invalid[i], NULL, NULL, host, port));
    }
 
@@ -43,9 +42,7 @@ int main(void) {
    assert(!rr_socks_init(&s, "socks5h://localhost", "", "secret", host, port));
    assert(rr_socks_init(&s, "socks5h://localhost", NULL, NULL, host, port));
    assert(!strcmp(s.url, "tcp://localhost:1080"));
-   struct mg_connection c = {
-      .fn = handler
-   };
+   struct mg_connection c = {.fn = handler};
    assert(!rr_socks_event(&s, &c, MG_EV_CONNECT));
    assert(c.send.len == 3 && !memcmp(c.send.buf, "\5\1\0", 3));
    clear(&c);
@@ -53,17 +50,13 @@ int main(void) {
    assert(!feed(&s, &c, "\0", 1));
    assert(c.send.len == 19 && !memcmp(c.send.buf, "\5\1\0\3\14chat.invalid\32\51", 19));
    clear(&c);
-   unsigned char reply[] = {
-      5, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2
-   };
+   unsigned char reply[] = {5, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2};
 
-   for (unsigned i = 0 ; i < sizeof(reply) - 1 ; i++) {
+   for (unsigned i = 0; i < sizeof(reply) - 1; i++) {
       assert(!feed(&s, &c, reply + i, 1));
    }
 
-   unsigned char tail[] = {
-      2, 'h', 'i'
-   };
+   unsigned char tail[] = {2, 'h', 'i'};
    assert(feed(&s, &c, tail, sizeof(tail)) == 1);
    assert(c.recv.len == 2 && !memcmp(c.recv.buf, "hi", 2));
    mg_iobuf_del(&c.recv, 0, c.recv.len);
@@ -80,7 +73,7 @@ int main(void) {
    assert(feed(&s, &c, "\5\0\0\3\3abc\0\0", 10) == 1);
    assert(!c.recv.len);
 
-   for (unsigned kind = 0 ; kind < 6 ; kind++) {
+   for (unsigned kind = 0; kind < 6; kind++) {
       c.is_closing = 0;
       mg_iobuf_del(&c.recv, 0, c.recv.len);
       assert(rr_socks_init(&s, "socks5h://localhost", NULL, NULL, host, port));
@@ -92,15 +85,7 @@ int main(void) {
          assert(rr_socks_event(&s, &c, MG_EV_POLL) == -1);
       } else {
          assert(!feed(&s, &c, "\5\0", 2));
-         const unsigned char bad[][5] = { {
-                                             5, 5, 0, 1
-                                          }, {
-                                             4, 0, 0, 1
-                                          }, {
-                                             5, 0, 0, 7
-                                          }, {
-                                             5, 0, 0, 3, 0
-                                          } };
+         const unsigned char bad[][5] = {{5, 5, 0, 1}, {4, 0, 0, 1}, {5, 0, 0, 7}, {5, 0, 0, 3, 0}};
          assert(feed(&s, &c, bad[kind - 2], 5) == -1);
       }
       assert(c.is_closing);
@@ -122,11 +107,9 @@ int main(void) {
    assert(rr_socks_event(&s, &c, MG_EV_ERROR) == -1 && c.is_closing);
    c.is_closing = 0;
    assert(rr_socks_event(&s, &c, MG_EV_CONNECT) == -1 && c.is_closing);
-   const char *addresses[] = {
-      "192.0.2.4", "2001:db8::1"
-   };
+   const char *addresses[] = {"192.0.2.4", "2001:db8::1"};
 
-   for (unsigned i = 0 ; i < 2 ; i++) {
+   for (unsigned i = 0; i < 2; i++) {
       c.is_closing = 0;
       mg_iobuf_del(&c.recv, 0, c.recv.len);
       mg_iobuf_del(&c.send, 0, c.send.len);

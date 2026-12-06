@@ -17,7 +17,7 @@ int main(int argc, char **argv) {
    struct log_callback *host = log_add_callback_token(host_callback, LOG_CALLBACK_FILTERED);
    assert(host);
 
-   for (unsigned i = 0 ; i < 3 ; i++) {
+   for (unsigned i = 0; i < 3; i++) {
       assert(rr_load_module("module_log_fixture"));
       rr_module_t *module = rr_find_loaded_module("module_log_fixture");
       assert(module);

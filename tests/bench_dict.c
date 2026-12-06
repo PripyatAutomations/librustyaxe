@@ -8,13 +8,10 @@
 #include <string.h>
 #include <librustyaxe/core.h>
 
-static const char *keys[] = {
-   "msg.type", "property.cmd", "property.name", "property.type",
-   "property.value", "property.observed", "property.known", "property.available",
-   "property.version", "target", "request.id", "stream.epoch", "stream.seq",
-   "object.uuid", "object.owner", "object.type", "object.alias", "object.name",
-   "object.lifecycle", "object.room"
-};
+static const char *keys[] = {"msg.type",          "property.cmd",   "property.name",      "property.type",    "property.value",
+                             "property.observed", "property.known", "property.available", "property.version", "target",
+                             "request.id",        "stream.epoch",   "stream.seq",         "object.uuid",      "object.owner",
+                             "object.type",       "object.alias",   "object.name",        "object.lifecycle", "object.room"};
 
 #define KEY_COUNT (sizeof(keys) / sizeof(keys[0]))
 
@@ -22,7 +19,7 @@ static dict *sample(void) {
    dict *d = dict_new();
    assert(d);
 
-   for (unsigned i = 0 ; i < KEY_COUNT ; i++) {
+   for (unsigned i = 0; i < KEY_COUNT; i++) {
       assert(!dict_add(d, keys[i], "representative-value"));
    }
 
@@ -39,7 +36,7 @@ int main(void) {
    unsigned checksum = 0;
    long long start = mono_us();
 
-   for (unsigned i = 0 ; i < 1000000 ; i++) {
+   for (unsigned i = 0; i < 1000000; i++) {
       const char *value = dict_get(d, keys[i % KEY_COUNT], NULL);
       assert(value);
       checksum += (unsigned char)*value;
@@ -48,14 +45,14 @@ int main(void) {
    report("lookup, existing key", start, 1000000);
    start = mono_us();
 
-   for (unsigned i = 0 ; i < 1000000 ; i++) {
+   for (unsigned i = 0; i < 1000000; i++) {
       assert(!dict_get(d, "property.missing", NULL));
    }
 
    report("lookup, absent key", start, 1000000);
    start = mono_us();
 
-   for (unsigned i = 0 ; i < 10000 ; i++) {
+   for (unsigned i = 0; i < 10000; i++) {
       dict *copy = sample();
       dict_free(copy);
    }
@@ -63,7 +60,7 @@ int main(void) {
    report("build/free 20 fields", start, 10000);
    start = mono_us();
 
-   for (unsigned i = 0 ; i < 10000 ; i++) {
+   for (unsigned i = 0; i < 10000; i++) {
       char *json = dict2json(d);
       assert(json);
       checksum += (unsigned char)*json;
@@ -75,7 +72,7 @@ int main(void) {
    assert(json);
    start = mono_us();
 
-   for (unsigned i = 0 ; i < 10000 ; i++) {
+   for (unsigned i = 0; i < 10000; i++) {
       dict *parsed = json2dict(json);
       assert(parsed && dict_get(parsed, "property.name", NULL));
       dict_free(parsed);
@@ -84,7 +81,7 @@ int main(void) {
    report("parse/free 20 fields", start, 10000);
    start = mono_us();
 
-   for (unsigned i = 0 ; i < 10000 ; i++) {
+   for (unsigned i = 0; i < 10000; i++) {
       dict *copy = dict_clone(d);
       assert(copy);
       dict_free(copy);
@@ -93,7 +90,7 @@ int main(void) {
    report("clone/free 20 fields", start, 10000);
    start = mono_us();
 
-   for (unsigned i = 0 ; i < 10000 ; i++) {
+   for (unsigned i = 0; i < 10000; i++) {
       char *encoded = dict2json(d);
       dict *copy = encoded ? json2dict(encoded) : NULL;
       assert(copy);

@@ -25,7 +25,8 @@ int main(void) {
    FILE *f = fdopen(fd, "w");
    assert(f);
    fputs("[serial]\nttyHOST0=serial:/dev/ttyUSB0@115200,8n1\nttyGPS0=rig0.gps-in\n"
-      "[serial:ttyHOST0]\nbuffer-bytes=0\n[serial:ttyGPS0]\ntype=serial\npath=/dev/ttyUSB1\n", f);
+         "[serial:ttyHOST0]\nbuffer-bytes=0\n[serial:ttyGPS0]\ntype=serial\npath=/dev/ttyUSB1\n",
+         f);
    fclose(f);
    default_cfg = dict_new();
    assert(default_cfg);

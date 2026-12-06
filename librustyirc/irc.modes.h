@@ -2,7 +2,7 @@
 // https://github.com/pripyatautomations/rustyrig-fw
 //
 // SPDX-License-Identifier: MIT
-#if     !defined(__irc_modes_h)
+#if !defined(__irc_modes_h)
 #define __irc_modes_h
 
 extern irc_mode_t *irc_find_cmode(char c);

@@ -40,30 +40,36 @@ bool tui_is_enabled = true;
 static bool cfg_tui_use_mouse;
 static bool tui_mouse_tracking_owned;
 static void tui_mouse_set(bool enable) {
-   static const char enable_modes[]="\033[?1000h\033[?1002h\033[?1006h";
-   static const char disable_modes[]="\033[?1000l\033[?1002l\033[?1003l"
-                                     "\033[?1006l\033[?1015l\033[?1005l";
-   const char *sequence=enable?enable_modes:disable_modes;
-   size_t length=strlen(sequence);
+   static const char enable_modes[] = "\033[?1000h\033[?1002h\033[?1006h";
+   static const char disable_modes[] = "\033[?1000l\033[?1002l\033[?1003l"
+                                       "\033[?1006l\033[?1015l\033[?1005l";
+   const char *sequence = enable ? enable_modes : disable_modes;
+   size_t length = strlen(sequence);
    /* Terminal state belongs to the controlling tty, never stdout: GTK
     * callers may redirect output or start with no terminal at all. */
-   int fd=open("/dev/tty",O_WRONLY|O_NOCTTY);
-   if(fd<0) { return; }
-   size_t done=0;
-   while(done<length) {
-      ssize_t n=write(fd,sequence+done,length-done);
-      if(n<0 && errno==EINTR) { continue; }
-      if(n<=0) { break; }
-      done+=(size_t)n;
+   int fd = open("/dev/tty", O_WRONLY | O_NOCTTY);
+   if (fd < 0) {
+      return;
+   }
+   size_t done = 0;
+   while (done < length) {
+      ssize_t n = write(fd, sequence + done, length - done);
+      if (n < 0 && errno == EINTR) {
+         continue;
+      }
+      if (n <= 0) {
+         break;
+      }
+      done += (size_t)n;
    }
    close(fd);
-   tui_mouse_tracking_owned=enable && done==length;
+   tui_mouse_tracking_owned = enable && done == length;
 }
 
 // These get updated by update_term_size() on SIGWINCH (terminal resize) and in
 // tui_init()
-static int term_rows = 24;      // default lines
-static int term_cols = 80;      // default width
+static int term_rows = 24; // default lines
+static int term_cols = 80; // default width
 static char status_line[STATUS_LEN];
 static char *(*topline_renderer)(tui_window_t *win);
 static const char *(*prompt_renderer)(tui_window_t *win);
@@ -92,13 +98,13 @@ void tui_render_unlock(void) {
    pthread_mutex_unlock(&tui_render_mutex);
 }
 
-void tui_set_topline_renderer(char *(*renderer) (tui_window_t *win)) {
+void tui_set_topline_renderer(char *(*renderer)(tui_window_t *win)) {
    tui_render_lock();
    topline_renderer = renderer;
    tui_render_unlock();
 }
 
-void tui_set_prompt_renderer(const char *(*renderer) (tui_window_t *win)) {
+void tui_set_prompt_renderer(const char *(*renderer)(tui_window_t *win)) {
    tui_render_lock();
    prompt_renderer = renderer;
    tui_render_unlock();
@@ -113,65 +119,100 @@ void tui_set_prompt_renderer(const char *(*renderer) (tui_window_t *win)) {
 /* Use one surface-aware SGR interpreter for every generic text surface.
  * Extended color parameters are consumed as a group: a zero RGB component
  * must never be mistaken for a reset. */
-static void surface_sgr(const char *s,size_t n,rrui_theme_role_t bg){
-   int params[64];size_t count=0;
-   if(n<3||s[0]!=27||s[1]!='['||s[n-1]!='m')return;
-   const char *p=s+2,*end=s+n-1;
+static void surface_sgr(const char *s, size_t n, rrui_theme_role_t bg) {
+   int params[64];
+   size_t count = 0;
+   if (n < 3 || s[0] != 27 || s[1] != '[' || s[n - 1] != 'm') {
+      return;
+   }
+   const char *p = s + 2, *end = s + n - 1;
    do {
-      unsigned v=0;
-      while(p<end&&*p>='0'&&*p<='9'){
-         if(v>10000)return;
-         v=v*10+(unsigned)(*p++-'0');
+      unsigned v = 0;
+      while (p < end && *p >= '0' && *p <= '9') {
+         if (v > 10000) {
+            return;
+         }
+         v = v * 10 + (unsigned)(*p++ - '0');
       }
-      if(count==G_N_ELEMENTS(params))return;
-      params[count++]=(int)v;
-      if(p==end)break;
-      if(*p++!=';')return;
-   }while(true);
-   for(size_t i=0;i<count;i++){
-      int k=params[i];
-      if(k==0)rrui_tui_theme_style(RRUI_THEME_TEXT,bg);
-      else if(k==39)rrui_tui_theme_role(RRUI_THEME_TEXT,false);
-      else if(k==49)rrui_tui_theme_role(bg,true);
-      else if(k==38||k==48||k==58){
-         if(i+1>=count)return;
-         int mode=params[i+1];
-         size_t extra=mode==2?4:mode==5?2:0;
-         if(!extra||i+extra>=count)return;
-         bool valid=true;
-         for(size_t j=2;j<=extra;j++)if(params[i+j]>255)valid=false;
-         if(valid&&cfg_tui_colors){
-            rrui_render_printf("\033[%d",k);
-            for(size_t j=1;j<=extra;j++)rrui_render_printf(";%d",params[i+j]);
+      if (count == G_N_ELEMENTS(params)) {
+         return;
+      }
+      params[count++] = (int)v;
+      if (p == end) {
+         break;
+      }
+      if (*p++ != ';') {
+         return;
+      }
+   } while (true);
+   for (size_t i = 0; i < count; i++) {
+      int k = params[i];
+      if (k == 0) {
+         rrui_tui_theme_style(RRUI_THEME_TEXT, bg);
+      } else if (k == 39) {
+         rrui_tui_theme_role(RRUI_THEME_TEXT, false);
+      } else if (k == 49) {
+         rrui_tui_theme_role(bg, true);
+      } else if (k == 38 || k == 48 || k == 58) {
+         if (i + 1 >= count) {
+            return;
+         }
+         int mode = params[i + 1];
+         size_t extra = mode == 2 ? 4 : mode == 5 ? 2 : 0;
+         if (!extra || i + extra >= count) {
+            return;
+         }
+         bool valid = true;
+         for (size_t j = 2; j <= extra; j++) {
+            if (params[i + j] > 255) {
+               valid = false;
+            }
+         }
+         if (valid && cfg_tui_colors) {
+            rrui_render_printf("\033[%d", k);
+            for (size_t j = 1; j <= extra; j++) {
+               rrui_render_printf(";%d", params[i + j]);
+            }
             rrui_render_char('m');
          }
-         i+=extra;
-      }else if(cfg_tui_colors&&((k>=1&&k<=9)||(k>=21&&k<=29)||
-               (k>=30&&k<=37)||(k>=40&&k<=47)||(k>=90&&k<=97)||
-               (k>=100&&k<=107)||k==59)){
-         rrui_render_printf("\033[%dm",k);
+         i += extra;
+      } else if (cfg_tui_colors && ((k >= 1 && k <= 9) || (k >= 21 && k <= 29) || (k >= 30 && k <= 37) || (k >= 40 && k <= 47) || (k >= 90 && k <= 97) ||
+                                    (k >= 100 && k <= 107) || k == 59)) {
+         rrui_render_printf("\033[%dm", k);
       }
    }
 }
-static void surface_text(const char *s,size_t n,rrui_theme_role_t bg,bool emit_text){
-   if(!s)return;
-   const char *end=s+n;
-   while(s<end){
-      if(end-s>=2&&s[0]=='\033'&&s[1]=='['){
-         const char *p=s+2;
-         while(p<end&&!(*p>='@'&&*p<='~'))p++;
-         if(p<end){if(*p=='m')surface_sgr(s,p-s+1,bg);s=p+1;continue;}
+static void surface_text(const char *s, size_t n, rrui_theme_role_t bg, bool emit_text) {
+   if (!s) {
+      return;
+   }
+   const char *end = s + n;
+   while (s < end) {
+      if (end - s >= 2 && s[0] == '\033' && s[1] == '[') {
+         const char *p = s + 2;
+         while (p < end && !(*p >= '@' && *p <= '~')) {
+            p++;
+         }
+         if (p < end) {
+            if (*p == 'm') {
+               surface_sgr(s, p - s + 1, bg);
+            }
+            s = p + 1;
+            continue;
+         }
          break;
       }
-      if(emit_text&&(unsigned char)*s>=32&&*s!=127)rrui_render_char(*s);
+      if (emit_text && (unsigned char)*s >= 32 && *s != 127) {
+         rrui_render_char(*s);
+      }
       s++;
    }
 }
-static void surface_write(const char *s,size_t n,rrui_theme_role_t bg){
-   surface_text(s,n,bg,true);
+static void surface_write(const char *s, size_t n, rrui_theme_role_t bg) {
+   surface_text(s, n, bg, true);
 }
 static void tui_print_topline(const char *text, int columns) {
-   rrui_tui_theme_style(RRUI_THEME_TEXT,RRUI_THEME_HEADER);
+   rrui_tui_theme_style(RRUI_THEME_TEXT, RRUI_THEME_HEADER);
    const unsigned char *p = (const unsigned char *)text;
    while (p && *p && columns > 0) {
       if (p[0] == '\033' && p[1] == '[') {
@@ -185,7 +226,7 @@ static void tui_print_topline(const char *text, int columns) {
          }
 
          if (*end == 'm') {
-            surface_sgr((const char *)p,end-p+1,RRUI_THEME_HEADER);
+            surface_sgr((const char *)p, end - p + 1, RRUI_THEME_HEADER);
          }
          p = end + 1;
          continue;
@@ -214,13 +255,15 @@ static void tui_print_topline(const char *text, int columns) {
       if (len > (size_t)columns) {
          break;
       }
-      rrui_render_write(p,len);
+      rrui_render_write(p, len);
       p += len;
       columns -= (int)len;
    }
-   rrui_tui_theme_style(RRUI_THEME_TEXT,RRUI_THEME_HEADER);
-   while(columns-->0)rrui_render_char(' ');
-   rrui_render_write("\033[0m",strlen("\033[0m"));
+   rrui_tui_theme_style(RRUI_THEME_TEXT, RRUI_THEME_HEADER);
+   while (columns-- > 0) {
+      rrui_render_char(' ');
+   }
+   rrui_render_write("\033[0m", strlen("\033[0m"));
 }
 
 // SSH_TTY is set when we're running over an SSH session: remote terminals
@@ -233,12 +276,17 @@ bool tui_is_over_ssh(void) {
 }
 
 /* Return bytes and display cells for a complete UTF-8 character. */
-static int tui_cell(const char *s,size_t *bytes) {
-   gunichar ch=g_utf8_get_char_validated(s,-1);
-   if(ch==(gunichar)-1||ch==(gunichar)-2){*bytes=1;return 1;}
-   *bytes=(size_t)(g_utf8_next_char(s)-s);
-   if(g_unichar_iszerowidth(ch))return 0;
-   return g_unichar_iswide(ch)?2:1;
+static int tui_cell(const char *s, size_t *bytes) {
+   gunichar ch = g_utf8_get_char_validated(s, -1);
+   if (ch == (gunichar)-1 || ch == (gunichar)-2) {
+      *bytes = 1;
+      return 1;
+   }
+   *bytes = (size_t)(g_utf8_next_char(s) - s);
+   if (g_unichar_iszerowidth(ch)) {
+      return 0;
+   }
+   return g_unichar_iswide(ch) ? 2 : 1;
 }
 static int tui_line_rows(const char *s, int width) {
    int rows = 1;
@@ -269,9 +317,14 @@ static int tui_line_rows(const char *s, int width) {
          continue;
       }
 
-      size_t bytes;int cells=tui_cell(s,&bytes);
-      if(col&&col+cells>width){rows++;col=0;}
-      col+=cells;s+=bytes;
+      size_t bytes;
+      int cells = tui_cell(s, &bytes);
+      if (col && col + cells > width) {
+         rows++;
+         col = 0;
+      }
+      col += cells;
+      s += bytes;
    }
    return rows;
 }
@@ -295,7 +348,7 @@ static void update_term_size(void) {
    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != -1) {
       term_rows = ws.ws_row;
       term_cols = ws.ws_col;
-      rrui_render_resize(term_rows,term_cols);
+      rrui_render_resize(term_rows, term_cols);
    } else {
       fprintf(stderr, "failed TIOCGWINSZ %d: %s\n", errno, strerror(errno));
    }
@@ -312,7 +365,7 @@ static void term_clrtoeol(void) {
 }
 
 static void clear_line(int row) {
-   rrui_render_printf("\033[%d;1H\033[2K", row);   // move to row, clear entire line
+   rrui_render_printf("\033[%d;1H\033[2K", row); // move to row, clear entire line
 }
 
 // Handle window size changes
@@ -356,9 +409,10 @@ bool tui_init(void) {
       // Detect an SSH session: HH:MM clock & fewer repaints (see tui_over_ssh)
       tui_over_ssh = (getenv("SSH_TTY") != NULL);
    }
-   if(!rrui_render_init()){
-      fprintf(stderr,"RustyUI: unable to initialize ncursesw terminal\n");
-      tui_is_enabled=false;return true;
+   if (!rrui_render_init()) {
+      fprintf(stderr, "RustyUI: unable to initialize ncursesw terminal\n");
+      tui_is_enabled = false;
+      return true;
    }
    // set SIGnal WINdow CHange handler
    previous_sigwinch_handler = signal(SIGWINCH, sigwinch_handler);
@@ -382,16 +436,16 @@ bool tui_init(void) {
    tui_redraw_screen();
 
    /* libtermkey owns mouse input; only terminal mode negotiation is raw. */
-   if(cfg_tui_use_mouse) {
+   if (cfg_tui_use_mouse) {
       tui_mouse_set(true);
    }
    return false;
 }
 
-extern bool rrui_tui_draw(int rows,int cols);
-extern void rrui_tui_draw_panels(int rows,int cols);
+extern bool rrui_tui_draw(int rows, int cols);
+extern void rrui_tui_draw_panels(int rows, int cols);
 extern bool rrui_tui_modal_active(void);
-extern int rrui_tui_chat_width(int,int,bool);
+extern int rrui_tui_chat_width(int, int, bool);
 extern bool rrui_tui_main_focused(void);
 #include <librustyui/form.h>
 bool tui_fini(void) {
@@ -418,7 +472,7 @@ bool tui_fini(void) {
    rrui_render_fini();
    /* Reset after ncurses finalizes, so its terminal teardown cannot
     * accidentally undo our xterm mouse-mode cleanup. */
-   if(tui_mouse_tracking_owned) {
+   if (tui_mouse_tracking_owned) {
       tui_mouse_set(false);
    }
 
@@ -472,10 +526,14 @@ void tui_redraw_screen(void) {
    tui_redraw_pending = 0;
    update_term_size();
    rrui_render_begin();
-   if(rrui_tui_draw(term_rows,term_cols)){rrui_render_end();tui_render_unlock();return;}
+   if (rrui_tui_draw(term_rows, term_cols)) {
+      rrui_render_end();
+      tui_render_unlock();
+      return;
+   }
 
-   rrui_tui_theme_style(RRUI_THEME_TEXT,RRUI_THEME_WORKSPACE);
-   rrui_render_printf("\033[H\033[2J");     // clear screen
+   rrui_tui_theme_style(RRUI_THEME_TEXT, RRUI_THEME_WORKSPACE);
+   rrui_render_printf("\033[H\033[2J"); // clear screen
 
    tui_window_t *w = tui_active_window();
 
@@ -485,7 +543,7 @@ void tui_redraw_screen(void) {
 
       return;
    }
-   int chat_cols=rrui_tui_chat_width(term_rows,term_cols,w->view_draw!=NULL);
+   int chat_cols = rrui_tui_chat_width(term_rows, term_cols, w->view_draw != NULL);
    // --- Top status line ---
    rrui_render_printf("\033[1;1H");
 
@@ -494,20 +552,20 @@ void tui_redraw_screen(void) {
    if (!topline) {
       topline = tui_colorize_string(w->status_line);
    }
-   rrui_tui_theme_style(RRUI_THEME_TEXT,RRUI_THEME_HEADER);
+   rrui_tui_theme_style(RRUI_THEME_TEXT, RRUI_THEME_HEADER);
    rrui_render_char(' ');
    tui_print_topline(topline, term_cols > 1 ? term_cols - 1 : 0);
    free(topline);
 
    /* Structured tabs may own the full viewport below the top line. */
    if (w->view_draw) {
-      rrui_tui_theme_style(RRUI_THEME_TEXT,RRUI_THEME_WORKSPACE);
-      for (int r = 2 ; r <= (w->view_full_height ? term_rows : term_rows - 2) ; r++) {
+      rrui_tui_theme_style(RRUI_THEME_TEXT, RRUI_THEME_WORKSPACE);
+      for (int r = 2; r <= (w->view_full_height ? term_rows : term_rows - 2); r++) {
          clear_line(r);
       }
 
       w->view_draw(w, term_rows, term_cols, w->view_data);
-      rrui_render_write("\033[0m",strlen("\033[0m"));
+      rrui_render_write("\033[0m", strlen("\033[0m"));
 
       if (w->view_full_height) {
          rrui_render_end();
@@ -518,19 +576,21 @@ void tui_redraw_screen(void) {
       goto draw_footer;
    }
    // --- Main pane --- (small terminals retain the compact layout)
-   bool framed=term_rows>=9&&chat_cols>=20;
-   int main_width=chat_cols;
-   if(framed)chat_cols-=2;
-   int log_end=framed?term_rows-3:term_rows-1;
-   int log_start=framed?3:2;
-   int log_area_rows=MAX(1,log_end-log_start);
+   bool framed = term_rows >= 9 && chat_cols >= 20;
+   int main_width = chat_cols;
+   if (framed) {
+      chat_cols -= 2;
+   }
+   int log_end = framed ? term_rows - 3 : term_rows - 1;
+   int log_start = framed ? 3 : 2;
+   int log_area_rows = MAX(1, log_end - log_start);
    int total_rows = 0;
 
    // Find the total number of physical terminal rows occupied by the
    // messages currently in the ring buffer.
    int oldest = (w->log_head + LOG_LINES - w->log_count) % LOG_LINES;
 
-   for (int i = 0 ; i < w->log_count ; i++) {
+   for (int i = 0; i < w->log_count; i++) {
       int idx = (oldest + i) % LOG_LINES;
 
       if (w->buffer[idx]) {
@@ -557,7 +617,7 @@ void tui_redraw_screen(void) {
    int start = oldest;
    int skip_rows = target_row;
 
-   for (int i = 0 ; i < w->log_count ; i++) {
+   for (int i = 0; i < w->log_count; i++) {
       int idx = (oldest + i) % LOG_LINES;
 
       if (!w->buffer[idx]) {
@@ -580,7 +640,7 @@ void tui_redraw_screen(void) {
    // physical wrapped rows to skip inside the first message.
    bool first_message = true;
 
-   for (int i = 0 ; i < w->log_count && row < log_end ; i++) {
+   for (int i = 0; i < w->log_count && row < log_end; i++) {
       int idx = (start + i) % LOG_LINES;
 
       if (!w->buffer[idx]) {
@@ -588,14 +648,13 @@ void tui_redraw_screen(void) {
       }
 
       const char *p = w->buffer[idx];
-      const char *message_start=p;
+      const char *message_start = p;
       int rows_done = 0;
 
       while (*p && row < log_end) {
          int col = 0;
          const char *line_start = p;
          const char *last_break = p;
-
 
          while (*p && col < chat_cols) {
             if (*p == '\033' && *(p + 1) == '[') {
@@ -609,7 +668,7 @@ void tui_redraw_screen(void) {
                   p++;
                }
 
-               last_break=p;
+               last_break = p;
 
                continue;
             }
@@ -618,9 +677,14 @@ void tui_redraw_screen(void) {
                break;
             }
 
-            size_t bytes;int cells=tui_cell(p,&bytes);
-            if(col&&col+cells>chat_cols)break;
-            col+=cells;p+=bytes;last_break=p;
+            size_t bytes;
+            int cells = tui_cell(p, &bytes);
+            if (col && col + cells > chat_cols) {
+               break;
+            }
+            col += cells;
+            p += bytes;
+            last_break = p;
          }
          bool explicit_newline = (*p == '\n');
 
@@ -628,25 +692,34 @@ void tui_redraw_screen(void) {
          // discard this wrapped row without printing it.
          if (first_message && skip_rows > 0) {
             skip_rows--;
-            if(explicit_newline)p++;
+            if (explicit_newline) {
+               p++;
+            }
          } else {
-            rrui_render_printf("\033[%d;%dH", row++,framed?2:1);
-            rrui_tui_theme_style(RRUI_THEME_TEXT,RRUI_THEME_WORKSPACE);
+            rrui_render_printf("\033[%d;%dH", row++, framed ? 2 : 1);
+            rrui_tui_theme_style(RRUI_THEME_TEXT, RRUI_THEME_WORKSPACE);
 
             // Continuation of a wrapped row: restore the active color first
-            if(rows_done>0)
-               surface_text(message_start,line_start-message_start,RRUI_THEME_WORKSPACE,false);
+            if (rows_done > 0) {
+               surface_text(message_start, line_start - message_start, RRUI_THEME_WORKSPACE, false);
+            }
 
             if (explicit_newline) {
-               surface_write(line_start,p-line_start,RRUI_THEME_WORKSPACE);
+               surface_write(line_start, p - line_start, RRUI_THEME_WORKSPACE);
                p++;
             } else {
-               surface_write(line_start,last_break-line_start,RRUI_THEME_WORKSPACE);
+               surface_write(line_start, last_break - line_start, RRUI_THEME_WORKSPACE);
             }
 
             // Reset attributes so colors don't bleed into the next line
-            rrui_tui_theme_style(RRUI_THEME_TEXT,RRUI_THEME_WORKSPACE);
-            if(framed){while(col++<chat_cols)rrui_render_char(' ');}else term_clrtoeol();
+            rrui_tui_theme_style(RRUI_THEME_TEXT, RRUI_THEME_WORKSPACE);
+            if (framed) {
+               while (col++ < chat_cols) {
+                  rrui_render_char(' ');
+               }
+            } else {
+               term_clrtoeol();
+            }
          }
 
          rows_done++;
@@ -659,45 +732,59 @@ void tui_redraw_screen(void) {
       }
    }
 
-   rrui_tui_theme_style(RRUI_THEME_TEXT,RRUI_THEME_WORKSPACE);
+   rrui_tui_theme_style(RRUI_THEME_TEXT, RRUI_THEME_WORKSPACE);
    // Fill remaining log space with blanks
    while (row < log_end) {
-      rrui_render_printf("\033[%d;%dH", row++,framed?2:1);
-      if(framed){for(int j=0;j<chat_cols;j++)rrui_render_char(' ');}else term_clrtoeol();
-   }
-   if(framed){
-      rrui_tui_theme_style(RRUI_THEME_BORDER,RRUI_THEME_WORKSPACE);
-      rrui_render_printf("\033[2;1H┌");
-      rrui_tui_theme_style(rrui_tui_main_focused()?RRUI_THEME_WORKSPACE:RRUI_THEME_TEXT,rrui_tui_main_focused()?RRUI_THEME_ACTIVE_HEADER:RRUI_THEME_HEADER);
-      rrui_render_write(" Main ",strlen(" Main "));
-      for(int j=6;j<chat_cols;j++)rrui_render_char(' ');
-      rrui_tui_theme_style(RRUI_THEME_BORDER,RRUI_THEME_WORKSPACE);
-      rrui_render_write("┐",strlen("┐"));
-      for(int r=3;r<term_rows-1;r++){
-         rrui_render_printf("\033[%d;1H│\033[%d;%dH│",r,r,main_width);
+      rrui_render_printf("\033[%d;%dH", row++, framed ? 2 : 1);
+      if (framed) {
+         for (int j = 0; j < chat_cols; j++) {
+            rrui_render_char(' ');
+         }
+      } else {
+         term_clrtoeol();
       }
-      rrui_render_printf("\033[%d;1H└",term_rows-2);
-      for(int j=0;j<chat_cols;j++)rrui_render_write("─",strlen("─"));
-      rrui_render_write("┘",strlen("┘"));
-      rrui_render_write("\033[0m",strlen("\033[0m"));
+   }
+   if (framed) {
+      rrui_tui_theme_style(RRUI_THEME_BORDER, RRUI_THEME_WORKSPACE);
+      rrui_render_printf("\033[2;1H┌");
+      rrui_tui_theme_style(rrui_tui_main_focused() ? RRUI_THEME_WORKSPACE : RRUI_THEME_TEXT,
+                           rrui_tui_main_focused() ? RRUI_THEME_ACTIVE_HEADER : RRUI_THEME_HEADER);
+      rrui_render_write(" Main ", strlen(" Main "));
+      for (int j = 6; j < chat_cols; j++) {
+         rrui_render_char(' ');
+      }
+      rrui_tui_theme_style(RRUI_THEME_BORDER, RRUI_THEME_WORKSPACE);
+      rrui_render_write("┐", strlen("┐"));
+      for (int r = 3; r < term_rows - 1; r++) {
+         rrui_render_printf("\033[%d;1H│\033[%d;%dH│", r, r, main_width);
+      }
+      rrui_render_printf("\033[%d;1H└", term_rows - 2);
+      for (int j = 0; j < chat_cols; j++) {
+         rrui_render_write("─", strlen("─"));
+      }
+      rrui_render_write("┘", strlen("┘"));
+      rrui_render_write("\033[0m", strlen("\033[0m"));
    }
 draw_footer:
    // --- Bottom status line ---
-   rrui_tui_theme_style(RRUI_THEME_TEXT,RRUI_THEME_HEADER);
+   rrui_tui_theme_style(RRUI_THEME_TEXT, RRUI_THEME_HEADER);
    rrui_render_printf("\033[%d;1H", term_rows - 1);
-   tui_print_topline(status_line,MAX(0,term_cols-(tui_over_ssh?7:10)));
-   rrui_render_write("\033[0m",strlen("\033[0m"));
+   tui_print_topline(status_line, MAX(0, term_cols - (tui_over_ssh ? 7 : 10)));
+   rrui_render_write("\033[0m", strlen("\033[0m"));
 
    tui_redraw_clock();
    tui_update_input_line();
-   rrui_tui_draw_panels(term_rows,term_cols);
+   rrui_tui_draw_panels(term_rows, term_cols);
    rrui_render_end();
    tui_render_unlock();
 }
 
 void tui_redraw_topline(void) {
    tui_render_lock();
-   if(rrui_tui_modal_active()){tui_render_unlock();return;}
+   if (rrui_tui_modal_active()) {
+      tui_render_unlock();
+      return;
+   }
 
    if (!tui_is_enabled) {
       tui_render_unlock();
@@ -729,7 +816,10 @@ void tui_redraw_topline(void) {
 
 void tui_redraw_statusline(void) {
    tui_render_lock();
-   if(rrui_tui_modal_active()){tui_render_unlock();return;}
+   if (rrui_tui_modal_active()) {
+      tui_render_unlock();
+      return;
+   }
 
    if (!tui_is_enabled) {
       tui_render_unlock();
@@ -744,10 +834,10 @@ void tui_redraw_statusline(void) {
 
       return;
    }
-   rrui_tui_theme_style(RRUI_THEME_TEXT,RRUI_THEME_HEADER);
-   rrui_render_printf("\033[s\033[%d;1H",term_rows-1);
-   tui_print_topline(status_line,MAX(0,term_cols-(tui_over_ssh?7:10)));
-   rrui_render_write("\033[u",strlen("\033[u"));
+   rrui_tui_theme_style(RRUI_THEME_TEXT, RRUI_THEME_HEADER);
+   rrui_render_printf("\033[s\033[%d;1H", term_rows - 1);
+   tui_print_topline(status_line, MAX(0, term_cols - (tui_over_ssh ? 7 : 10)));
+   rrui_render_write("\033[u", strlen("\033[u"));
    tui_redraw_clock();
    rrui_render_flush();
    tui_render_unlock();
@@ -755,7 +845,10 @@ void tui_redraw_statusline(void) {
 
 void tui_redraw_clock(void) {
    tui_render_lock();
-   if(rrui_tui_modal_active()){tui_render_unlock();return;}
+   if (rrui_tui_modal_active()) {
+      tui_render_unlock();
+      return;
+   }
 
    if (!tui_is_enabled || (tui_active_window() && tui_active_window()->view_full_height)) {
       tui_render_unlock();
@@ -770,17 +863,17 @@ void tui_redraw_clock(void) {
    localtime_r(&t, &tm);
 
    // Move cursor to second-to-last row, far-right minus visible width + 1
-   int clock_visible_len = (tui_over_ssh ? 7 : 10);   // [HH:MM] vs [HH:MM:SS]
-   int col = width - clock_visible_len;   // 0-based index for the first char
+   int clock_visible_len = (tui_over_ssh ? 7 : 10); // [HH:MM] vs [HH:MM:SS]
+   int col = width - clock_visible_len;             // 0-based index for the first char
 
    if (col > 0) {
       char clock_text[32];
-      strftime(clock_text,sizeof(clock_text),tui_over_ssh?"[%H:%M]":"[%H:%M:%S]",&tm);
-      rrui_render_write("\033[s",strlen("\033[s"));
-      rrui_render_printf("\033[%d;%dH",term_rows-1,col+1);
-      rrui_tui_theme_style(RRUI_THEME_ACCENT,RRUI_THEME_HEADER);
-      rrui_render_write(clock_text,strlen(clock_text));
-      rrui_render_write("\033[0m\033[u",strlen("\033[0m\033[u"));
+      strftime(clock_text, sizeof(clock_text), tui_over_ssh ? "[%H:%M]" : "[%H:%M:%S]", &tm);
+      rrui_render_write("\033[s", strlen("\033[s"));
+      rrui_render_printf("\033[%d;%dH", term_rows - 1, col + 1);
+      rrui_tui_theme_style(RRUI_THEME_ACCENT, RRUI_THEME_HEADER);
+      rrui_render_write(clock_text, strlen(clock_text));
+      rrui_render_write("\033[0m\033[u", strlen("\033[0m\033[u"));
    }
    rrui_render_flush();
    tui_render_unlock();
@@ -911,7 +1004,7 @@ char *tui_render_string(dict *data, const char *title, const char *fmt, ...) {
    free(processed);
    free(expanded);
 
-   return colorized;            // caller must free
+   return colorized; // caller must free
 }
 
 void tui_window_update_topline(const char *line) {
@@ -925,7 +1018,7 @@ void tui_window_update_topline(const char *line) {
    // Move cursor to the top-left
    rrui_render_printf("\033[1;1H");
 
-   tui_print_topline(line,term_cols);
+   tui_print_topline(line, term_cols);
 
    // Make sure output is flushed
    rrui_render_flush();
@@ -998,7 +1091,10 @@ static void ansi_copy_columns(const char *text, int columns, char *out, size_t o
 
 void tui_update_input_line(void) {
    tui_render_lock();
-   if(rrui_tui_modal_active()){tui_render_unlock();return;}
+   if (rrui_tui_modal_active()) {
+      tui_render_unlock();
+      return;
+   }
 
    if (!tui_is_enabled) {
       tui_render_unlock();
@@ -1028,11 +1124,11 @@ void tui_update_input_line(void) {
    if (tui_cursor_pos > tui_input_len) {
       tui_cursor_pos = tui_input_len;
    }
-   int main_width=rrui_tui_chat_width(term_rows,term_cols,win->view_draw!=NULL);
-   bool framed=!win->view_draw&&term_rows>=9&&main_width>=20;
-   int input_row=framed?term_rows-3:term_rows;
-   int input_col=framed?2:1;
-   int width=framed?main_width-2:term_cols;
+   int main_width = rrui_tui_chat_width(term_rows, term_cols, win->view_draw != NULL);
+   bool framed = !win->view_draw && term_rows >= 9 && main_width >= 20;
+   int input_row = framed ? term_rows - 3 : term_rows;
+   int input_col = framed ? 2 : 1;
+   int width = framed ? main_width - 2 : term_cols;
    const char *prompt_title = prompt_renderer ? prompt_renderer(win) : NULL;
 
    if (!prompt_title) {
@@ -1044,11 +1140,13 @@ void tui_update_input_line(void) {
    char buf[2048];
    int buf_pos = 0;
    int screen_cols[tui_input_len + 1];
-   memset(screen_cols,0,sizeof(screen_cols)); // map input char -> screen column
+   memset(screen_cols, 0, sizeof(screen_cols)); // map input char -> screen column
    int cols = 0;
 
-   for (int i = 0 ; i < tui_input_len ; i++) {
-      if(buf_pos>(int)sizeof(buf)-64)break;
+   for (int i = 0; i < tui_input_len; i++) {
+      if (buf_pos > (int)sizeof(buf) - 64) {
+         break;
+      }
       unsigned char c = input_buf[i];
 
       switch (c) {
@@ -1098,7 +1196,7 @@ void tui_update_input_line(void) {
          }
       }
 
-      cols++;                   // each input char counts as 1 column
+      cols++; // each input char counts as 1 column
       screen_cols[i] = cols;
    }
 
@@ -1139,13 +1237,19 @@ void tui_update_input_line(void) {
    char *color_prompt = tui_colorize_string(prompt);
 
    // --- redraw line ---
-   rrui_render_printf("\033[%d;%dH",input_row,input_col);
-   rrui_tui_theme_style(RRUI_THEME_TEXT,RRUI_THEME_INPUT);
-   for(int j=0;j<width;j++)rrui_render_char(' ');
-   rrui_render_printf("\033[%d;%dH",input_row,input_col);
-   rrui_tui_theme_style(RRUI_THEME_TEXT,RRUI_THEME_INPUT);
-   if(prompt_len<width){surface_write(color_prompt,strlen(color_prompt),RRUI_THEME_INPUT);surface_write(slice,strlen(slice),RRUI_THEME_INPUT);}
-   else rrui_render_write("> ",strlen("> "));   // prompt includes space now
+   rrui_render_printf("\033[%d;%dH", input_row, input_col);
+   rrui_tui_theme_style(RRUI_THEME_TEXT, RRUI_THEME_INPUT);
+   for (int j = 0; j < width; j++) {
+      rrui_render_char(' ');
+   }
+   rrui_render_printf("\033[%d;%dH", input_row, input_col);
+   rrui_tui_theme_style(RRUI_THEME_TEXT, RRUI_THEME_INPUT);
+   if (prompt_len < width) {
+      surface_write(color_prompt, strlen(color_prompt), RRUI_THEME_INPUT);
+      surface_write(slice, strlen(slice), RRUI_THEME_INPUT);
+   } else {
+      rrui_render_write("> ", strlen("> ")); // prompt includes space now
+   }
 
    // if there's nothing typed by the user, skip forward one character, to leave
    // a space
@@ -1154,8 +1258,8 @@ void tui_update_input_line(void) {
    }
    // --- move cursor ---
    int cursor_screen = cursor_screen_pos - start_col + prompt_len;
-   rrui_tui_theme_style(RRUI_THEME_TEXT,RRUI_THEME_INPUT);
-   rrui_render_printf("\033[%d;%dH",input_row,input_col-1+CLAMP(cursor_screen,1,width));
+   rrui_tui_theme_style(RRUI_THEME_TEXT, RRUI_THEME_INPUT);
+   rrui_render_printf("\033[%d;%dH", input_row, input_col - 1 + CLAMP(cursor_screen, 1, width));
 
    free(color_prompt);
    free(colorized_line);

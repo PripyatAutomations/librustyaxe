@@ -9,62 +9,26 @@
 #include <stdbool.h>
 #include <string.h>
 
-const irc_cap_t irc_capabilities[] = {
-   {
-      "multi-prefix", "Server may send multiple nick prefixes (@+nick)"
-   },
-   {
-      "RUSTYRIG", "RustyRig extensions"
-   },
-   {
-      "sasl", "SASL authentication (PLAIN, EXTERNAL, etc.)"
-   },
-   {
-      "account-notify", "Notify when a user logs in/out of services"
-   },
-   {
-      "extended-join", "JOIN messages include account name and realname"
-   },
-   {
-      "away-notify", "Away/back status notifications"
-   },
-   {
-      "chghost", "Servers can change visible hostname"
-   },
-   {
-      "userhost-in-names", "NAMES list includes user@host"
-   },
-   {
-      "message-tags", "Arbitrary key=value tags on messages"
-   },
-   {
-      "echo-message", "Client sees its own PRIVMSG/NOTICE echoes"
-   },
-   {
-      "server-time", "Messages include server-time tag"
-   },
+const irc_cap_t irc_capabilities[] = {{"multi-prefix", "Server may send multiple nick prefixes (@+nick)"},
+                                      {"RUSTYRIG", "RustyRig extensions"},
+                                      {"sasl", "SASL authentication (PLAIN, EXTERNAL, etc.)"},
+                                      {"account-notify", "Notify when a user logs in/out of services"},
+                                      {"extended-join", "JOIN messages include account name and realname"},
+                                      {"away-notify", "Away/back status notifications"},
+                                      {"chghost", "Servers can change visible hostname"},
+                                      {"userhost-in-names", "NAMES list includes user@host"},
+                                      {"message-tags", "Arbitrary key=value tags on messages"},
+                                      {"echo-message", "Client sees its own PRIVMSG/NOTICE echoes"},
+                                      {"server-time", "Messages include server-time tag"},
 
-   // Older CAPABs from Unreal/Hybrid/Chary/etc.
-   {
-      "TS", "TimeStamp protocol"
-   },
-   {
-      "QS", "Quit storm protection"
-   },
-   {
-      "EX", "Channel ban exceptions"
-   },
-   {
-      "CHW", "Channel wallops"
-   },
-   {
-      "IE", "Invite exceptions"
-   },
+                                      // Older CAPABs from Unreal/Hybrid/Chary/etc.
+                                      {"TS", "TimeStamp protocol"},
+                                      {"QS", "Quit storm protection"},
+                                      {"EX", "Channel ban exceptions"},
+                                      {"CHW", "Channel wallops"},
+                                      {"IE", "Invite exceptions"},
 
-   {
-      NULL, NULL
-   }
-};
+                                      {NULL, NULL}};
 
 typedef struct irc_cap_state {
    const irc_conn_t *connection;
@@ -80,7 +44,7 @@ typedef struct irc_cap_state {
 static irc_cap_state_t *states;
 
 static irc_cap_state_t *state(const irc_conn_t *c, bool create) {
-   for (irc_cap_state_t *s = states ; s ; s = s->next) {
+   for (irc_cap_state_t *s = states; s; s = s->next) {
       if (s->connection == c) {
          return s;
       }
@@ -111,7 +75,7 @@ static irc_cap_state_t *state(const irc_conn_t *c, bool create) {
       strcpy(s->modes, "qaohv");
       strcpy(s->symbols, "~&@%+");
 
-      for (size_t i = 0 ; s->symbols[i] ; i++) {
+      for (size_t i = 0; s->symbols[i]; i++) {
          s->display[i][0] = s->symbols[i];
       }
 
@@ -124,7 +88,7 @@ static irc_cap_state_t *state(const irc_conn_t *c, bool create) {
 }
 
 void rustyirc_capabilities_clear(irc_conn_t *c) {
-   for (irc_cap_state_t **p = &states ; *p ; p = &(*p)->next) {
+   for (irc_cap_state_t **p = &states; *p; p = &(*p)->next) {
       if ((*p)->connection == c) {
          irc_cap_state_t *s = *p;
          *p = s->next;
@@ -141,7 +105,7 @@ void rustyirc_capabilities_clear(irc_conn_t *c) {
 
 void rustyirc_capabilities_shutdown(void) {
    while (states) {
-      rustyirc_capabilities_clear((irc_conn_t *) states->connection);
+      rustyirc_capabilities_clear((irc_conn_t *)states->connection);
    }
 }
 
@@ -163,7 +127,7 @@ const char *rustyirc_server_property(const irc_conn_t *c, const char *name) {
       return NULL;
    }
 
-   for (size_t i = 0 ;; i++) {
+   for (size_t i = 0;; i++) {
       key[i] = toupper((unsigned char)name[i]);
 
       if (!name[i]) {
@@ -200,7 +164,7 @@ size_t rustyirc_line_limit(const irc_conn_t *c) {
    }
    size_t limit = 0;
 
-   for (const unsigned char *p = (const unsigned char *)value ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)value; *p; p++) {
       if (!isdigit(*p)) {
          return 512;
       }
@@ -237,11 +201,9 @@ const char *rustyirc_modes_symbol(const irc_conn_t *c, const char *modes) {
    irc_cap_state_t *s = state(c, false);
    const char *order = s ? s->modes : "qaohv";
    /* Return stable single-character strings without global scratch state. */
-   static const char *display[] = {
-      "~", "&", "@", "%", "+"
-   };
+   static const char *display[] = {"~", "&", "@", "%", "+"};
 
-   for (size_t i = 0 ; order[i] ; i++) {
+   for (size_t i = 0; order[i]; i++) {
       if (strchr(modes, order[i])) {
          return s ? s->display[i] : display[i];
       }
@@ -258,7 +220,7 @@ bool rustyirc_mode_has_argument(const irc_conn_t *c, char mode, bool adding) {
    }
    unsigned group = 0;
 
-   for (const char *p = s ? s->chanmodes : "b,k,l,imnpst" ; *p ; p++) {
+   for (const char *p = s ? s->chanmodes : "b,k,l,imnpst"; *p; p++) {
       if (*p == ',') {
          group++;
       } else if (*p == mode) {
@@ -270,7 +232,7 @@ bool rustyirc_mode_has_argument(const irc_conn_t *c, char mode, bool adding) {
 }
 
 static bool sasl_configured(irc_conn_t *c) {
-   return(c->credentials.sasl_user[0] || !strcasecmp(c->credentials.sasl_mechanism, "EXTERNAL"));
+   return (c->credentials.sasl_user[0] || !strcasecmp(c->credentials.sasl_mechanism, "EXTERNAL"));
 }
 
 static void sasl_finish(irc_conn_t *c, irc_cap_state_t *s, const char *result) {
@@ -299,7 +261,7 @@ static void rustyirc_capabilities_poll_impl(irc_conn_t *c) {
 }
 
 static bool sasl_response(irc_conn_t *c) {
-   __typeof__(c->credentials) * server = &c->credentials;
+   __typeof__(c->credentials) *server = &c->credentials;
 
    if (!strcasecmp(server->sasl_mechanism, "EXTERNAL")) {
       return rustyirc_send(c, "AUTHENTICATE +");
@@ -314,11 +276,11 @@ static bool sasl_response(irc_conn_t *c) {
    char encoded[4 * ((sizeof(plain) + 2) / 3) + 1];
    size_t bytes = user + pass + 2, length = 0;
 
-   for (size_t i = 0 ; i < bytes ; i += 3) {
-      uint32_t value = (uint32_t) plain[i] << 16;
+   for (size_t i = 0; i < bytes; i += 3) {
+      uint32_t value = (uint32_t)plain[i] << 16;
 
       if (i + 1 < bytes) {
-         value |= (uint32_t) plain[i + 1] << 8;
+         value |= (uint32_t)plain[i + 1] << 8;
       }
 
       if (i + 2 < bytes) {
@@ -334,7 +296,7 @@ static bool sasl_response(irc_conn_t *c) {
    memset(plain, 0, sizeof(plain));
    bool sent = true;
 
-   for (size_t i = 0 ; sent && i < length ; i += 400) {
+   for (size_t i = 0; sent && i < length; i += 400) {
       sent = rustyirc_send(c, "AUTHENTICATE %.*s", (int)(length - i > 400 ? 400 : length - i), encoded + i);
    }
 
@@ -382,7 +344,7 @@ static void rustyirc_capabilities_message_impl(irc_conn_t *c, const irc_message_
 
    if (!strcmp(m->argv[0], "005")) {
       /* The last parameter is the human-readable ISUPPORT explanation. */
-      for (int i = 2 ; i < m->argc - 1 ; i++) {
+      for (int i = 2; i < m->argc - 1; i++) {
          const char *token = m->argv[i];
          char key[IRC_MSGLEN + 1];
          const char *name = token + (*token == '-');
@@ -392,7 +354,7 @@ static void rustyirc_capabilities_message_impl(irc_conn_t *c, const irc_message_
             continue;
          }
 
-         for (size_t j = 0 ; j < length ; j++) {
+         for (size_t j = 0; j < length; j++) {
             key[j] = toupper((unsigned char)name[j]);
          }
 
@@ -418,7 +380,7 @@ static void rustyirc_capabilities_message_impl(irc_conn_t *c, const irc_message_
                strcpy(s->symbols, end + 1);
                memset(s->display, 0, sizeof(s->display));
 
-               for (size_t j = 0 ; j < n ; j++) {
+               for (size_t j = 0; j < n; j++) {
                   s->display[j][0] = s->symbols[j];
                }
             }
@@ -462,7 +424,7 @@ static void rustyirc_capabilities_message_impl(irc_conn_t *c, const irc_message_
       }
       char *copy = strdup(m->argv[m->argc - 1]), *save = NULL;
 
-      for (char *token = copy ? strtok_r(copy, " ", &save) : NULL ; token ; token = strtok_r(NULL, " ", &save)) {
+      for (char *token = copy ? strtok_r(copy, " ", &save) : NULL; token; token = strtok_r(NULL, " ", &save)) {
          bool remove = *token == '-';
          const char *name = token + remove;
          size_t length = strcspn(name, "=");
@@ -533,7 +495,7 @@ static void rustyirc_capabilities_message_impl(irc_conn_t *c, const irc_message_
          }
       } else if (s->negotiating && (!strcasecmp(command, "ACK") || !strcasecmp(command, "NAK"))) {
          if (!strcasecmp(command, "ACK") && s->sasl_requested && !rustyirc_capability_enabled(c, "sasl")) {
-            return;             // Another requested capability may be acknowledged first.
+            return; // Another requested capability may be acknowledged first.
          }
 
          if (s->sasl_wait) {
@@ -554,10 +516,10 @@ static void rustyirc_capabilities_message_impl(irc_conn_t *c, const irc_message_
          }
       }
    } else if (!strcasecmp(m->argv[0], "CAPAB") && m->argc >= 2) {
-      for (int i = 1 ; i < m->argc ; i++) {
+      for (int i = 1; i < m->argc; i++) {
          char *copy = strdup(m->argv[i]), *save = NULL;
 
-         for (char *token = copy ? strtok_r(copy, " ", &save) : NULL ; token ; token = strtok_r(NULL, " ", &save)) {
+         for (char *token = copy ? strtok_r(copy, " ", &save) : NULL; token; token = strtok_r(NULL, " ", &save)) {
             bool remove = *token == '-';
             char *name = token + remove;
             char *value = strchr(name, '=');

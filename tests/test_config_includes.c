@@ -16,15 +16,17 @@ static bool typed_callback(const char *path, int line, const char *section, cons
    (void)section;
    (void)input;
 
-   return dict_add_int(cfg, "typed:int", 42) == 0 &&
-          dict_add_bool(cfg, "typed:bool", true) == 0 && dict_add_null(cfg, "typed:null") == 0 && dict_add_double(cfg, "typed:double", 3.5) == 0;
+   return dict_add_int(cfg, "typed:int", 42) == 0 && dict_add_bool(cfg, "typed:bool", true) == 0 && dict_add_null(cfg, "typed:null") == 0 &&
+          dict_add_double(cfg, "typed:double", 3.5) == 0;
 }
 
-#define CHECK(x) do { \
-           if (!(x)) { \
-              fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); failures++; \
-           } \
-} while (0)
+#define CHECK(x)                                                                                                                                               \
+   do {                                                                                                                                                        \
+      if (!(x)) {                                                                                                                                              \
+         fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x);                                                                                          \
+         failures++;                                                                                                                                           \
+      }                                                                                                                                                        \
+   } while (0)
 
 static void write_file(const char *path, const char *data) {
    FILE *fp = fopen(path, "w");
@@ -55,26 +57,32 @@ int main(void) {
    snprintf(nestedpath, sizeof(nestedpath), "%s/nested.cfg", dir);
 
    write_file(nestedpath, "[general]\nnested=yes\nfoo=nested\n");
-   write_file(subpath, "[general]\nbar=two\nfoo=extra\n" ".include nested.cfg\n" "[general]\nbar=again\n");
+   write_file(subpath, "[general]\nbar=two\nfoo=extra\n"
+                       ".include nested.cfg\n"
+                       "[general]\nbar=again\n");
    write_file(mainpath, "/*\n"
-      " * most settings go in [general]\n"
-      " * nested block commentary without an equals sign\n"
-      "\n"
-      " */\n"
-      "[general]\nfoo=first\n"
-      "/* .include missing-block.cfg */\n"
-      "/* beginning comment\n"
-      ".include missing-multiline.cfg\n"
-      "!include missing-optional.cfg\n"
-      "[general]\n"
-      "*/\n"
-      "// .include missing-slash.cfg\n"
-      "# .include missing-hash.cfg\n"
-      "; .include missing-semicolon.cfg\n"
-      "[general]\n"
-      "quoted=\"/* not a comment */\"\n"
-      "inline=before/* remove */after\n" ".include extra.cfg\n" "[general]\nlast=three\n" "[general-extra]\nshould-not-be-general=bad\n" "[general]\nend=ok\n"
-      "[typed-test]\nrun=yes\n");
+                        " * most settings go in [general]\n"
+                        " * nested block commentary without an equals sign\n"
+                        "\n"
+                        " */\n"
+                        "[general]\nfoo=first\n"
+                        "/* .include missing-block.cfg */\n"
+                        "/* beginning comment\n"
+                        ".include missing-multiline.cfg\n"
+                        "!include missing-optional.cfg\n"
+                        "[general]\n"
+                        "*/\n"
+                        "// .include missing-slash.cfg\n"
+                        "# .include missing-hash.cfg\n"
+                        "; .include missing-semicolon.cfg\n"
+                        "[general]\n"
+                        "quoted=\"/* not a comment */\"\n"
+                        "inline=before/* remove */after\n"
+                        ".include extra.cfg\n"
+                        "[general]\nlast=three\n"
+                        "[general-extra]\nshould-not-be-general=bad\n"
+                        "[general]\nend=ok\n"
+                        "[typed-test]\nrun=yes\n");
    CHECK(cfg_add_callback(NULL, "typed-test", typed_callback));
    dict *loaded = cfg_load(mainpath);
    CHECK(loaded != NULL);

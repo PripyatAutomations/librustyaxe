@@ -32,30 +32,43 @@ static const char *json_parse_value(const char *s, const char *path, dict *d, un
 /* Opt-in, reversible flattened key path encoding. Literal '.' and '\\'
  * within JSON object keys become '\.' and '\\' in a dict component. */
 static char *path_escape_component(const char *s) {
-   size_t n=strlen(s),extra=0;
-   for(size_t i=0;i<n;i++)if(s[i]=='.' || s[i]=='\\')extra++;
-   if(n>SIZE_MAX-extra-1)return NULL;
-   char *out=malloc(n+extra+1),*p=out;
-   if(!out)return NULL;
-   for(;*s;s++) {
-      if(*s=='.'||*s=='\\')*p++='\\';
-      *p++=*s;
+   size_t n = strlen(s), extra = 0;
+   for (size_t i = 0; i < n; i++) {
+      if (s[i] == '.' || s[i] == '\\') {
+         extra++;
+      }
    }
-   *p=0;
+   if (n > SIZE_MAX - extra - 1) {
+      return NULL;
+   }
+   char *out = malloc(n + extra + 1), *p = out;
+   if (!out) {
+      return NULL;
+   }
+   for (; *s; s++) {
+      if (*s == '.' || *s == '\\') {
+         *p++ = '\\';
+      }
+      *p++ = *s;
+   }
+   *p = 0;
    return out;
 }
-static char *path_unescape_component(const char *s,size_t n) {
-   char *out=malloc(n+1),*p=out;
-   if(!out)return NULL;
-   for(size_t i=0;i<n;i++) {
-      if(s[i]=='\\') {
-         if(++i>=n || (s[i]!='\\' && s[i]!='.')) {
-            free(out);return NULL;
+static char *path_unescape_component(const char *s, size_t n) {
+   char *out = malloc(n + 1), *p = out;
+   if (!out) {
+      return NULL;
+   }
+   for (size_t i = 0; i < n; i++) {
+      if (s[i] == '\\') {
+         if (++i >= n || (s[i] != '\\' && s[i] != '.')) {
+            free(out);
+            return NULL;
          }
       }
-      *p++=s[i];
+      *p++ = s[i];
    }
-   *p=0;
+   *p = 0;
    return out;
 }
 
@@ -176,8 +189,8 @@ static const char *json_parse_obj(const char *s, const char *path, dict *d, unsi
          goto fail;
       }
 
-      char *component=escaped?path_escape_component(key):NULL;
-      char *newpath = path_append(path,escaped?component:key,!escaped);
+      char *component = escaped ? path_escape_component(key) : NULL;
+      char *newpath = path_append(path, escaped ? component : key, !escaped);
       free(component);
       free(key);
 
@@ -272,7 +285,7 @@ char *json_escape(const char *s) {
    char *p = out;
    *p++ = '"';
 
-   for (size_t i = 0 ; i < len ; i++) {
+   for (size_t i = 0; i < len; i++) {
       unsigned char c = (unsigned char)s[i];
 
       switch (c) {
@@ -335,7 +348,7 @@ static bool json_hex4(const char *p, const char *end, unsigned *code) {
    }
    *code = 0;
 
-   for (unsigned i = 0 ; i < 4 ; i++) {
+   for (unsigned i = 0; i < 4; i++) {
       unsigned char c = p[i];
       unsigned digit;
 
@@ -489,7 +502,7 @@ static json_node *json_make_node(const char *key) {
 }
 
 static json_node *find_child(json_node *parent, const char *key) {
-   for (json_node *c = parent->child ; c ; c = c->next) {
+   for (json_node *c = parent->child; c; c = c->next) {
       if (!strcmp(c->key, key)) {
          return c;
       }
@@ -533,9 +546,7 @@ static int json_insert(json_node *root, const char *fullkey, const dict_value_t 
       }
 
       case VAL_CHAR: {
-         char str[2] = {
-            v->c, '\0'
-         };
+         char str[2] = {v->c, '\0'};
          jsonval = json_escape(str);
          break;
       }
@@ -612,26 +623,45 @@ static int json_insert(json_node *root, const char *fullkey, const dict_value_t 
       return -1;
    }
 
-   json_node *cur=root;
-   if(escaped) {
-      const char *part=fullkey,*p=fullkey;
-      for(;;p++) {
-         if(*p=='\\' && p[1]) {p++;continue;}
-         if(*p!='.' && *p)continue;
-         char *name=path_unescape_component(part,(size_t)(p-part));
-         if(!name || !*name){free(name);free(jsonval);free(tmp);return -1;}
-         cur=find_child(cur,name);
+   json_node *cur = root;
+   if (escaped) {
+      const char *part = fullkey, *p = fullkey;
+      for (;; p++) {
+         if (*p == '\\' && p[1]) {
+            p++;
+            continue;
+         }
+         if (*p != '.' && *p) {
+            continue;
+         }
+         char *name = path_unescape_component(part, (size_t)(p - part));
+         if (!name || !*name) {
+            free(name);
+            free(jsonval);
+            free(tmp);
+            return -1;
+         }
+         cur = find_child(cur, name);
          free(name);
-         if(!cur){free(jsonval);free(tmp);return -1;}
-         if(!*p)break;
-         part=p+1;
+         if (!cur) {
+            free(jsonval);
+            free(tmp);
+            return -1;
+         }
+         if (!*p) {
+            break;
+         }
+         part = p + 1;
       }
    } else {
-      char *saveptr=NULL;
-      for(char *tok=strtok_r(tmp,".",&saveptr);tok;
-          tok=strtok_r(NULL,".",&saveptr)) {
-         cur=find_child(cur,tok);
-         if(!cur){free(jsonval);free(tmp);return -1;}
+      char *saveptr = NULL;
+      for (char *tok = strtok_r(tmp, ".", &saveptr); tok; tok = strtok_r(NULL, ".", &saveptr)) {
+         cur = find_child(cur, tok);
+         if (!cur) {
+            free(jsonval);
+            free(tmp);
+            return -1;
+         }
       }
    }
    free(cur->value);
@@ -711,7 +741,7 @@ static void dump_json(json_node *n, sbuf *out) {
 
    sbuf_putc(out, '{');
 
-   for (json_node *c = n->child ; c ; c = c->next) {
+   for (json_node *c = n->child; c; c = c->next) {
       char *key = json_escape(c->key);
 
       if (key) {
@@ -749,17 +779,13 @@ static void free_json(json_node *n) {
    }
 }
 
-static char *dict2json_internal(dict *d,bool escaped) {
+static char *dict2json_internal(dict *d, bool escaped) {
    const char *key;
    dict_value_t val;
    val_type_t type;
    int rank = 0;
-   json_node root = {
-      0
-   };
-   sbuf out = {
-      0
-   };
+   json_node root = {0};
+   sbuf out = {0};
 
    if (!d) {
       return NULL;
@@ -787,8 +813,12 @@ static char *dict2json_internal(dict *d,bool escaped) {
    return out.buf;
 }
 
-char *dict2json(dict *d) {return dict2json_internal(d,false);}
-char *dict2json_escaped(dict *d) {return dict2json_internal(d,true);}
+char *dict2json(dict *d) {
+   return dict2json_internal(d, false);
+}
+char *dict2json_escaped(dict *d) {
+   return dict2json_internal(d, true);
+}
 void dict_import_va(dict *d, int first_type, va_list ap) {
    int type = first_type;
 
@@ -1073,7 +1103,7 @@ fail:
    return NULL;
 }
 
-static dict *json2dict_internal(const char *json,bool escaped) {
+static dict *json2dict_internal(const char *json, bool escaped) {
    if (!json || *json == '\0') {
       return NULL;
    }
@@ -1098,10 +1128,10 @@ static dict *json2dict_internal(const char *json,bool escaped) {
 }
 
 dict *json2dict(const char *json) {
-   return json2dict_internal(json,false);
+   return json2dict_internal(json, false);
 }
 dict *json2dict_escaped(const char *json) {
-   return json2dict_internal(json,true);
+   return json2dict_internal(json, true);
 }
 void json_parse_and_flatten(const char *json, dict *dptr) {
    if (!json || !dptr) {

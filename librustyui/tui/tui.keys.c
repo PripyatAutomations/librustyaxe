@@ -23,7 +23,7 @@
 #include <librustyui/tui.h>
 #include <librustyui/tui.workspace.h>
 #include "termkey.h"
-extern bool rrui_tui_key(TermKey *,const TermKeyKey *);
+extern bool rrui_tui_key(TermKey *, const TermKeyKey *);
 #include <glib.h>
 #include <glib-unix.h>
 #include <fcntl.h>
@@ -128,7 +128,7 @@ int handle_pgup(int count, int key) {
    if (!w) {
       return 0;
    }
-   int page = tui_rows() - 3;   // screen minus status+input
+   int page = tui_rows() - 3; // screen minus status+input
 
    if (page < 1) {
       page = 1;
@@ -151,7 +151,7 @@ int handle_pgdn(int count, int key) {
    }
 
    if (w->scroll_offset - page < 0) {
-      w->scroll_offset = 0;     // stop at bottom of buffer
+      w->scroll_offset = 0; // stop at bottom of buffer
    } else {
       w->scroll_offset -= page;
    }
@@ -249,21 +249,17 @@ bool tui_hotkey_register(unsigned key, unsigned modifiers, tui_hotkey_cb_t callb
       return false;
    }
 
-   for (unsigned i = 0 ; i < TUI_HOTKEY_MAX ; i++) {
+   for (unsigned i = 0; i < TUI_HOTKEY_MAX; i++) {
       if (hotkeys[i].callback && hotkeys[i].key == key && hotkeys[i].modifiers == modifiers) {
-         hotkeys[i] = (struct tui_hotkey_binding) {
-            key, modifiers, callback, user_data
-         };
+         hotkeys[i] = (struct tui_hotkey_binding){key, modifiers, callback, user_data};
 
          return true;
       }
    }
 
-   for (unsigned i = 0 ; i < TUI_HOTKEY_MAX ; i++) {
+   for (unsigned i = 0; i < TUI_HOTKEY_MAX; i++) {
       if (!hotkeys[i].callback) {
-         hotkeys[i] = (struct tui_hotkey_binding) {
-            key, modifiers, callback, user_data
-         };
+         hotkeys[i] = (struct tui_hotkey_binding){key, modifiers, callback, user_data};
 
          return true;
       }
@@ -273,7 +269,7 @@ bool tui_hotkey_register(unsigned key, unsigned modifiers, tui_hotkey_cb_t callb
 }
 
 bool tui_hotkey_unregister(unsigned key, unsigned modifiers, tui_hotkey_cb_t callback, void *user_data) {
-   for (unsigned i = 0 ; i < TUI_HOTKEY_MAX ; i++) {
+   for (unsigned i = 0; i < TUI_HOTKEY_MAX; i++) {
       if (hotkeys[i].callback == callback && hotkeys[i].user_data == user_data && hotkeys[i].key == key && hotkeys[i].modifiers == modifiers) {
          hotkeys[i].callback = NULL;
 
@@ -285,7 +281,7 @@ bool tui_hotkey_unregister(unsigned key, unsigned modifiers, tui_hotkey_cb_t cal
 }
 
 bool tui_hotkey_dispatch(tui_window_t *win, unsigned key, unsigned modifiers) {
-   for (unsigned i = 0 ; i < TUI_HOTKEY_MAX ; i++) {
+   for (unsigned i = 0; i < TUI_HOTKEY_MAX; i++) {
       if (hotkeys[i].callback && hotkeys[i].key == key && (modifiers & hotkeys[i].modifiers) == hotkeys[i].modifiers) {
          return hotkeys[i].callback(win, key, modifiers, hotkeys[i].user_data);
       }
@@ -333,7 +329,7 @@ void tui_keys_fini(void) {
       orig_stdin_flags = -1;
    }
 
-   for (int i = 0 ; i < history_count ; i++) {
+   for (int i = 0; i < history_count; i++) {
       free(input_history[i]);
       input_history[i] = NULL;
    }
@@ -357,15 +353,24 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
       if (res == TERMKEY_RES_AGAIN) {
          break; /* Paint already-dispatched keys before waiting for more bytes. */
       }
-      if (res != TERMKEY_RES_KEY) break;
-      /* Normalize alternate Home/End and Tab encodings before dispatch. */
-      if(key.type==TERMKEY_TYPE_KEYSYM){
-         if(key.code.sym==TERMKEY_SYM_FIND)key.code.sym=TERMKEY_SYM_HOME;
-         if(key.code.sym==TERMKEY_SYM_SELECT)key.code.sym=TERMKEY_SYM_END;
-      }else if(key.type==TERMKEY_TYPE_UNICODE&&key.code.codepoint=='\t'){
-         key.type=TERMKEY_TYPE_KEYSYM;key.code.sym=TERMKEY_SYM_TAB;
+      if (res != TERMKEY_RES_KEY) {
+         break;
       }
-      if (rrui_tui_key(tk,&key)) continue;
+      /* Normalize alternate Home/End and Tab encodings before dispatch. */
+      if (key.type == TERMKEY_TYPE_KEYSYM) {
+         if (key.code.sym == TERMKEY_SYM_FIND) {
+            key.code.sym = TERMKEY_SYM_HOME;
+         }
+         if (key.code.sym == TERMKEY_SYM_SELECT) {
+            key.code.sym = TERMKEY_SYM_END;
+         }
+      } else if (key.type == TERMKEY_TYPE_UNICODE && key.code.codepoint == '\t') {
+         key.type = TERMKEY_TYPE_KEYSYM;
+         key.code.sym = TERMKEY_SYM_TAB;
+      }
+      if (rrui_tui_key(tk, &key)) {
+         continue;
+      }
       tui_window_t *win = tui_active_window();
 
       if (!win) {
@@ -374,9 +379,8 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
       int handled = 0;
 
       /* Some terminals report Ctrl-Tab as a Unicode TAB with Ctrl, others as a special keysym. Support both encodings. */
-      if (key.type == TERMKEY_TYPE_UNICODE &&
-         key.code.codepoint == '\t' &&
-         (key.modifiers & TERMKEY_KEYMOD_CTRL) && !(key.modifiers & TERMKEY_KEYMOD_ALT) && tui_hotkey_dispatch(win, TERMKEY_SYM_TAB, key.modifiers)) {
+      if (key.type == TERMKEY_TYPE_UNICODE && key.code.codepoint == '\t' && (key.modifiers & TERMKEY_KEYMOD_CTRL) && !(key.modifiers & TERMKEY_KEYMOD_ALT) &&
+          tui_hotkey_dispatch(win, TERMKEY_SYM_TAB, key.modifiers)) {
          tui_redraw_request();
          continue;
       }
@@ -385,25 +389,28 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
          TermKeyMouseEvent ev;
          int button = 0, row = 0, col = 0;
 
-         if (termkey_interpret_mouse(tk,&key,&ev,&button,&row,&col)==TERMKEY_RES_KEY) {
-            if(win->view_mouse&&win->view_mouse(win,row,col,button,(int)ev,key.modifiers,win->view_data))
+         if (termkey_interpret_mouse(tk, &key, &ev, &button, &row, &col) == TERMKEY_RES_KEY) {
+            if (win->view_mouse && win->view_mouse(win, row, col, button, (int)ev, key.modifiers, win->view_data)) {
                tui_redraw_request();
-            else if(!win->view_draw&&ev==TERMKEY_MOUSE_PRESS&&(button==4||button==5)){
-               int width=rrui_tui_chat_width(tui_rows(),tui_cols(),false);
-               bool framed=tui_rows()>=9&&width>=20;
-               if(col<=width&&row>=(framed?3:2)&&row<(framed?tui_rows()-3:tui_rows()-1)){
-                  win->scroll_offset=MAX(0,win->scroll_offset+(button==4?3:-3));
+            } else if (!win->view_draw && ev == TERMKEY_MOUSE_PRESS && (button == 4 || button == 5)) {
+               int width = rrui_tui_chat_width(tui_rows(), tui_cols(), false);
+               bool framed = tui_rows() >= 9 && width >= 20;
+               if (col <= width && row >= (framed ? 3 : 2) && row < (framed ? tui_rows() - 3 : tui_rows() - 1)) {
+                  win->scroll_offset = MAX(0, win->scroll_offset + (button == 4 ? 3 : -3));
                   tui_redraw_request();
                }
             }
          }
-         continue;              /* Mouse input must never enter the command line. */
+         continue; /* Mouse input must never enter the command line. */
       }
 
       /* Structured tabs get first refusal on ordinary keys; preserve global Alt-window shortcuts so users can always leave the view. */
       if (win->view_key && !(key.modifiers & TERMKEY_KEYMOD_ALT) &&
-         win->view_key(win, key.type == TERMKEY_TYPE_UNICODE ? (unsigned)key.code.codepoint :
-         key.type == TERMKEY_TYPE_KEYSYM ? (unsigned)key.code.sym : 0, key.modifiers, win->view_data)) {
+          win->view_key(win,
+                        key.type == TERMKEY_TYPE_UNICODE  ? (unsigned)key.code.codepoint
+                        : key.type == TERMKEY_TYPE_KEYSYM ? (unsigned)key.code.sym
+                                                          : 0,
+                        key.modifiers, win->view_data)) {
          tui_redraw_request();
          continue;
       }
@@ -414,23 +421,19 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
          c = key.code.codepoint;
       } else if (key.type == TERMKEY_TYPE_KEYSYM) {
          switch (key.code.sym) {
-            case TERMKEY_SYM_BACKSPACE:
-            {
+            case TERMKEY_SYM_BACKSPACE: {
                c = 0x08;
                break;
             }
-            case TERMKEY_SYM_DELETE:
-            {
+            case TERMKEY_SYM_DELETE: {
                c = TERMKEY_SYM_DELETE;
                break;
             }
-            case TERMKEY_SYM_ENTER:
-            {
+            case TERMKEY_SYM_ENTER: {
                c = '\n';
                break;
             }
-            default:
-            {
+            default: {
                c = key.code.sym;
                break;
             }
@@ -449,8 +452,7 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
 
       if (key.type == TERMKEY_TYPE_KEYSYM) {
          switch (key.code.sym) {
-            case TERMKEY_SYM_ENTER:
-            {
+            case TERMKEY_SYM_ENTER: {
                if (key.modifiers & TERMKEY_KEYMOD_ALT) {
                   handled = tui_hotkey_dispatch(win, key.code.sym, key.modifiers);
                } else {
@@ -463,8 +465,7 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
                break;
             }
 
-            case TERMKEY_SYM_TAB:
-            {
+            case TERMKEY_SYM_TAB: {
                if (key.modifiers & TERMKEY_KEYMOD_CTRL) {
                   handled = tui_hotkey_dispatch(win, TERMKEY_SYM_TAB, key.modifiers);
                   break;
@@ -476,34 +477,29 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
                break;
             }
 
-            case TERMKEY_SYM_PAGEUP:
-            {
+            case TERMKEY_SYM_PAGEUP: {
                handled = handle_pgup(1, key.code.sym);
                break;
             }
 
-            case TERMKEY_SYM_PAGEDOWN:
-            {
+            case TERMKEY_SYM_PAGEDOWN: {
                handled = handle_pgdn(1, key.code.sym);
                break;
             }
 
-            case TERMKEY_SYM_HOME:
-            {
+            case TERMKEY_SYM_HOME: {
                tui_cursor_pos = 0;
                handled = 1;
                break;
             }
 
-            case TERMKEY_SYM_END:
-            {
+            case TERMKEY_SYM_END: {
                tui_cursor_pos = tui_input_len;
                handled = 1;
                break;
             }
 
-            case TERMKEY_SYM_LEFT:
-            {
+            case TERMKEY_SYM_LEFT: {
                if (key.modifiers & TERMKEY_KEYMOD_CTRL) {
                   // move cursor to start of previous word
                   while (tui_cursor_pos > 0 && input_buf[tui_cursor_pos - 1] == ' ') {
@@ -524,8 +520,7 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
                break;
             }
 
-            case TERMKEY_SYM_RIGHT:
-            {
+            case TERMKEY_SYM_RIGHT: {
                if (key.modifiers & TERMKEY_KEYMOD_CTRL) {
                   // move cursor to start of next word
                   while (tui_cursor_pos < tui_input_len && input_buf[tui_cursor_pos] != ' ') {
@@ -546,8 +541,7 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
                break;
             }
 
-            case TERMKEY_SYM_UP:
-            {
+            case TERMKEY_SYM_UP: {
                const char *prev = history_prev();
 
                if (prev) {
@@ -560,8 +554,7 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
                break;
             }
 
-            case TERMKEY_SYM_DOWN:
-            {
+            case TERMKEY_SYM_DOWN: {
                const char *next = history_next();
 
                if (next) {
@@ -573,8 +566,7 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
                handled = 1;
                break;
             }
-            default:
-            {
+            default: {
                if ((key.modifiers & TERMKEY_KEYMOD_ALT) && key.code.sym >= '0' && key.code.sym <= '9') {
                   handled = tui_window_swap(1, key.code.sym - '0');
                }
@@ -612,60 +604,53 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
          char insert = 0;
 
          switch (c) {
-            case '_':
-            {
-               insert = 0x1F;    // Underline (alternate)
+            case '_': {
+               insert = 0x1F; // Underline (alternate)
                break;
             }
             case 'A':
             case 'a':
-            case 0x01:         // Ctrl-A
+            case 0x01: // Ctrl-A
             {
                tui_cursor_pos = 0;
                handled = 1;
                break;
             }
             case 'B':
-            case 'b':
-            {
-               insert = 0x02;    // Bold
+            case 'b': {
+               insert = 0x02; // Bold
                break;
             }
             case 'C':
-            case 'c':
-            {
-               insert = 0x03;    // Color code
+            case 'c': {
+               insert = 0x03; // Color code
                break;
             }
             case 'E':
             case 'e':
-            case 0x05:         // Ctrl-E
+            case 0x05: // Ctrl-E
             {
                tui_cursor_pos = tui_input_len;
                handled = 1;
                break;
             }
             case 'I':
-            case 'i':
-            {
-               insert = 0x1D;    // Italic
+            case 'i': {
+               insert = 0x1D; // Italic
                break;
             }
             case 'O':
-            case 'o':
-            {
-               insert = 0x0F;    // Reset
+            case 'o': {
+               insert = 0x0F; // Reset
                break;
             }
             case 'R':
-            case 'r':
-            {
-               insert = 0x16;    // Reverse (not well supported)
+            case 'r': {
+               insert = 0x16; // Reverse (not well supported)
                break;
             }
             case 'U':
-            case 'u':
-            {
+            case 'u': {
                tui_input_len = 0;
                tui_cursor_pos = 0;
                input_buf[0] = '\0';
@@ -674,7 +659,7 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
             }
             case 'W':
             case 'w':
-            case 0x17:         // Ctrl-W
+            case 0x17: // Ctrl-W
             {
                if (tui_cursor_pos > 0) {
                   int i = tui_cursor_pos - 1;
@@ -694,7 +679,7 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
             }
             case 'D':
             case 'd':
-            case 0x04:         // Ctrl-D: delete forward
+            case 0x04: // Ctrl-D: delete forward
             {
                if (tui_cursor_pos < tui_input_len) {
                   memmove(&input_buf[tui_cursor_pos], &input_buf[tui_cursor_pos + 1], tui_input_len - tui_cursor_pos);
@@ -705,7 +690,7 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
             }
             case 'K':
             case 'k':
-            case 0x0b:         // Ctrl-K: kill to end of line
+            case 0x0b: // Ctrl-K: kill to end of line
             {
                input_buf[tui_cursor_pos] = '\0';
                tui_input_len = tui_cursor_pos;
@@ -713,13 +698,11 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
                break;
             }
             case 'X':
-            case 'x':
-            {
+            case 'x': {
                // Switch to the next server
                break;
             }
-            case 0x08:
-            {
+            case 0x08: {
                // Ctrl-H
                if (tui_cursor_pos > 0) {
                   memmove(&input_buf[tui_cursor_pos - 1], &input_buf[tui_cursor_pos], tui_input_len - tui_cursor_pos + 1);
@@ -743,8 +726,7 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
       // --- Backspace / Delete / Enter ---
       if (!handled) {
          switch (c) {
-            case '\n':
-            {
+            case '\n': {
                handle_enter_key(win, 0);
                tui_input_len = tui_cursor_pos = 0;
                input_buf[0] = '\0';
@@ -752,8 +734,7 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
                break;
             }
             case 0x08:
-            case 0x7f:
-            {
+            case 0x7f: {
                if (tui_cursor_pos > 0) {
                   memmove(&input_buf[tui_cursor_pos - 1], &input_buf[tui_cursor_pos], tui_input_len - tui_cursor_pos + 1);
                   tui_cursor_pos--;
@@ -771,16 +752,14 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
             case '7':
             case '8':
             case '9':
-            case '0':
-            {
+            case '0': {
                if (key.modifiers & TERMKEY_KEYMOD_ALT) {
                   tui_window_swap(1, c);
                   handled = 1;
                }
                break;
             }
-            case TERMKEY_SYM_DELETE:
-            {
+            case TERMKEY_SYM_DELETE: {
                if (tui_cursor_pos < tui_input_len) {
                   memmove(&input_buf[tui_cursor_pos], &input_buf[tui_cursor_pos + 1], tui_input_len - tui_cursor_pos);
                   tui_input_len--;
@@ -802,7 +781,9 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
       }
 
       // --- Redraw after any modification ---
-      if (handled) tui_redraw_request();
+      if (handled) {
+         tui_redraw_request();
+      }
    }
    /* Coalesce the input batch into one frame, not the next clock tick. */
    tui_redraw_if_pending();

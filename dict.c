@@ -36,7 +36,7 @@
 #define DICT_MIN_SZ 8
 
 /* Dummy pointer to reference deleted keys */
-#define DUMMY_PTR ( (void*)-1)
+#define DUMMY_PTR ((void *)-1)
 
 /* Used to hash further when handling collisions */
 #define PERTURB_SHIFT 5
@@ -66,7 +66,7 @@ static unsigned dict_hash_dobbs(const char *key) {
 
    len = strlen(key);
 
-   for (hash = 0, i = 0 ; i < len ; i++) {
+   for (hash = 0, i = 0; i < len; i++) {
       hash += (unsigned)key[i];
       hash += (hash << 10);
       hash ^= (hash >> 6);
@@ -155,7 +155,7 @@ static keypair *dict_lookup(dict *d, const char *key, unsigned hash) {
       freeslot = NULL;
    }
 
-   for (perturb = hash ;; perturb >>= PERTURB_SHIFT) {
+   for (perturb = hash;; perturb >>= PERTURB_SHIFT) {
       i = (i << 2) + i + perturb + 1;
       i &= (d->size - 1);
       ep = d->table + i;
@@ -308,97 +308,73 @@ static int dict_add_p(dict *d, const keypair *src) {
 
 /** Add an item to a dictionary by copying key/val into the dict. */
 int dict_add(dict *d, const char *key, const char *val) {
-   dict_value_t v = {
-      .s = val
-   };
+   dict_value_t v = {.s = val};
 
    return dict_store(d, key, VAL_STR, &v);
 }
 
 int dict_add_null(dict *d, const char *key) {
-   dict_value_t v = {
-      0
-   };
+   dict_value_t v = {0};
 
    return dict_store(d, key, VAL_NULL, &v);
 }
 
 int dict_add_char(dict *d, const char *key, char val) {
-   dict_value_t v = {
-      .c = val
-   };
+   dict_value_t v = {.c = val};
 
    return dict_store(d, key, VAL_CHAR, &v);
 }
 
 int dict_add_bool(dict *d, const char *key, bool val) {
-   dict_value_t v = {
-      .i = val ? 1 : 0
-   };
+   dict_value_t v = {.i = val ? 1 : 0};
 
    return dict_store(d, key, VAL_BOOL, &v);
 }
 
 int dict_add_int(dict *d, const char *key, int val) {
-   dict_value_t v = {
-      .i = val
-   };
+   dict_value_t v = {.i = val};
 
    return dict_store(d, key, VAL_INT, &v);
 }
 
 int dict_add_uint(dict *d, const char *key, unsigned int val) {
-   dict_value_t v = {
-      .ui = val
-   };
+   dict_value_t v = {.ui = val};
 
    return dict_store(d, key, VAL_UINT, &v);
 }
 
 int dict_add_long(dict *d, const char *key, long val) {
-   dict_value_t v = {
-      .l = val
-   };
+   dict_value_t v = {.l = val};
 
    return dict_store(d, key, VAL_LONG, &v);
 }
 
 int dict_add_ulong(dict *d, const char *key, unsigned long val) {
-   dict_value_t v = {
-      .ul = val
-   };
+   dict_value_t v = {.ul = val};
 
    return dict_store(d, key, VAL_ULONG, &v);
 }
 
 int dict_add_llong(dict *d, const char *key, long long val) {
-   dict_value_t v = {
-      .ll = val
-   };
+   dict_value_t v = {.ll = val};
 
    return dict_store(d, key, VAL_LLONG, &v);
 }
 
 int dict_add_ullong(dict *d, const char *key, unsigned long long val) {
-   dict_value_t v = {
-      .ull = val
-   };
+   dict_value_t v = {.ull = val};
 
    return dict_store(d, key, VAL_ULLONG, &v);
 }
 
 int dict_add_float(dict *d, const char *key, float val) {
-   dict_value_t v = {
-      .f = val
-   };
+   dict_value_t v = {.f = val};
 
    return dict_store(d, key, VAL_FLOAT, &v);
 }
 
 int dict_add_double(dict *d, const char *key, double val) {
-   dict_value_t v = {
-      .d = val
-   };
+   dict_value_t v = {.d = val};
 
    return dict_store(d, key, VAL_DOUBLE, &v);
 }
@@ -430,7 +406,7 @@ static int dict_resize(dict *d) {
    d->used = 0;
    d->fill = 0;
 
-   for (unsigned i = 0 ; i < oldsize ; i++) {
+   for (unsigned i = 0; i < oldsize; i++) {
       if (oldtable[i].key && oldtable[i].key != DUMMY_PTR) {
          if (dict_add_p(d, &oldtable[i]) != 0) {
             /*
@@ -446,7 +422,7 @@ static int dict_resize(dict *d) {
             d->used = 0;
             d->fill = 0;
 
-            for (unsigned j = 0 ; j < oldsize ; j++) {
+            for (unsigned j = 0; j < oldsize; j++) {
                if (oldtable[j].key) {
                   d->fill++;
 
@@ -496,7 +472,7 @@ void dict_free(dict *d) {
       return;
    }
 
-   for (i = 0 ; i < d->size ; i++) {
+   for (i = 0; i < d->size; i++) {
       if (d->table[i].key && d->table[i].key != DUMMY_PTR) {
          free((char *)d->table[i].key);
 
@@ -778,11 +754,7 @@ void dict_dump(dict *d, FILE *out) {
    }
 
    while ((rank = dict_enumerate_typed(d, rank, &key, &val, &type)) >= 0) {
-      keypair kp = {
-         .key = key,
-         .val = val,
-         .val_type = type
-      };
+      keypair kp = {.key = key, .val = val, .val_type = type};
 
       dict_dump_value(&kp, value, sizeof(value));
 
@@ -1344,7 +1316,7 @@ long long dict_get_llong(dict *d, const char *key, long long def) {
 }
 
 time_t dict_get_time_t(dict *d, const char *key, time_t def) {
-   return (time_t) dict_get_llong(d, key, (long long)def);
+   return (time_t)dict_get_llong(d, key, (long long)def);
 }
 
 unsigned long long dict_get_ullong(dict *d, const char *key, unsigned long long def) {
@@ -1566,7 +1538,7 @@ const char *dict_get_exp(dict *d, const char *key) {
    strlcpy(buf, p, MAX_CFG_EXP_STRLEN);
    buf[MAX_CFG_EXP_STRLEN - 1] = '\0';
 
-   for (int depth = 0 ; depth < MAX_CFG_EXP_RECURSION ; depth++) {
+   for (int depth = 0; depth < MAX_CFG_EXP_RECURSION; depth++) {
       char tmp[MAX_CFG_EXP_STRLEN];
       char *dst = tmp;
       const char *src = buf;
@@ -1607,7 +1579,7 @@ const char *dict_get_exp(dict *d, const char *key) {
       *dst = '\0';
 
       if (!changed) {
-         break;                 // No more expansions
+         break; // No more expansions
       }
       strlcpy(buf, tmp, MAX_CFG_EXP_STRLEN);
       buf[MAX_CFG_EXP_STRLEN - 1] = '\0';
@@ -1701,11 +1673,7 @@ int dict_merge(dict *dst, dict *src) {
    }
 
    while ((rank = dict_enumerate_typed(src, rank, &key, &val, &type)) >= 0) {
-      keypair tmp = {
-         .key = key,
-         .val_type = type,
-         .val = val
-      };
+      keypair tmp = {.key = key, .val_type = type, .val = val};
 
       if (dict_copy_entry(dst, &tmp) != 0) {
          return -1;
@@ -1777,11 +1745,7 @@ dict *dict_diff(dict *a, dict *b) {
 
    while ((rank = dict_enumerate_typed(b, rank, &key, &val, &type)) >= 0) {
       keypair *old = dict_find_entry(a, key);
-      keypair cur = {
-         .key = key,
-         .val_type = type,
-         .val = val
-      };
+      keypair cur = {.key = key, .val_type = type, .val = val};
 
       if (!old || !dict_values_equal(old, &cur)) {
          if (dict_copy_entry(diff, &cur) != 0) {
@@ -1808,9 +1772,7 @@ dict *dict_diff(dict *a, dict *b) {
 }
 
 int dict_add_ptr(dict *d, const char *key, void *val) {
-   dict_value_t v = {
-      .p = val
-   };
+   dict_value_t v = {.p = val};
 
    return dict_store(d, key, VAL_PTR, &v);
 }

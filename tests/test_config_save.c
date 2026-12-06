@@ -17,12 +17,13 @@ static bool test_reload_callback(const char *key) {
    return true;
 }
 
-#define CHECK(cond) do { \
-           if (!(cond)) { \
-              fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
-              failures++; \
-           } \
-} while (0)
+#define CHECK(cond)                                                                                                                                            \
+   do {                                                                                                                                                        \
+      if (!(cond)) {                                                                                                                                           \
+         fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                                                                       \
+         failures++;                                                                                                                                           \
+      }                                                                                                                                                        \
+   } while (0)
 
 static unsigned late_calls;
 static bool section_callback(const char *path, int line, const char *section, const char *input) {
@@ -55,8 +56,10 @@ int main(void) {
       CHECK(dict_add(cfg, "pipeline:pc16.rx", "appsrc ! sink") == 0);
       CHECK(dict_add(cfg, "site:gridsquare", "EM98") == 0);
       CHECK(dict_add(cfg, "callsign-lookup:use-qrz", "true") == 0);
-      CHECK(dict_add(cfg, "long-value", "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-         "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ" "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") == 0);
+      CHECK(dict_add(cfg, "long-value",
+                     "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                     "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                     "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") == 0);
       CHECK(cfg_save(cfg, path));
    }
 
@@ -102,7 +105,10 @@ int main(void) {
 
    if (manual) {
       fputs("[general]\nwrapped=first\\\n\t   second\\\n    third\n"
-         "tui.status-line=\\C04red \\Bbold\\B\\O\n" "theme.literal=\\\\C04\n" "path=C:\\Backup\n", manual);
+            "tui.status-line=\\C04red \\Bbold\\B\\O\n"
+            "theme.literal=\\\\C04\n"
+            "path=C:\\Backup\n",
+            manual);
       fclose(manual);
       dict *loaded = cfg_load(path);
       CHECK(loaded != NULL);
@@ -119,7 +125,7 @@ int main(void) {
    /* Every registered callback must remain reachable beyond the former 512 limit. */
    log_add_filter("cfg", LOG_CRIT);
 
-   for (unsigned i = 0 ; i < 520 ; i++) {
+   for (unsigned i = 0; i < 520; i++) {
       CHECK(cfg_add_callback(NULL, "unused", section_callback));
    }
 

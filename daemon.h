@@ -5,7 +5,7 @@
 // The software is not for sale. It is freely available, always.
 //
 // Licensed under MIT license, if built without mongoose or GPL if built with.
-#if     !defined(_daemon_h)
+#if !defined(_daemon_h)
 #define _daemon_h
 
 extern int daemonize(void);

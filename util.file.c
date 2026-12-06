@@ -30,7 +30,7 @@
 #endif
 
 bool file_exists(const char *path) {
-// Support for posix hosts
+   // Support for posix hosts
    struct stat sb;
    int rv = stat(path, &sb);
 
@@ -45,7 +45,7 @@ bool file_exists(const char *path) {
 }
 
 bool is_dir(const char *path) {
-// Support for posix hosts
+   // Support for posix hosts
    struct stat sb;
    int rv = stat(path, &sb);
 
@@ -120,7 +120,7 @@ bool mkdir_p(const char *path) {
       return false;
    }
 
-   for (char *p = work ;; p++) {
+   for (char *p = work;; p++) {
       bool separator = (*p == '/' || *p == '\\');
 
       if (*p != '\0' && !separator) {
@@ -283,7 +283,7 @@ char *expand_path(const char *path) {
 char *find_file_by_list(const char *files[], int file_count) {
    Log(LOG_CRAZY, "core", "%s: We have %d entries in set", __FUNCTION__, file_count);
 
-   for (int i = 0 ; i < file_count ; i++) {
+   for (int i = 0; i < file_count; i++) {
       if (files[i]) {
          char *fullpath = expand_path(files[i]);
 

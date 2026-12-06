@@ -47,9 +47,6 @@ extern void rustyirc_capabilities_poll(irc_conn_t *);
 // SPDX-License-Identifier: MIT
 /* RustyRig DCC AUDIO: v1 rig referrals, v2 peer microphone voice over RTP. */
 
-
-
-
 /* Complete CTCP payload, including delimiters. Caller owns returned string/dict. Decode produces the same media.subscribed fields as WebSocket, plus
  * parent-session. */
 char *rustyirc_dcc_audio_encode(const char *parent_session, dict *grant);
@@ -58,7 +55,6 @@ bool rustyirc_send_dcc_audio(irc_conn_t *client, const char *target, const char 
 /* Consume DCC AUDIO messages, emitting only valid private PRIVMSG/NOTICE offers. Invalid/public offers are consumed without exposing credentials in chat logs.
  */
 bool rustyirc_dcc_audio_message(irc_conn_t *client, const irc_message_t *message);
-
 
 bool rustyirc_process_message(irc_conn_t *, const char *);
 bool rustyirc_dispatch_message(irc_conn_t *, irc_message_t *);

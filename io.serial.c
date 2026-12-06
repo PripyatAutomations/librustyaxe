@@ -20,21 +20,24 @@
 #include <librustyaxe/io.serial.h>
 
 static bool baud_speed(unsigned baud, speed_t *speed) {
-#define RATE(n) case n: *speed = B ## n; return true
+#define RATE(n)                                                                                                                                                \
+   case n:                                                                                                                                                     \
+      *speed = B##n;                                                                                                                                           \
+      return true
 
    switch (baud) {
-   RATE(0);
-   RATE(1200);
-   RATE(2400);
-   RATE(4800);
-   RATE(9600);
-   RATE(19200);
-   RATE(38400);
-   RATE(57600);
-   RATE(115200);
-   RATE(230400);
-   RATE(460800);
-   RATE(921600);
+      RATE(0);
+      RATE(1200);
+      RATE(2400);
+      RATE(4800);
+      RATE(9600);
+      RATE(19200);
+      RATE(38400);
+      RATE(57600);
+      RATE(115200);
+      RATE(230400);
+      RATE(460800);
+      RATE(921600);
       default: {
          errno = EINVAL;
 
@@ -71,8 +74,8 @@ bool rr_serial_settings_apply(int fd, const rr_serial_settings_t *s) {
    struct termios settings;
    speed_t rate;
 
-   if (!s || s->bits < 5 || s->bits > 8 || s->stops < 1 || s->stops > 2 ||
-      (s->parity != 'n' && s->parity != 'e' && s->parity != 'o') || !baud_speed(s->baud, &rate) || tcgetattr(fd, &settings)) {
+   if (!s || s->bits < 5 || s->bits > 8 || s->stops < 1 || s->stops > 2 || (s->parity != 'n' && s->parity != 'e' && s->parity != 'o') ||
+       !baud_speed(s->baud, &rate) || tcgetattr(fd, &settings)) {
       return false;
    }
    char mode[4];
@@ -89,9 +92,7 @@ bool rr_serial_settings_apply(int fd, const rr_serial_settings_t *s) {
 #ifdef CRTSCTS
    settings.c_cflag &= ~CRTSCTS;
 #endif
-   static const tcflag_t bits[] = {
-      CS5, CS6, CS7, CS8
-   };
+   static const tcflag_t bits[] = {CS5, CS6, CS7, CS8};
    settings.c_cflag |= bits[s->bits - 5] | CLOCAL | CREAD;
 
    if (s->parity != 'n') {
@@ -118,12 +119,10 @@ bool rr_serial_settings_read(int fd, rr_serial_settings_t *s) {
       return false;
    }
    speed_t rate = cfgetospeed(&settings);
-   const unsigned rates[] = {
-      0, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600
-   };
+   const unsigned rates[] = {0, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600};
    bool found = false;
 
-   for (unsigned i = 0 ; i < sizeof(rates) / sizeof(rates[0]) ; i++) {
+   for (unsigned i = 0; i < sizeof(rates) / sizeof(rates[0]); i++) {
       speed_t test;
 
       if (baud_speed(rates[i], &test) && test == rate) {
@@ -257,7 +256,7 @@ bool rr_nmea_valid(const char *line) {
    }
    unsigned checksum = 0;
 
-   for (const char *p = line + 1 ; p < end ; p++) {
+   for (const char *p = line + 1; p < end; p++) {
       if ((unsigned char)*p < 32 || (unsigned char)*p > 126) {
          return false;
       }
@@ -268,9 +267,9 @@ bool rr_nmea_valid(const char *line) {
 }
 
 static void nmea_angle(int32_t angle, unsigned width, char *out, size_t capacity) {
-   uint32_t absolute = angle < 0 ? -(int64_t) angle : angle;
+   uint32_t absolute = angle < 0 ? -(int64_t)angle : angle;
    unsigned degrees = absolute / 10000000;
-   uint64_t minutes = ((uint64_t) (absolute % 10000000) * 60 + 5) / 10;
+   uint64_t minutes = ((uint64_t)(absolute % 10000000) * 60 + 5) / 10;
 
    if (minutes == 60000000) {
       degrees++;
@@ -299,7 +298,7 @@ size_t rr_nmea_rmc(int32_t latitude, int32_t longitude, uint8_t flags, time_t ut
       nmea_angle(latitude, 2, lat, sizeof(lat));
       nmea_angle(longitude, 3, lon, sizeof(lon));
       len = snprintf(out, capacity, "$GPRMC,%s,A,%s,%c,%s,%c,0.0,,%s,,,%c", time_text, lat, latitude < 0 ? 'S' : 'N', lon, longitude < 0 ? 'W' : 'E', date_text,
-         flags & 2 ? 'M' : 'A');
+                     flags & 2 ? 'M' : 'A');
    } else {
       len = snprintf(out, capacity, "$GPRMC,%s,V,,,,,0.0,,%s,,,N", time_text, date_text);
    }
@@ -309,7 +308,7 @@ size_t rr_nmea_rmc(int32_t latitude, int32_t longitude, uint8_t flags, time_t ut
    }
    unsigned nmea_checksum = 0;
 
-   for (int i = 1 ; i < len ; i++) {
+   for (int i = 1; i < len; i++) {
       nmea_checksum ^= (unsigned char)out[i];
    }
 
@@ -342,16 +341,16 @@ int rr_serial_pty_open(const char *path, const rr_serial_settings_t *settings, i
 
    return fd;
 failed: {
-      int error = errno;
+   int error = errno;
 
-      if (hold >= 0) {
-         close(hold);
-      }
-      close(fd);
-      errno = error;
-
-      return -1;
+   if (hold >= 0) {
+      close(hold);
    }
+   close(fd);
+   errno = error;
+
+   return -1;
+}
 }
 
 void rr_serial_pty_close(int fd, int keeper, const char *path, const char *slave) {

@@ -61,11 +61,11 @@ char *rr_find_module(const char *name) {
    char *tmp = NULL;
    /* Shared audio backends are not UI/server plugins. The same installed
     * modules are reusable by either process, with a separate trusted dir. */
-   if(name && !strncmp(name,"librustyaxe-",12)) {
-      char *shared=cfg_get_path("path.audio-modules");
-      if(shared && *shared) {
-         char *candidate=concat_path(shared,name,strstr(name,".so")?NULL:"so");
-         if(access(candidate,R_OK)==0) {
+   if (name && !strncmp(name, "librustyaxe-", 12)) {
+      char *shared = cfg_get_path("path.audio-modules");
+      if (shared && *shared) {
+         char *candidate = concat_path(shared, name, strstr(name, ".so") ? NULL : "so");
+         if (access(candidate, R_OK) == 0) {
             free(cpath);
             free(shared);
             return candidate;
@@ -90,17 +90,20 @@ char *rr_find_module(const char *name) {
 }
 
 bool rr_autoload_optional_module(const char *name) {
-   if(!name || !*name || strncmp(name,"librustyaxe-",12))return false;
-   const char *option=cfg_modules_options(name);
-   if(option && (!strcmp(option,"noload") || !strcmp(option,"off") ||
-                 !strcmp(option,"disabled"))) {
-      Log(LOG_INFO,"module","Optional backend %s disabled by [modules]",name);
+   if (!name || !*name || strncmp(name, "librustyaxe-", 12)) {
       return false;
    }
-   char *path=rr_find_module(name);
-   bool available=path && access(path,R_OK)==0;
+   const char *option = cfg_modules_options(name);
+   if (option && (!strcmp(option, "noload") || !strcmp(option, "off") || !strcmp(option, "disabled"))) {
+      Log(LOG_INFO, "module", "Optional backend %s disabled by [modules]", name);
+      return false;
+   }
+   char *path = rr_find_module(name);
+   bool available = path && access(path, R_OK) == 0;
    free(path);
-   if(!available)return false;
+   if (!available) {
+      return false;
+   }
    return rr_load_module(name);
 }
 
@@ -197,7 +200,7 @@ void *rr_find_loaded_module(const char *name) {
       return NULL;
    }
 
-   for (rr_module_t *mp = modules ; mp ; mp = mp->next) {
+   for (rr_module_t *mp = modules; mp; mp = mp->next) {
       if (mp->mod_name && !strcmp(mp->mod_name, name)) {
          return mp;
       }

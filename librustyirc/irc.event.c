@@ -16,7 +16,7 @@ void rustyirc_emit_message(const char *event, irc_conn_t *cptr, const irc_messag
    dict_add(d, "msg.prefix", mp->prefix ? mp->prefix : "");
    dict_add_int(d, "msg.argc", mp->argc);
 
-   for (int i = 0 ; i < mp->argc ; i++) {
+   for (int i = 0; i < mp->argc; i++) {
       char key[32];
       snprintf(key, sizeof(key), "msg.arg%d", i);
       dict_add(d, key, mp->argv[i]);

@@ -64,7 +64,7 @@ static uint64_t event_profile_clock_us(void) {
    struct timespec now;
    clock_gettime(CLOCK_MONOTONIC, &now);
 
-   return (uint64_t) now.tv_sec * 1000000ull + (uint64_t) now.tv_nsec / 1000ull;
+   return (uint64_t)now.tv_sec * 1000000ull + (uint64_t)now.tv_nsec / 1000ull;
 }
 
 typedef struct {
@@ -275,14 +275,15 @@ void event_profile_dump(void) {
    free(uptime);
    size_t limit = used < 32 ? used : 32;
 
-   for (size_t i = 0 ; i < limit ; i++) {
-      report_ok = report_ok
-         && profile_report_append(&report, &report_len, &report_capacity,
-         "\n%s n=%llu bytes=%llu in=%llu avg=%.1fus max=%lluus def=%llu/%llu avg=%.1fus max=%lluus wait=%.1f/%.0fus", rows[i].event, (unsigned long long)rows[i]
-         .count, (unsigned long long)rows[i].bytes, (unsigned long long)rows[i].inline_calls, rows[i].inline_calls ? (double)rows[i].inline_us / rows[i].
-         inline_calls : 0.0, (unsigned long long)rows[i].inline_max_us, (unsigned long long)rows[i].completed, (unsigned long long)rows[i].queued, rows[i].
-         completed ? (double)rows[i].deferred_us / rows[i].completed : 0.0, (unsigned long long)rows[i].deferred_max_us, rows[i].completed ? (double)rows[i].
-         queue_wait_us / rows[i].completed : 0.0, (double)rows[i].queue_wait_max_us);
+   for (size_t i = 0; i < limit; i++) {
+      report_ok = report_ok &&
+                  profile_report_append(&report, &report_len, &report_capacity,
+                                        "\n%s n=%llu bytes=%llu in=%llu avg=%.1fus max=%lluus def=%llu/%llu avg=%.1fus max=%lluus wait=%.1f/%.0fus",
+                                        rows[i].event, (unsigned long long)rows[i].count, (unsigned long long)rows[i].bytes,
+                                        (unsigned long long)rows[i].inline_calls, rows[i].inline_calls ? (double)rows[i].inline_us / rows[i].inline_calls : 0.0,
+                                        (unsigned long long)rows[i].inline_max_us, (unsigned long long)rows[i].completed, (unsigned long long)rows[i].queued,
+                                        rows[i].completed ? (double)rows[i].deferred_us / rows[i].completed : 0.0, (unsigned long long)rows[i].deferred_max_us,
+                                        rows[i].completed ? (double)rows[i].queue_wait_us / rows[i].completed : 0.0, (double)rows[i].queue_wait_max_us);
    }
 
    if (report_ok) {
@@ -290,7 +291,7 @@ void event_profile_dump(void) {
    }
    free(report);
 
-   for (size_t i = 0 ; i < used ; i++) {
+   for (size_t i = 0; i < used; i++) {
       free(rows[i].event);
    }
 
@@ -380,7 +381,7 @@ bool event_domain_register(const char *name, event_dispatch_t dispatch, void *us
       return false;
    }
 
-   for (event_domain_t *d = event_domains ; d ; d = d->next) {
+   for (event_domain_t *d = event_domains; d; d = d->next) {
       if (!strcmp(d->name, name)) {
          pthread_mutex_unlock(&event_lock);
 
@@ -417,7 +418,7 @@ bool event_domain_unregister(const char *name) {
    event_domain_t *d = *cursor;
 
    /* Every listener snapshots the dispatcher, so the domain cannot disappear while either message or ordinary event listeners still use it. */
-   for (owned_message_listener_t *l = message_listeners ; l ; l = l->next) {
+   for (owned_message_listener_t *l = message_listeners; l; l = l->next) {
       if (l->domain && !strcmp(l->domain, d->name)) {
          pthread_mutex_unlock(&event_lock);
 
@@ -435,7 +436,7 @@ bool event_domain_unregister(const char *name) {
       }
       event_entry_t *entry = value.p;
 
-      for (size_t i = 0 ; i < entry->listener_count ; ++i) {
+      for (size_t i = 0; i < entry->listener_count; ++i) {
          event_listener_t *listener = &entry->listeners[i];
 
          if (listener->dispatch == d->dispatch && listener->dispatch_user == d->user) {
@@ -445,7 +446,7 @@ bool event_domain_unregister(const char *name) {
          }
       }
 
-      for (size_t i = 0 ; i < entry->binary_listener_count ; ++i) {
+      for (size_t i = 0; i < entry->binary_listener_count; ++i) {
          event_binary_listener_t *listener = &entry->binary_listeners[i];
 
          if (listener->dispatch == d->dispatch && listener->dispatch_user == d->user) {
@@ -473,7 +474,7 @@ rr_event_token_t event_on_domain_token(const char *event, event_cb_t cb, void *u
    void *dispatcher_user = NULL;
    pthread_mutex_lock(&event_lock);
 
-   for (event_domain_t *d = event_domains ; d ; d = d->next) {
+   for (event_domain_t *d = event_domains; d; d = d->next) {
       if (!strcmp(d->name, domain)) {
          dispatcher = d->dispatch;
          dispatcher_user = d->user;
@@ -496,7 +497,7 @@ rr_event_token_t event_on_domain_token(const char *event, event_cb_t cb, void *u
    event_entry_t *entry = event_get_or_create_locked(event);
 
    if (entry) {
-      for (size_t i = 0 ; i < entry->listener_count ; ++i) {
+      for (size_t i = 0; i < entry->listener_count; ++i) {
          event_listener_t *l = &entry->listeners[i];
 
          if (l->cb == cb && l->user == user && l->dispatch == dispatcher && l->dispatch_user == dispatcher_user) {
@@ -517,7 +518,7 @@ rr_event_token_t event_on_binary_domain_token(const char *event, event_binary_cb
    void *dispatch_user = NULL;
    pthread_mutex_lock(&event_lock);
 
-   for (event_domain_t *d = event_domains ; d ; d = d->next) {
+   for (event_domain_t *d = event_domains; d; d = d->next) {
       if (!strcmp(d->name, domain)) {
          dispatch = d->dispatch;
          dispatch_user = d->user;
@@ -553,9 +554,7 @@ rr_event_token_t event_on_message_domain_token(const char *name, rr_event_messag
    token->next = event_tokens;
    event_tokens = token;
    owned_message_listener_t *listener = xcalloc(1, sizeof(*listener));
-   *listener = (owned_message_listener_t) {
-      token, xstrdup(domain), cb, user, d->dispatch, d->user, message_listeners
-   };
+   *listener = (owned_message_listener_t){token, xstrdup(domain), cb, user, d->dispatch, d->user, message_listeners};
    message_listeners = listener;
    pthread_mutex_unlock(&event_lock);
 
@@ -574,9 +573,7 @@ typedef struct {
 
 static void deliver_message(void *opaque) {
    pending_message_t *p = opaque;
-   const rr_event_message_t m = {
-      p->name, p->sender, p->payload, p->length, p->flags
-   };
+   const rr_event_message_t m = {p->name, p->sender, p->payload, p->length, p->flags};
    /* A queued event may outlive its subscription. Verify under the registry lock before invoking module code; draining the target loop is still required before
     * unloading callbacks already executing. */
    pthread_mutex_lock(&event_lock);
@@ -621,9 +618,7 @@ rr_event_token_t event_on_message_token(const char *name, rr_event_message_cb_t 
    token->next = event_tokens;
    event_tokens = token;
    owned_message_listener_t *listener = xcalloc(1, sizeof(*listener));
-   *listener = (owned_message_listener_t) {
-      token, NULL, cb, user, dispatch, dispatch_user, message_listeners
-   };
+   *listener = (owned_message_listener_t){token, NULL, cb, user, dispatch, dispatch_user, message_listeners};
    message_listeners = listener;
    pthread_mutex_unlock(&event_lock);
 
@@ -645,18 +640,16 @@ void event_emit_message(const rr_event_message_t *message) {
    size_t count = 0;
    pthread_mutex_lock(&event_lock);
 
-   for (owned_message_listener_t *l = message_listeners ; l ; l = l->next) {
+   for (owned_message_listener_t *l = message_listeners; l; l = l->next) {
       if (!strcmp(l->token->event, message->name)) {
          targets = xrealloc(targets, (count + 1) * sizeof(*targets));
-         targets[count++] = (target_t) {
-            l->cb, l->user, l->dispatch, l->dispatch_user, l->token
-         };
+         targets[count++] = (target_t){l->cb, l->user, l->dispatch, l->dispatch_user, l->token};
       }
    }
 
    pthread_mutex_unlock(&event_lock);
 
-   for (size_t i = 0 ; i < count ; i++) {
+   for (size_t i = 0; i < count; i++) {
       pending_message_t *p = xcalloc(1, sizeof(*p));
       p->cb = targets[i].cb;
       p->token = targets[i].token;
@@ -805,44 +798,55 @@ static void event_dispatch_binary_run(void *arg) {
  * subscriber of a given event kind. Hash the actual callback representation
  * so a slow GTK/core event can be traced to its owning consumer, without an
  * ISO C-invalid function->object-pointer cast or an ASLR-sensitive address. */
-static unsigned event_diagnostic_hash(const unsigned char *bytes,size_t count) {
-   unsigned hash=2166136261u;
-   for(size_t i=0;i<count;i++)hash=(hash^bytes[i])*16777619u;
+static unsigned event_diagnostic_hash(const unsigned char *bytes, size_t count) {
+   unsigned hash = 2166136261u;
+   for (size_t i = 0; i < count; i++) {
+      hash = (hash ^ bytes[i]) * 16777619u;
+   }
    return hash;
 }
-bool event_delivery_diagnostic(event_dispatch_fn_t fn,const void *arg,
-                               char *event_name,size_t event_name_size,
-                               unsigned *subscriber_id) {
-   if(event_name && event_name_size)event_name[0]='\0';
-   if(subscriber_id)*subscriber_id=0;
-   if(!arg || !event_name || !event_name_size)return false;
-   const char *event=NULL;
-   if(fn==deliver_message) {
-      const pending_message_t *p=arg;
-      event=p->name;
-      if(subscriber_id)*subscriber_id=event_diagnostic_hash(
-         (const unsigned char *)&p->cb,sizeof(p->cb));
-   } else if(fn==event_dispatch_run) {
-      const queued_event_t *p=arg;
-      event=p->event;
-      if(subscriber_id)*subscriber_id=event_diagnostic_hash(
-         (const unsigned char *)&p->cb,sizeof(p->cb));
-   } else if(fn==event_dispatch_binary_run) {
-      const queued_binary_event_t *p=arg;
-      event=p->event;
-      if(subscriber_id)*subscriber_id=event_diagnostic_hash(
-         (const unsigned char *)&p->cb,sizeof(p->cb));
-   } else return false;
-   if(!event) return false;
-   size_t index=0;
-   for(const unsigned char *p=(const unsigned char *)event;
-       *p && index<event_name_size-1;p++) {
-      unsigned char c=*p;
-      event_name[index++]=(c>='a'&&c<='z')||
-         (c>='A'&&c<='Z')||(c>='0'&&c<='9')||
-         c=='.'||c=='_'||c=='-'||c=='/'||c==':'?c:'_';
+bool event_delivery_diagnostic(event_dispatch_fn_t fn, const void *arg, char *event_name, size_t event_name_size, unsigned *subscriber_id) {
+   if (event_name && event_name_size) {
+      event_name[0] = '\0';
    }
-   event_name[index]='\0';
+   if (subscriber_id) {
+      *subscriber_id = 0;
+   }
+   if (!arg || !event_name || !event_name_size) {
+      return false;
+   }
+   const char *event = NULL;
+   if (fn == deliver_message) {
+      const pending_message_t *p = arg;
+      event = p->name;
+      if (subscriber_id) {
+         *subscriber_id = event_diagnostic_hash((const unsigned char *)&p->cb, sizeof(p->cb));
+      }
+   } else if (fn == event_dispatch_run) {
+      const queued_event_t *p = arg;
+      event = p->event;
+      if (subscriber_id) {
+         *subscriber_id = event_diagnostic_hash((const unsigned char *)&p->cb, sizeof(p->cb));
+      }
+   } else if (fn == event_dispatch_binary_run) {
+      const queued_binary_event_t *p = arg;
+      event = p->event;
+      if (subscriber_id) {
+         *subscriber_id = event_diagnostic_hash((const unsigned char *)&p->cb, sizeof(p->cb));
+      }
+   } else {
+      return false;
+   }
+   if (!event) {
+      return false;
+   }
+   size_t index = 0;
+   for (const unsigned char *p = (const unsigned char *)event; *p && index < event_name_size - 1; p++) {
+      unsigned char c = *p;
+      event_name[index++] =
+         (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-' || c == '/' || c == ':' ? c : '_';
+   }
+   event_name[index] = '\0';
    return true;
 }
 
@@ -886,7 +890,10 @@ static void event_fire_binary_listener(const event_binary_listener_t *listener, 
    }
 
    if (!listener->dispatch) {
-      Log(LOG_CRAZY, "event", "Firing binary event %s from cptr:<%p> with data:<%p> " "len %zu user:<%p>", event, cptr, data, len, listener->user);
+      Log(LOG_CRAZY, "event",
+          "Firing binary event %s from cptr:<%p> with data:<%p> "
+          "len %zu user:<%p>",
+          event, cptr, data, len, listener->user);
 
       listener->cb(event, data, len, cptr, listener->user);
 
@@ -908,7 +915,10 @@ static void event_fire_binary_listener(const event_binary_listener_t *listener, 
       memcpy(queued->data, data, len);
    }
 
-   Log(LOG_CRAZY, "event", "Dispatching binary event %s from cptr:<%p> " "len %zu user:<%p>", event, cptr, len, listener->user);
+   Log(LOG_CRAZY, "event",
+       "Dispatching binary event %s from cptr:<%p> "
+       "len %zu user:<%p>",
+       event, cptr, len, listener->user);
 
    listener->dispatch(event_dispatch_binary_run, queued, listener->dispatch_user);
 }
@@ -1155,12 +1165,12 @@ void event_off_token(rr_event_token_t token_handle) {
 
       if (entry) {
          if (token->binary) {
-            for (size_t i = 0 ; i < entry->binary_listener_count ; i++) {
+            for (size_t i = 0; i < entry->binary_listener_count; i++) {
                event_binary_listener_t *l = &entry->binary_listeners[i];
 
                if (l->cb == token->binary_cb && l->user == token->user) {
-                  memmove(&entry->binary_listeners[i], &entry->binary_listeners[i + 1], (entry->binary_listener_count - i - 1) *
-                     sizeof(*entry->binary_listeners));
+                  memmove(&entry->binary_listeners[i], &entry->binary_listeners[i + 1],
+                          (entry->binary_listener_count - i - 1) * sizeof(*entry->binary_listeners));
                   entry->binary_listener_count--;
                   entry->generation++;
                   break;
@@ -1172,7 +1182,7 @@ void event_off_token(rr_event_token_t token_handle) {
                entry->binary_listeners = NULL;
             }
          } else {
-            for (size_t i = 0 ; i < entry->listener_count ; i++) {
+            for (size_t i = 0; i < entry->listener_count; i++) {
                event_listener_t *l = &entry->listeners[i];
 
                if (l->cb == token->cb && l->user == token->user) {
@@ -1300,12 +1310,10 @@ void event_emit(const char *event, rrconn_t *cptr, const char *data) {
 
    if (count) {
 #ifdef USE_PROFILING
-      event_profile_work_t work = {
-         0
-      };
+      event_profile_work_t work = {0};
 #endif
 
-      for (size_t i = 0 ; i < count ; i++) {
+      for (size_t i = 0; i < count; i++) {
 #ifdef USE_PROFILING
          const uint64_t started = event_profile_clock_us();
 #endif
@@ -1352,11 +1360,9 @@ void event_emit(const char *event, rrconn_t *cptr, const char *data) {
 
    if (count) {
 #ifdef USE_PROFILING
-      event_profile_work_t work = {
-         0
-      };
+      event_profile_work_t work = {0};
 #endif
-#if     defined(DEBUG_EVENTS)
+#if defined(DEBUG_EVENTS)
 
       if (cptr && cptr->chatname) {
          Log(LOG_CRAZY, "event.nomatch", "Event %s from cptr:<%p> didn't match; firing NOMATCH", event, cptr);
@@ -1365,7 +1371,7 @@ void event_emit(const char *event, rrconn_t *cptr, const char *data) {
       }
 #endif // DEBUG_EVENTS
 
-      for (size_t i = 0 ; i < count ; i++) {
+      for (size_t i = 0; i < count; i++) {
 #ifdef USE_PROFILING
          const uint64_t started = event_profile_clock_us();
 #endif
@@ -1390,7 +1396,10 @@ void event_emit(const char *event, rrconn_t *cptr, const char *data) {
       event_profile_note_inline(event, data ? strlen(data) : 0, &work);
 #endif
    } else {
-      Log(LOG_CRAZY, "event.nomatch", "Event %s from cptr:<%p> didn't match anything. " "data: |%s|", event, cptr, data ? data : "(null)");
+      Log(LOG_CRAZY, "event.nomatch",
+          "Event %s from cptr:<%p> didn't match anything. "
+          "data: |%s|",
+          event, cptr, data ? data : "(null)");
    }
 
    free(snapshot);
@@ -1434,12 +1443,10 @@ void event_emit_binary(const char *event, rrconn_t *cptr, const void *data, size
 #endif
 
 #ifdef USE_PROFILING
-   event_profile_work_t work = {
-      0
-   };
+   event_profile_work_t work = {0};
 #endif
 
-   for (size_t i = 0 ; i < count ; i++) {
+   for (size_t i = 0; i < count; i++) {
 #ifdef USE_PROFILING
       const uint64_t started = event_profile_clock_us();
 #endif
@@ -1516,7 +1523,7 @@ void event_off(const char *event, event_cb_t cb, void *user) {
       return;
    }
 
-   for (size_t i = 0 ; i < entry->listener_count ; ) {
+   for (size_t i = 0; i < entry->listener_count;) {
       event_listener_t *listener = &entry->listeners[i];
 
       if ((!cb || listener->cb == cb) && (!user || listener->user == user)) {
@@ -1563,7 +1570,7 @@ void event_off_binary(const char *event, event_binary_cb_t cb, void *user) {
       return;
    }
 
-   for (size_t i = 0 ; i < entry->binary_listener_count ; ) {
+   for (size_t i = 0; i < entry->binary_listener_count;) {
       event_binary_listener_t *listener = &entry->binary_listeners[i];
 
       if ((!cb || listener->cb == cb) && (!user || listener->user == user)) {

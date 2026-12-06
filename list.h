@@ -5,15 +5,12 @@
 // The software is not for sale. It is freely available, always.
 //
 // Licensed under MIT license, if built without mongoose or GPL if built with.
-#if     !defined(__librustyaxe_list_h)
+#if !defined(__librustyaxe_list_h)
 #define __librustyaxe_list_h
 
 #include <stdbool.h>
 
-enum rrlist_direction {
-   LIST_TAIL = 0,
-   LIST_HEAD
-};
+enum rrlist_direction { LIST_TAIL = 0, LIST_HEAD };
 
 typedef struct rrlist {
    void *ptr;

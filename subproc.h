@@ -20,7 +20,7 @@ struct subproc {
    int error_fd;
    bool running;
 };
-#define SUBPROC_INIT { .pid = -1, .error_fd = -1 }
+#define SUBPROC_INIT {.pid = -1, .error_fd = -1}
 
 /* argv includes argv[0] and a final NULL. No shell or PATH lookup is performed. Initialize with SUBPROC_INIT. Stop an existing child before reusing its handle.
  * With merge_stderr=false, the caller must drain error_fd separately. Success means pipes and child were created; exec failure is child status 127. */
@@ -37,11 +37,11 @@ typedef struct subproc_fd {
  * descriptors. Parent descriptors remain caller-owned; input/output/error_fd stay unset. NULL arrays are valid only with zero counts. Targets must be distinct.
  * Lifecycle and exec failure semantics are the same as subproc_spawn(). */
 bool subproc_spawn_fds(subproc_t *process, const char *path, const char *const argv[], const subproc_fd_t *mappings, size_t mapping_count, const int *close_fds,
-   size_t close_count);
+                       size_t close_count);
 /* Set scheduling policy inside the child, before exec. NULL selects normal SCHED_OTHER to prevent accidental inherited realtime policy. Invalid or unauthorized
  * explicit profiles make the child exit 126. */
-bool subproc_spawn_fds_profile(subproc_t *process, const char *path, const char *const argv[], const subproc_fd_t *mappings, size_t mapping_count, const int *
-   close_fds, size_t close_count, const char *profile);
+bool subproc_spawn_fds_profile(subproc_t *process, const char *path, const char *const argv[], const subproc_fd_t *mappings, size_t mapping_count,
+                               const int *close_fds, size_t close_count, const char *profile);
 /* timeout_ms waits for initial output: 0 probes, -1 waits indefinitely. Like fgets(), the helper must produce complete lines and capacity may split them. */
 bool subproc_read_line(subproc_t *process, char *line, size_t length, int timeout_ms);
 /* Adds one newline and flushes. The host owns its SIGPIPE handling policy. */

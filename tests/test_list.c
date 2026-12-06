@@ -8,18 +8,18 @@
 #include <librustyaxe/list.h>
 
 static int failures = 0;
-#define CHECK(cond)                                                      \
-        do {                                                                     \
-           if (!(cond)) {                                                                  \
-              fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
-              failures++;                                                     \
-           }                                                                  \
-        } while (0)
+#define CHECK(cond)                                                                                                                                            \
+   do {                                                                                                                                                        \
+      if (!(cond)) {                                                                                                                                           \
+         fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                                                                       \
+         failures++;                                                                                                                                           \
+      }                                                                                                                                                        \
+   } while (0)
 
 static int list_len(rrlist_t **list) {
    int n = 0;
 
-   for (rrlist_t *lp = *list ; lp ; lp = lp->next) {
+   for (rrlist_t *lp = *list; lp; lp = lp->next) {
       n++;
    }
 
@@ -41,7 +41,7 @@ static void test_add_head_tail(void) {
 static void test_find_missing(void) {
    rrlist_t *list = NULL;
    static int val = 42;
-   CHECK(rrlist_find_by_ptr(list, &val) == NULL);  // empty list
+   CHECK(rrlist_find_by_ptr(list, &val) == NULL); // empty list
    rrlist_add(&list, &val, LIST_TAIL);
    static int other = 7;
    CHECK(rrlist_find_by_ptr(list, &other) == NULL);

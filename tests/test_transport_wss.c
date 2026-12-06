@@ -21,8 +21,8 @@
 struct state {
    unsigned open, binary, closed, errors;
 };
-static void receive_message(rr_transport_t *transport, enum rr_transport_event ev, rr_transport_channel_t *channel, const uint8_t *data, size_t len, void *
-   context) {
+static void receive_message(rr_transport_t *transport, enum rr_transport_event ev, rr_transport_channel_t *channel, const uint8_t *data, size_t len,
+                            void *context) {
    (void)channel;
    struct state *state = context;
 
@@ -44,9 +44,7 @@ static void receive_message(rr_transport_t *transport, enum rr_transport_event e
 }
 
 static void child_serve(int listenfd) {
-   struct pollfd waitfd = {
-      .fd = listenfd, .events = POLLIN
-   };
+   struct pollfd waitfd = {.fd = listenfd, .events = POLLIN};
 
    if (poll(&waitfd, 1, 5000) != 1) {
       _exit(3);
@@ -59,9 +57,7 @@ static void child_serve(int listenfd) {
    char req[4096];
    size_t length = 0;
    while (length < sizeof(req) - 1) {
-      struct pollfd pfd = {
-         .fd = fd, .events = POLLIN
-      };
+      struct pollfd pfd = {.fd = fd, .events = POLLIN};
 
       if (poll(&pfd, 1, 5000) != 1) {
          _exit(5);
@@ -100,28 +96,28 @@ static void child_serve(int listenfd) {
    unsigned char encoded[40];
    EVP_EncodeBlock(encoded, digest, sizeof(digest));
    char reply[512];
-   int replylen = snprintf(reply, sizeof(reply), "HTTP/1.1 101 Switching Protocols\r\n"
-      "Upgrade: websocket\r\nConnection: Upgrade\r\n" "Sec-WebSocket-Protocol: rustyrig.v2\r\n" "Sec-WebSocket-Accept: %s\r\n\r\n", encoded);
+   int replylen = snprintf(reply, sizeof(reply),
+                           "HTTP/1.1 101 Switching Protocols\r\n"
+                           "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                           "Sec-WebSocket-Protocol: rustyrig.v2\r\n"
+                           "Sec-WebSocket-Accept: %s\r\n\r\n",
+                           encoded);
 
    if (replylen < 0 || (size_t)replylen + 7 > sizeof(reply)) {
       _exit(9);
    }
    /* The native client must not discard a frame attached to HTTP upgrade. */
-   const unsigned char packet[] = {
-      0x82, 0x05, 'f', 'i', 'r', 's', 't'
-   };
+   const unsigned char packet[] = {0x82, 0x05, 'f', 'i', 'r', 's', 't'};
    memcpy(reply + replylen, packet, sizeof(packet));
 
-   if (send(fd, reply, (size_t)replylen + sizeof(packet), 0) != (ssize_t) ((size_t)replylen + sizeof(packet))) {
+   if (send(fd, reply, (size_t)replylen + sizeof(packet), 0) != (ssize_t)((size_t)replylen + sizeof(packet))) {
       _exit(10);
    }
    /* Confirm outbound client frames are RFC6455-masked and unmask correctly. */
    unsigned char frame[11];
    size_t got = 0;
    while (got < sizeof(frame)) {
-      struct pollfd incoming = {
-         .fd = fd, .events = POLLIN
-      };
+      struct pollfd incoming = {.fd = fd, .events = POLLIN};
 
       if (poll(&incoming, 1, 5000) != 1) {
          _exit(11);
@@ -138,23 +134,19 @@ static void child_serve(int listenfd) {
       _exit(13);
    }
 
-   for (unsigned i = 0 ; i < 5 ; i++) {
+   for (unsigned i = 0; i < 5; i++) {
       if ((frame[6 + i] ^ frame[2 + i % 4]) != (unsigned char)"hello"[i]) {
          _exit(14);
       }
    }
 
-   const unsigned char ack[] = {
-      0x81, 0x02, 'o', 'k'
-   };
+   const unsigned char ack[] = {0x81, 0x02, 'o', 'k'};
 
-   if (send(fd, ack, sizeof(ack), 0) != (ssize_t) sizeof(ack)) {
+   if (send(fd, ack, sizeof(ack), 0) != (ssize_t)sizeof(ack)) {
       _exit(15);
    }
    /* Give the client time to receive the ACK and start closing. */
-   struct pollfd closing = {
-      .fd = fd, .events = POLLIN
-   };
+   struct pollfd closing = {.fd = fd, .events = POLLIN};
    poll(&closing, 1, 1000);
    close(fd);
    close(listenfd);
@@ -165,9 +157,7 @@ int main(void) {
    signal(SIGPIPE, SIG_IGN);
    int fd = socket(AF_INET, SOCK_STREAM, 0);
    assert(fd >= 0);
-   struct sockaddr_in addr = {
-      .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK), .sin_port = 0
-   };
+   struct sockaddr_in addr = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK), .sin_port = 0};
    assert(bind(fd, (void *)&addr, sizeof(addr)) == 0);
    assert(listen(fd, 1) == 0);
    socklen_t len = sizeof(addr);
@@ -181,16 +171,12 @@ int main(void) {
    close(fd);
    char url[100];
    snprintf(url, sizeof(url), "ws://127.0.0.1:%u/test", (unsigned)ntohs(addr.sin_port));
-   struct state state = {
-      0
-   };
-   rr_wss_client_options_ex_t options = {
-      .subprotocol = "rustyrig.v2"
-   };
+   struct state state = {0};
+   rr_wss_client_options_ex_t options = {.subprotocol = "rustyrig.v2"};
    rr_transport_t *t = rr_transport_wss_connect_ex(url, &options, receive_message, &state);
    assert(t != NULL);
 
-   for (unsigned i = 0 ; i < 300 && !state.closed ; i++) {
+   for (unsigned i = 0; i < 300 && !state.closed; i++) {
       rr_transport_poll(t, 10);
 
       if (state.errors) {
@@ -198,8 +184,8 @@ int main(void) {
       }
    }
 
-   fprintf(stderr, "native ws states: open=%u binary=%u errors=%u closed=%u last-state=%d\n", state.open, state.binary, state.errors, state.closed, (int)
-      rr_transport_state(t));
+   fprintf(stderr, "native ws states: open=%u binary=%u errors=%u closed=%u last-state=%d\n", state.open, state.binary, state.errors, state.closed,
+           (int)rr_transport_state(t));
    assert(state.open == 1 && state.binary == 1 && state.errors == 0 && state.closed == 1);
    assert(rr_transport_state(t) == RR_TRANSPORT_CLOSED);
    rr_transport_wss_release(t);

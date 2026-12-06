@@ -38,8 +38,8 @@ static int send_frame(void *ctx, const uint8_t *data, size_t len, int opcode) {
    struct mg_connection *c = m->socket;
 
    if (!c || c->is_closing || c->is_draining || !c->is_websocket) {
-      Log(LOG_WARN, "transport.mongoose", "WebSocket send blocked: socket=%p closing=%d draining=%d websocket=%d queued=%zu payload=%zu", (void *)c, c ? (int)c
-         ->is_closing : -1, c ? (int)c->is_draining : -1, c ? (int)c->is_websocket : -1, c ? c->send.len : 0, len);
+      Log(LOG_WARN, "transport.mongoose", "WebSocket send blocked: socket=%p closing=%d draining=%d websocket=%d queued=%zu payload=%zu", (void *)c,
+          c ? (int)c->is_closing : -1, c ? (int)c->is_draining : -1, c ? (int)c->is_websocket : -1, c ? c->send.len : 0, len);
 
       return RR_TRANSPORT_CLOSED_ERROR;
    }
@@ -51,7 +51,7 @@ static int send_frame(void *ctx, const uint8_t *data, size_t len, int opcode) {
 
    if (c->send.len > SIZE_MAX - len - overhead) {
       Log(LOG_WARN, "transport.mongoose", "WebSocket frame size overflow: socket=%p queued=%zu payload=%zu overhead=%zu limit=%zu", (void *)c, c->send.len, len,
-         overhead, (size_t)SIZE_MAX);
+          overhead, (size_t)SIZE_MAX);
 
       return RR_TRANSPORT_BACKPRESSURE;
    }
@@ -65,8 +65,9 @@ static int send_frame(void *ctx, const uint8_t *data, size_t len, int opcode) {
       return RR_TRANSPORT_OK;
    }
    Log(LOG_WARN, "transport.mongoose",
-      "WebSocket send did not queue frame: socket=%p return=%zu queued-before=%zu queued-after=%zu payload=%zu overhead=%zu closing=%d draining=%d websocket=%d",
-      (void *)c, result, before, c->send.len, len, overhead, (int)c->is_closing, (int)c->is_draining, (int)c->is_websocket);
+       "WebSocket send did not queue frame: socket=%p return=%zu queued-before=%zu queued-after=%zu payload=%zu overhead=%zu closing=%d draining=%d "
+       "websocket=%d",
+       (void *)c, result, before, c->send.len, len, overhead, (int)c->is_closing, (int)c->is_draining, (int)c->is_websocket);
 
    return RR_TRANSPORT_IO_ERROR;
 }
@@ -93,13 +94,13 @@ static void closing(void *ctx) {
    }
 }
 
-static const rr_transport_driver_t mongoose_ops = {
-   .abi_version = RR_TRANSPORT_ABI_VERSION,
-   .capabilities = RR_TRANSPORT_RELIABLE_MESSAGES | RR_TRANSPORT_BINARY_MESSAGES | RR_TRANSPORT_TLS_ENCRYPTED,
-   .connection_capabilities = capabilities,
-   .send_message = send_text, .send_binary_message = send_binary,
-   .queued_bytes = queued, .close = closing
-};
+static const rr_transport_driver_t mongoose_ops = {.abi_version = RR_TRANSPORT_ABI_VERSION,
+                                                   .capabilities = RR_TRANSPORT_RELIABLE_MESSAGES | RR_TRANSPORT_BINARY_MESSAGES | RR_TRANSPORT_TLS_ENCRYPTED,
+                                                   .connection_capabilities = capabilities,
+                                                   .send_message = send_text,
+                                                   .send_binary_message = send_binary,
+                                                   .queued_bytes = queued,
+                                                   .close = closing};
 rr_transport_t *rr_transport_mongoose_adopt(void *connection, rr_transport_callback_t callback, void *context) {
    if (!connection) {
       return NULL;

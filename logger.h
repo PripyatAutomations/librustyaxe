@@ -7,7 +7,7 @@
 // The software is not for sale. It is freely available, always.
 //
 // Licensed under MIT license, if built without mongoose or GPL if built with.
-#if     !defined(__rr_common_logger_h)
+#if !defined(__rr_common_logger_h)
 #define __rr_common_logger_h
 #include <stdarg.h>
 #include <fcntl.h>
@@ -18,16 +18,16 @@
 
 enum LogPriority {
    LOG_NONE = -1,
-   LOG_CRIT,                    // Auditing events
-   LOG_AUDIT,                   // Critical problems
-   LOG_WARN,                    // Warnings
-   LOG_INFO,                    // Useful information of a non-important nature
-   LOG_DEBUG,                   // Most commonly useful for debugging problems,
+   LOG_CRIT,  // Auditing events
+   LOG_AUDIT, // Critical problems
+   LOG_WARN,  // Warnings
+   LOG_INFO,  // Useful information of a non-important nature
+   LOG_DEBUG, // Most commonly useful for debugging problems,
    // a balance of verbosity and speed
-   LOG_CRAZY,                   // Many usually useless messages, which can aid
+   LOG_CRAZY, // Many usually useless messages, which can aid
    // with debugging but too noisy for typical
    // debugging use
-   LOG_BLITZKREIG               // unmanagably noisy and will slow the program
+   LOG_BLITZKREIG // unmanagably noisy and will slow the program
    // greatly - for debugging only!
 };
 
@@ -37,9 +37,7 @@ struct log_priority {
 };
 typedef enum LogPriority logpriority_t;
 
-enum log_callback_policy {
-   LOG_CALLBACK_RAW = 0, LOG_CALLBACK_FILTERED = 1
-};
+enum log_callback_policy { LOG_CALLBACK_RAW = 0, LOG_CALLBACK_FILTERED = 1 };
 
 struct log_callback {
    enum LogPriority prio;
@@ -77,8 +75,8 @@ extern void logger_end(void);
 
 /* Every subscriber explicitly selects raw delivery or output-filtered delivery. Filtered callbacks respect verbosity and rate limiting; raw callbacks receive
  * original events regardless of console/logfile settings. */
-extern struct log_callback *log_add_callback_token(bool (*callback) (logpriority_t, const char *, const char *, va_list), enum log_callback_policy policy);
-extern bool log_add_callback(bool (*callback) (logpriority_t, const char *, const char *, va_list), enum log_callback_policy policy);
+extern struct log_callback *log_add_callback_token(bool (*callback)(logpriority_t, const char *, const char *, va_list), enum log_callback_policy policy);
+extern bool log_add_callback(bool (*callback)(logpriority_t, const char *, const char *, va_list), enum log_callback_policy policy);
 extern bool log_remove_callback(struct log_callback *log_callback);
 
 // Filters

@@ -6,9 +6,7 @@
 #define LIBRUSTYIRC_DCC_H
 #include <stdbool.h>
 #include <stdint.h>
-typedef enum {
-   IRC_DCC_CHAT, IRC_DCC_SEND
-} irc_dcc_type_t;
+typedef enum { IRC_DCC_CHAT, IRC_DCC_SEND } irc_dcc_type_t;
 typedef struct {
    irc_dcc_type_t type;
    bool size_known;

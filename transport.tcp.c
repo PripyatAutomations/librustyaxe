@@ -19,9 +19,7 @@
 #include <unistd.h>
 
 #define TCP_TX_MAX 65536
-enum {
-   TCP_RESOLVE, TCP_HANDSHAKE, TCP_READY
-};
+enum { TCP_RESOLVE, TCP_HANDSHAKE, TCP_READY };
 typedef struct {
    rr_transport_t *transport;
    int fd, notify, stage, tls_want;
@@ -45,12 +43,10 @@ typedef struct {
 } tcp_dial_result_t;
 static void *resolve_worker(void *opaque) {
    tcp_task_t *task = opaque;
-   tcp_dial_result_t result = {
-      .fd = -1
-   };
+   tcp_dial_result_t result = {.fd = -1};
    result.fd = rr_tcp_dial_ex(task->host, task->port, task->proxy_url, task->proxy_user, task->proxy_pass, result.error, sizeof(result.error));
 
-   if (send(task->notify, &result, sizeof(result), MSG_NOSIGNAL) != (ssize_t) sizeof(result) && result.fd >= 0) {
+   if (send(task->notify, &result, sizeof(result), MSG_NOSIGNAL) != (ssize_t)sizeof(result) && result.fd >= 0) {
       close(result.fd);
    }
    close(task->notify);
@@ -131,8 +127,8 @@ static void tls_handshake_failure(tcp_client_t *c, int ssl_error) {
    long verify = SSL_get_verify_result(c->ssl);
 
    if (verify != X509_V_OK) {
-      snprintf(reason, sizeof(reason), "TCP TLS handshake failed for %.100s:%u (verify name %.100s): certificate verification: %.180s", c->host, (unsigned)c->
-         port, name, X509_verify_cert_error_string(verify));
+      snprintf(reason, sizeof(reason), "TCP TLS handshake failed for %.100s:%u (verify name %.100s): certificate verification: %.180s", c->host,
+               (unsigned)c->port, name, X509_verify_cert_error_string(verify));
    } else {
       unsigned long code = ERR_peek_last_error();
       char detail[256];
@@ -187,8 +183,8 @@ static bool tls_start(tcp_client_t *c) {
 static uint32_t caps(void *ctx) {
    tcp_client_t *c = ctx;
 
-   return RR_TRANSPORT_RELIABLE_MESSAGES | RR_TRANSPORT_ORDERED_STREAMS |
-          (c->tls ? RR_TRANSPORT_TLS_ENCRYPTED : 0) | (c->tls_verified ? RR_TRANSPORT_TLS_AUTHENTICATED : 0);
+   return RR_TRANSPORT_RELIABLE_MESSAGES | RR_TRANSPORT_ORDERED_STREAMS | (c->tls ? RR_TRANSPORT_TLS_ENCRYPTED : 0) |
+          (c->tls_verified ? RR_TRANSPORT_TLS_AUTHENTICATED : 0);
 }
 
 static int queue(void *ctx, const uint8_t *data, size_t len) {
@@ -219,7 +215,7 @@ static size_t queued(void *ctx) {
 }
 
 static void closing(void *ctx) {
-   ((tcp_client_t *) ctx)->closing = true;
+   ((tcp_client_t *)ctx)->closing = true;
 }
 
 static int poll_tcp(void *ctx, int timeout_ms) {
@@ -230,16 +226,12 @@ static int poll_tcp(void *ctx, int timeout_ms) {
    }
 
    if (c->stage == TCP_RESOLVE) {
-      struct pollfd p = {
-         .fd = c->notify, .events = POLLIN
-      };
+      struct pollfd p = {.fd = c->notify, .events = POLLIN};
 
       if (poll(&p, 1, timeout_ms) <= 0) {
          return 0;
       }
-      tcp_dial_result_t result = {
-         .fd = -1
-      };
+      tcp_dial_result_t result = {.fd = -1};
       ssize_t n = recv(c->notify, &result, sizeof(result), 0);
       close(c->notify);
       c->notify = -1;
@@ -262,10 +254,7 @@ static int poll_tcp(void *ctx, int timeout_ms) {
    }
 
    if (c->stage == TCP_HANDSHAKE) {
-      struct pollfd p = {
-         .fd = c->fd,
-         .events = c->tls_want == SSL_ERROR_WANT_READ ? POLLIN : POLLOUT
-      };
+      struct pollfd p = {.fd = c->fd, .events = c->tls_want == SSL_ERROR_WANT_READ ? POLLIN : POLLOUT};
 
       if (poll(&p, 1, timeout_ms) <= 0) {
          return 0;
@@ -297,9 +286,7 @@ static int poll_tcp(void *ctx, int timeout_ms) {
    }
 
    if (c->stage == TCP_READY) {
-      struct pollfd p = {
-         .fd = c->fd, .events = POLLIN
-      };
+      struct pollfd p = {.fd = c->fd, .events = POLLIN};
 
       if (c->tx_off < c->tx_len) {
          p.events |= POLLOUT;
@@ -379,12 +366,14 @@ done:
    return 1;
 }
 
-static const rr_transport_driver_t ops = {
-   .abi_version = RR_TRANSPORT_ABI_VERSION,
-   .capabilities = RR_TRANSPORT_RELIABLE_MESSAGES | RR_TRANSPORT_ORDERED_STREAMS | RR_TRANSPORT_TLS_ENCRYPTED | RR_TRANSPORT_TLS_AUTHENTICATED,
-   .connection_capabilities = caps, .send_message = queue, .queued_bytes = queued,
-   .poll = poll_tcp, .close = closing
-};
+static const rr_transport_driver_t ops = {.abi_version = RR_TRANSPORT_ABI_VERSION,
+                                          .capabilities = RR_TRANSPORT_RELIABLE_MESSAGES | RR_TRANSPORT_ORDERED_STREAMS | RR_TRANSPORT_TLS_ENCRYPTED |
+                                                          RR_TRANSPORT_TLS_AUTHENTICATED,
+                                          .connection_capabilities = caps,
+                                          .send_message = queue,
+                                          .queued_bytes = queued,
+                                          .poll = poll_tcp,
+                                          .close = closing};
 rr_transport_t *rr_transport_tcp_connect(const rr_tcp_client_options_t *o, rr_transport_callback_t cb, void *user) {
    if (!o || !o->host || !*o->host || !o->port) {
       return NULL;
@@ -401,9 +390,8 @@ rr_transport_t *rr_transport_tcp_connect(const rr_tcp_client_options_t *o, rr_tr
    const char *proxy_user = o->proxy_user ? o->proxy_user : "";
    const char *proxy_pass = o->proxy_pass ? o->proxy_pass : "";
 
-   if (strlen(o->host) >= sizeof(c->host) || strlen(name) >= sizeof(c->tls_name) ||
-      strlen(ca) >= sizeof(c->ca_file) || strlen(proxy) >= sizeof(c->proxy_url) ||
-      strlen(proxy_user) >= sizeof(c->proxy_user) || strlen(proxy_pass) >= sizeof(c->proxy_pass)) {
+   if (strlen(o->host) >= sizeof(c->host) || strlen(name) >= sizeof(c->tls_name) || strlen(ca) >= sizeof(c->ca_file) || strlen(proxy) >= sizeof(c->proxy_url) ||
+       strlen(proxy_user) >= sizeof(c->proxy_user) || strlen(proxy_pass) >= sizeof(c->proxy_pass)) {
       free(c);
 
       return NULL;

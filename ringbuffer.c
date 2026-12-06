@@ -34,7 +34,7 @@ rb_buffer_t *rb_create(int max_size, const char *name) {
    buffer->max_size = max_size;
    buffer->current_size = 0;
    strlcpy(buffer_name, safe_name, name_len);
-   buffer_name[name_len - 1] = '\0';   // make sure name is null-terminated
+   buffer_name[name_len - 1] = '\0'; // make sure name is null-terminated
    buffer->name = buffer_name;
    Log(LOG_DEBUG, "ringbuffer", "rb_create created new RingBuffer %s at %p", buffer->name, buffer);
 
@@ -125,7 +125,7 @@ rb_node_t *rb_get_most_recent(rb_buffer_t *buffer) {
 
    while (current != NULL) {
       if (current->timestamp.tv_sec > latest_node->timestamp.tv_sec ||
-         (current->timestamp.tv_sec == latest_node->timestamp.tv_sec && current->timestamp.tv_nsec > latest_node->timestamp.tv_nsec)) {
+          (current->timestamp.tv_sec == latest_node->timestamp.tv_sec && current->timestamp.tv_nsec > latest_node->timestamp.tv_nsec)) {
          latest_node = current;
       }
       current = current->next;
@@ -166,7 +166,7 @@ void **rb_get_range(rb_buffer_t *buffer, int start, int count) {
       i++;
    }
 
-   for (i = 0 ; i < count ; i++) {
+   for (i = 0; i < count; i++) {
       array[i] = current->data;
       current = current->next;
    }

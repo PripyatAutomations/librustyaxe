@@ -8,13 +8,13 @@
 #include <librustyaxe/ringbuffer.h>
 
 static int failures = 0;
-#define CHECK(cond)                                                      \
-        do {                                                                     \
-           if (!(cond)) {                                                                  \
-              fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
-              failures++;                                                     \
-           }                                                                  \
-        } while (0)
+#define CHECK(cond)                                                                                                                                            \
+   do {                                                                                                                                                        \
+      if (!(cond)) {                                                                                                                                           \
+         fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                                                                       \
+         failures++;                                                                                                                                           \
+      }                                                                                                                                                        \
+   } while (0)
 
 static void test_create_destroy(void) {
    rb_buffer_t *b = rb_create(10, "test");
@@ -28,7 +28,7 @@ static void test_add_and_recent(void) {
    rb_buffer_t *b = rb_create(8, "test");
    static int vals[8];
 
-   for (int i = 0 ; i < 5 ; i++) {
+   for (int i = 0; i < 5; i++) {
       vals[i] = i;
       CHECK(rb_add(b, &vals[i], 0) != NULL);
    }
@@ -43,7 +43,7 @@ static void test_overflow_drops_oldest(void) {
    rb_buffer_t *b = rb_create(4, "test");
    static int vals[8];
 
-   for (int i = 0 ; i < 8 ; i++) {
+   for (int i = 0; i < 8; i++) {
       vals[i] = i;
       CHECK(rb_add(b, &vals[i], 0) != NULL);
    }
@@ -59,7 +59,7 @@ static void test_get_range(void) {
    rb_buffer_t *b = rb_create(8, "test");
    static int vals[8];
 
-   for (int i = 0 ; i < 6 ; i++) {
+   for (int i = 0; i < 6; i++) {
       vals[i] = i;
       rb_add(b, &vals[i], 0);
    }
@@ -68,7 +68,7 @@ static void test_get_range(void) {
    CHECK(range != NULL);
 
    if (range) {
-      CHECK(range[0] == &vals[3] || range[0] == &vals[0]);  // ordering depends on impl
+      CHECK(range[0] == &vals[3] || range[0] == &vals[0]); // ordering depends on impl
       free(range);
    }
    rb_destroy(b);

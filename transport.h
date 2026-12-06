@@ -30,12 +30,7 @@ enum rr_transport_capability {
    RR_TRANSPORT_TLS_ENCRYPTED = 1u << 7
 };
 
-enum rr_transport_state {
-   RR_TRANSPORT_CONNECTING,
-   RR_TRANSPORT_OPEN,
-   RR_TRANSPORT_CLOSING,
-   RR_TRANSPORT_CLOSED
-};
+enum rr_transport_state { RR_TRANSPORT_CONNECTING, RR_TRANSPORT_OPEN, RR_TRANSPORT_CLOSING, RR_TRANSPORT_CLOSED };
 
 enum rr_transport_event {
    RR_TRANSPORT_EVENT_OPEN,
@@ -58,8 +53,8 @@ enum rr_transport_status {
 };
 
 /* Borrowed data and peer identity are valid only during their callback. A driver must not fire callbacks after close has completed. */
-typedef void (*rr_transport_callback_t)(rr_transport_t *transport, enum rr_transport_event event, rr_transport_channel_t *channel, const uint8_t *data, size_t
-   len, void *context);
+typedef void (*rr_transport_callback_t)(rr_transport_t *transport, enum rr_transport_event event, rr_transport_channel_t *channel, const uint8_t *data,
+                                        size_t len, void *context);
 
 typedef struct rr_transport_driver {
    uint32_t abi_version;

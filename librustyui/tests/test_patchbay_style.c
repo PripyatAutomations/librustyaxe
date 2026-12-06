@@ -5,89 +5,81 @@
 #include <assert.h>
 #include <math.h>
 int main(void) {
-   assert(!rrui_patch_auto_highlight(false,1));
-   assert(!rrui_patch_auto_highlight(true,0));
-   assert(rrui_patch_auto_highlight(true,1));
-   assert(!rrui_patch_auto_highlight(true,2));
-   rrui_patch_menu_state_t policy={
-      .selected_blocks=1,.adjacent_links=2,.editable=true,
-      .all_clonable=false,.autorouter_available=false
-   };
-   assert(rrui_patch_menu_enabled(RRUI_PATCH_WIRE_HIGHLIGHT,policy));
-   assert(rrui_patch_menu_enabled(RRUI_PATCH_WIRE_DISCONNECT_ALL,policy));
-   assert(!rrui_patch_menu_enabled(RRUI_PATCH_WIRE_AUTOCONNECT,policy));
-   assert(!rrui_patch_menu_enabled(RRUI_PATCH_DUPLICATE_BLOCK,policy));
-   policy.editable=false;
-   assert(rrui_patch_menu_enabled(RRUI_PATCH_WIRE_HIGHLIGHT,policy));
-   assert(!rrui_patch_menu_enabled(RRUI_PATCH_WIRE_DISCONNECT_ALL,policy));
-   rrui_patch_rect_t in=rrui_patch_io_band(10.,20.,160.,112.,false);
-   rrui_patch_rect_t out=rrui_patch_io_band(10.,20.,160.,112.,true);
-   assert(in.x==10. && out.x==90. && in.w==80. && out.w==80.);
-   assert(in.y==out.y && in.h==out.h);
-   assert(fabs(in.y-78.24)<.0001);
-   rrui_patch_rgb_t red=rrui_patch_signal_rgb(RRUI_PATCH_PTT);
-   rrui_patch_rgb_t yellow=rrui_patch_signal_rgb(RRUI_PATCH_COS);
-   assert(red.r>red.g && yellow.r>yellow.b);
-   assert(rrui_patch_signal_rgb(RRUI_PATCH_AUDIO_L).b>
-          rrui_patch_signal_rgb(RRUI_PATCH_AUDIO_L).r);
-   assert(rrui_patch_direction_rgb(true).b>rrui_patch_direction_rgb(false).b);
-   double x=-1.,y=-1.;
-   rrui_patch_wire_mate(100.,200.,0.,68.,&x,&y);
-   assert(x==100. && y==268.);
-   double cx=0.,cy0=0.,cy1=0.;
-   rrui_patch_wire_bezier(0.,10.,100.,20.,300.,&cx,&cy0,&cy1);
-   assert(cx==50. && cy0==250. && cy1==260.);
+   assert(!rrui_patch_auto_highlight(false, 1));
+   assert(!rrui_patch_auto_highlight(true, 0));
+   assert(rrui_patch_auto_highlight(true, 1));
+   assert(!rrui_patch_auto_highlight(true, 2));
+   rrui_patch_menu_state_t policy = {.selected_blocks = 1, .adjacent_links = 2, .editable = true, .all_clonable = false, .autorouter_available = false};
+   assert(rrui_patch_menu_enabled(RRUI_PATCH_WIRE_HIGHLIGHT, policy));
+   assert(rrui_patch_menu_enabled(RRUI_PATCH_WIRE_DISCONNECT_ALL, policy));
+   assert(!rrui_patch_menu_enabled(RRUI_PATCH_WIRE_AUTOCONNECT, policy));
+   assert(!rrui_patch_menu_enabled(RRUI_PATCH_DUPLICATE_BLOCK, policy));
+   policy.editable = false;
+   assert(rrui_patch_menu_enabled(RRUI_PATCH_WIRE_HIGHLIGHT, policy));
+   assert(!rrui_patch_menu_enabled(RRUI_PATCH_WIRE_DISCONNECT_ALL, policy));
+   rrui_patch_rect_t in = rrui_patch_io_band(10., 20., 160., 112., false);
+   rrui_patch_rect_t out = rrui_patch_io_band(10., 20., 160., 112., true);
+   assert(in.x == 10. && out.x == 90. && in.w == 80. && out.w == 80.);
+   assert(in.y == out.y && in.h == out.h);
+   assert(fabs(in.y - 78.24) < .0001);
+   rrui_patch_rgb_t red = rrui_patch_signal_rgb(RRUI_PATCH_PTT);
+   rrui_patch_rgb_t yellow = rrui_patch_signal_rgb(RRUI_PATCH_COS);
+   assert(red.r > red.g && yellow.r > yellow.b);
+   assert(rrui_patch_signal_rgb(RRUI_PATCH_AUDIO_L).b > rrui_patch_signal_rgb(RRUI_PATCH_AUDIO_L).r);
+   assert(rrui_patch_direction_rgb(true).b > rrui_patch_direction_rgb(false).b);
+   double x = -1., y = -1.;
+   rrui_patch_wire_mate(100., 200., 0., 68., &x, &y);
+   assert(x == 100. && y == 268.);
+   double cx = 0., cy0 = 0., cy1 = 0.;
+   rrui_patch_wire_bezier(0., 10., 100., 20., 300., &cx, &cy0, &cy1);
+   assert(cx == 50. && cy0 == 250. && cy1 == 260.);
    double pts[6];
-   rrui_patch_chevron_points(100.,20.,1,0,pts);
-   assert(pts[2]==97. && pts[0]==93. && pts[3]==20.);
-   rrui_patch_chevron_points(100.,20.,-1,0,pts);
-   assert(pts[2]==103. && pts[0]==107.);
-   rrui_patch_port_layout_t input=rrui_patch_port_layout(
-      10.,50.,40.,RRUI_PATCH_NUMBER,false);
-   rrui_patch_port_layout_t output=rrui_patch_port_layout(
-      170.,50.,40.,RRUI_PATCH_NUMBER,true);
-   assert(input.bounds.w==69. && output.bounds.w==69.);
-   assert(input.bounds.x==7. && output.bounds.x==104.);
-   assert(input.label_x>input.chevron_x);
-   assert(output.label_x<output.chevron_x);
-   assert(input.signal_color.g==output.signal_color.g);
-   rrui_patch_port_layout_t face=rrui_patch_face_port_layout(
-      10.,50.,40.,RRUI_PATCH_NUMBER,false,true,false);
-   assert(face.bounds.x==10. && face.bounds.w==102.);
-   face=rrui_patch_face_port_layout(
-      170.,50.,40.,RRUI_PATCH_NUMBER,true,false,true);
-   assert(face.bounds.x==76. && face.bounds.w==94.);
-   assert(face.bounds.h==34. && face.bounds.y==33.);
+   rrui_patch_chevron_points(100., 20., 1, 0, pts);
+   assert(pts[2] == 97. && pts[0] == 93. && pts[3] == 20.);
+   rrui_patch_chevron_points(100., 20., -1, 0, pts);
+   assert(pts[2] == 103. && pts[0] == 107.);
+   rrui_patch_port_layout_t input = rrui_patch_port_layout(10., 50., 40., RRUI_PATCH_NUMBER, false);
+   rrui_patch_port_layout_t output = rrui_patch_port_layout(170., 50., 40., RRUI_PATCH_NUMBER, true);
+   assert(input.bounds.w == 69. && output.bounds.w == 69.);
+   assert(input.bounds.x == 7. && output.bounds.x == 104.);
+   assert(input.label_x > input.chevron_x);
+   assert(output.label_x < output.chevron_x);
+   assert(input.signal_color.g == output.signal_color.g);
+   rrui_patch_port_layout_t face = rrui_patch_face_port_layout(10., 50., 40., RRUI_PATCH_NUMBER, false, true, false);
+   assert(face.bounds.x == 10. && face.bounds.w == 102.);
+   face = rrui_patch_face_port_layout(170., 50., 40., RRUI_PATCH_NUMBER, true, false, true);
+   assert(face.bounds.x == 76. && face.bounds.w == 94.);
+   assert(face.bounds.h == 34. && face.bounds.y == 33.);
    /* Left input and right output both follow the usual left-to-right
     * flow. Reversed port placement must reverse the glyph. */
-   assert(rrui_patch_socket_flow_direction(false,false)==1);
-   assert(rrui_patch_socket_flow_direction(true,true)==1);
-   assert(rrui_patch_socket_flow_direction(true,false)==-1);
-   assert(rrui_patch_socket_flow_direction(false,true)==-1);
-   rrui_patch_connector_chevron_points(10.,50.,false,false,0,pts);
-   assert(pts[2]>10. && pts[0]<pts[2]);
-   rrui_patch_connector_chevron_points(10.,50.,false,false,2,pts);
-   assert(fabs(pts[0]-(10.-RRUI_PATCH_CONNECTOR_GLYPH_WIDTH/3.))<.1);
-   rrui_patch_connector_chevron_points(170.,50.,true,true,0,pts);
-   assert(pts[2]>170. && pts[0]<pts[2]);
-   assert(fabs(pts[2]-(170.+RRUI_PATCH_CONNECTOR_GLYPH_WIDTH/3.))<.1);
-   rrui_patch_connector_chevron_points(10.,50.,true,false,0,pts);
-   assert(pts[2]<10. && pts[0]>pts[2]);
-   rrui_patch_connector_chevron_points(170.,50.,false,true,0,pts);
-   assert(pts[2]<170. && pts[0]>pts[2]);
+   assert(rrui_patch_socket_flow_direction(false, false) == 1);
+   assert(rrui_patch_socket_flow_direction(true, true) == 1);
+   assert(rrui_patch_socket_flow_direction(true, false) == -1);
+   assert(rrui_patch_socket_flow_direction(false, true) == -1);
+   rrui_patch_connector_chevron_points(10., 50., false, false, 0, pts);
+   assert(pts[2] > 10. && pts[0] < pts[2]);
+   rrui_patch_connector_chevron_points(10., 50., false, false, 2, pts);
+   assert(fabs(pts[0] - (10. - RRUI_PATCH_CONNECTOR_GLYPH_WIDTH / 3.)) < .1);
+   rrui_patch_connector_chevron_points(170., 50., true, true, 0, pts);
+   assert(pts[2] > 170. && pts[0] < pts[2]);
+   assert(fabs(pts[2] - (170. + RRUI_PATCH_CONNECTOR_GLYPH_WIDTH / 3.)) < .1);
+   rrui_patch_connector_chevron_points(10., 50., true, false, 0, pts);
+   assert(pts[2] < 10. && pts[0] > pts[2]);
+   rrui_patch_connector_chevron_points(170., 50., false, true, 0, pts);
+   assert(pts[2] < 170. && pts[0] > pts[2]);
    /* A destination input on the left points right, even if the source
     * block is physically to its right. */
-   rrui_patch_wire_endpoint_points(10.,50.,false,pts);
-   assert(pts[2]==5. && pts[0]==0.);
-   rrui_patch_wire_endpoint_points(10.,50.,true,pts);
-   assert(pts[2]==15. && pts[0]==20.);
+   rrui_patch_wire_endpoint_points(10., 50., false, pts);
+   assert(pts[2] == 5. && pts[0] == 0.);
+   rrui_patch_wire_endpoint_points(10., 50., true, pts);
+   assert(pts[2] == 15. && pts[0] == 20.);
 
-   rrui_patch_wire_source_points(170.,50.,true,pts);
-   assert(pts[2]==180. && pts[0]==175.);
-   rrui_patch_wire_source_points(10.,50.,false,pts);
-   assert(pts[2]==0. && pts[0]==5.);
+   rrui_patch_wire_source_points(170., 50., true, pts);
+   assert(pts[2] == 180. && pts[0] == 175.);
+   rrui_patch_wire_source_points(10., 50., false, pts);
+   assert(pts[2] == 0. && pts[0] == 5.);
 
-   assert(RRUI_PATCH_SHAPE_LEGEND_COUNT>=4);
-   assert(RRUI_PATCH_SIGNAL_LEGEND_COUNT>=7);
+   assert(RRUI_PATCH_SHAPE_LEGEND_COUNT >= 4);
+   assert(RRUI_PATCH_SIGNAL_LEGEND_COUNT >= 7);
    return 0;
 }

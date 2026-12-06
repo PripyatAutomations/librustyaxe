@@ -21,7 +21,7 @@ static bool atom(const char *text, size_t maximum) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)text ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)text; *p; p++) {
       if (*p <= ' ' || *p >= 127 || *p == ':') {
          return false;
       }
@@ -36,7 +36,7 @@ static bool number(const char *text, unsigned maximum, unsigned *value) {
    }
    unsigned result = 0;
 
-   for (const char *p = text ; *p ; p++) {
+   for (const char *p = text; *p; p++) {
       if (!isdigit((unsigned char)*p) || result > (maximum - (*p - '0')) / 10) {
          return false;
       }
@@ -100,14 +100,13 @@ dict *rustyirc_dcc_audio_decode(const char *payload) {
    }
    unsigned port, ssrc, stream, owner, direction;
 
-   if (!number(fields[4], 65535, &port) || !port || !number(fields[8], 0x7fffffffU, &ssrc) || !ssrc ||
-      !number(fields[9], 255, &stream) || !stream || !number(fields[10], 255, &owner) || !owner ||
-      !number(fields[11], 1, &direction) || strlen(fields[5]) != IRC_AUDIO_KEY_BYTES * 2 ||
-      strlen(fields[6]) >= 64 || strlen(fields[7]) >= 64 || (strcmp(fields[12], "null-sha1-80") && strcmp(fields[12], "aes128cm-sha1-80"))) {
+   if (!number(fields[4], 65535, &port) || !port || !number(fields[8], 0x7fffffffU, &ssrc) || !ssrc || !number(fields[9], 255, &stream) || !stream ||
+       !number(fields[10], 255, &owner) || !owner || !number(fields[11], 1, &direction) || strlen(fields[5]) != IRC_AUDIO_KEY_BYTES * 2 ||
+       strlen(fields[6]) >= 64 || strlen(fields[7]) >= 64 || (strcmp(fields[12], "null-sha1-80") && strcmp(fields[12], "aes128cm-sha1-80"))) {
       return NULL;
    }
 
-   for (const char *p = fields[5] ; *p ; p++) {
+   for (const char *p = fields[5]; *p; p++) {
       if (!isdigit((unsigned char)*p) && (*p < 'a' || *p > 'f')) {
          return NULL;
       }
@@ -156,11 +155,11 @@ char *rustyirc_dcc_audio_encode(const char *parent, dict *grant) {
       return NULL;
    }
    char payload[IRC_MSGLEN];
-   int length = snprintf(payload, sizeof(payload), "\001DCC AUDIO %s %s %u %s %s %s %lu %lu %lu %lu %s%s\001", !strcmp(dict_get(grant, "media.kind", ""),
-      "voice") ? "2" : "1", ip, port, dict_get(grant, "media.direct-key", ""), parent, dict_get(grant, "media.chan-uuid", ""), dict_get_ulong(grant,
-      "media.direct-ssrc", 0), dict_get_ulong(grant, "media.stream", 0), dict_get_ulong(grant, "media.owner-stream", dict_get_ulong(grant, "media.stream", 0)),
-      dict_get_ulong(grant, "media.dir", 2), dict_get(grant, "media.direct-security", ""), !strcmp(dict_get(grant, "media.kind", ""), "voice") ? " voice s16l" :
-      "");
+   int length = snprintf(payload, sizeof(payload), "\001DCC AUDIO %s %s %u %s %s %s %lu %lu %lu %lu %s%s\001",
+                         !strcmp(dict_get(grant, "media.kind", ""), "voice") ? "2" : "1", ip, port, dict_get(grant, "media.direct-key", ""), parent,
+                         dict_get(grant, "media.chan-uuid", ""), dict_get_ulong(grant, "media.direct-ssrc", 0), dict_get_ulong(grant, "media.stream", 0),
+                         dict_get_ulong(grant, "media.owner-stream", dict_get_ulong(grant, "media.stream", 0)), dict_get_ulong(grant, "media.dir", 2),
+                         dict_get(grant, "media.direct-security", ""), !strcmp(dict_get(grant, "media.kind", ""), "voice") ? " voice s16l" : "");
 
    if (length < 0 || length >= (int)sizeof(payload)) {
       return NULL;
@@ -192,7 +191,7 @@ bool rustyirc_send_dcc_audio(irc_conn_t *client, const char *target, const char 
 
 bool rustyirc_dcc_audio_message(irc_conn_t *client, const irc_message_t *message) {
    if (!client || !message || message->argc < 3 || !message->argv[0] || !message->argv[2] ||
-      (strcasecmp(message->argv[0], "PRIVMSG") && strcasecmp(message->argv[0], "NOTICE")) || strncasecmp(message->argv[2], "\001DCC AUDIO", 10)) {
+       (strcasecmp(message->argv[0], "PRIVMSG") && strcasecmp(message->argv[0], "NOTICE")) || strncasecmp(message->argv[2], "\001DCC AUDIO", 10)) {
       return false;
    }
 

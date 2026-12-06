@@ -5,7 +5,7 @@
 // The software is not for sale. It is freely available, always.
 //
 // Licensed under MIT license, if built without mongoose or GPL if built with.
-#if     !defined(__librustyaxe_tui_theme_h)
+#if !defined(__librustyaxe_tui_theme_h)
 #define __librustyaxe_tui_theme_h
 
 #include <stdbool.h>

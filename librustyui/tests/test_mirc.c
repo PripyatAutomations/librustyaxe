@@ -22,7 +22,7 @@ int main(void) {
    assert(!strcmp(text, "\033[38;2;255;0;0m, text"));
    free(text);
 
-   for (unsigned i = 0 ; i < 99 ; i++) {
+   for (unsigned i = 0; i < 99; i++) {
       assert(irc_color_rgb(i) && strlen(irc_color_rgb(i)) == 7);
       char input[32];
       snprintf(input, sizeof(input), "\003%02u,98pixel", i);
@@ -30,10 +30,10 @@ int main(void) {
       assert(irc_color_parse(input, &color) == 6);
       assert(!color.hex && !color.reset && color.foreground == i && color.background && color.bg == 98);
       text = irc_to_tui_colors(input);
-      unsigned v=(unsigned)strtoul(irc_color_rgb(i)+1,NULL,16);
+      unsigned v = (unsigned)strtoul(irc_color_rgb(i) + 1, NULL, 16);
       char expected[96];
-      snprintf(expected,sizeof(expected),"\033[38;2;%u;%u;%um\033[48;2;255;255;255mpixel",v>>16,(v>>8)&255,v&255);
-      assert(!strcmp(text,expected));
+      snprintf(expected, sizeof(expected), "\033[38;2;%u;%u;%um\033[48;2;255;255;255mpixel", v >> 16, (v >> 8) & 255, v & 255);
+      assert(!strcmp(text, expected));
       free(text);
    }
 
@@ -52,7 +52,7 @@ int main(void) {
    free(text);
 
    /* Every truncated RGB prefix must be safe and leave incomplete digits visible. */
-   for (size_t n = 0 ; n <= 6 ; n++) {
+   for (size_t n = 0; n <= 6; n++) {
       char input[] = "\004aAbBcC";
       input[n + 1] = '\0';
       irc_color_t color;

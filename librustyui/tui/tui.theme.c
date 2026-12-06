@@ -24,65 +24,27 @@
 
 bool cfg_tui_colors = true;
 
-static const ansi_entry_t ansi_table[] = {
-   {
-      "reset", "\033[0m"
-   },
-// Attributes
-   {
-      "bold", "\033[1m"
-   },
-   {
-      "dim", "\033[2m"
-   },
-   {
-      "italic", "\033[3m"
-   },
-   {
-      "underline", "\033[4m"
-   },
-   {
-      "blink", "\033[5m"
-   },
-   {
-      "reverse", "\033[7m"
-   },
-   {
-      "hidden", "\033[8m"
-   },
-   {
-      "strike", "\033[9m"
-   },
-   {
-      "bold-off", "\033[22m"
-   },                           // turns off bold/dim
-   {
-      "dim-off", "\033[22m"
-   },                           // same as bold-off
-   {
-      "italic-off", "\033[23m"
-   },                               // turns off italic
-   {
-      "underline-off", "\033[24m"
-   },                                  // turns off underline
-   {
-      "blink-off", "\033[25m"
-   },                            // turns off blink
-   {
-      "reverse-off", "\033[27m"
-   },                               // turns off
-   // reverse/inverse
-   {
-      "hidden-off", "\033[28m"
-   },                               // turns off hidden
-   {
-      "strike-off", "\033[29m"
-   },                               // turns off
-   // strike-through
-   {
-      NULL, NULL
-   }
-};
+static const ansi_entry_t ansi_table[] = {{"reset", "\033[0m"},
+                                          // Attributes
+                                          {"bold", "\033[1m"},
+                                          {"dim", "\033[2m"},
+                                          {"italic", "\033[3m"},
+                                          {"underline", "\033[4m"},
+                                          {"blink", "\033[5m"},
+                                          {"reverse", "\033[7m"},
+                                          {"hidden", "\033[8m"},
+                                          {"strike", "\033[9m"},
+                                          {"bold-off", "\033[22m"},      // turns off bold/dim
+                                          {"dim-off", "\033[22m"},       // same as bold-off
+                                          {"italic-off", "\033[23m"},    // turns off italic
+                                          {"underline-off", "\033[24m"}, // turns off underline
+                                          {"blink-off", "\033[25m"},     // turns off blink
+                                          {"reverse-off", "\033[27m"},   // turns off
+                                          // reverse/inverse
+                                          {"hidden-off", "\033[28m"}, // turns off hidden
+                                          {"strike-off", "\033[29m"}, // turns off
+                                          // strike-through
+                                          {NULL, NULL}};
 
 /* XXX: How do we deal with this properly?
  *  static struct tui_theme_data[] = {
@@ -99,7 +61,7 @@ static const ansi_entry_t ansi_table[] = {
  */
 
 static const char *ansi_code(const char *tag) {
-   for (int i = 0 ; ansi_table[i].tag ; i++) {
+   for (int i = 0; ansi_table[i].tag; i++) {
       if (strcmp(tag, ansi_table[i].tag) == 0) {
          return ansi_table[i].code;
       }
@@ -120,7 +82,7 @@ char *tui_colorize_string(const char *in) {
       in = irc;
    }
    size_t len = strlen(in);
-   char *out = malloc(len * 8 + 64);   // enough for ANSI codes
+   char *out = malloc(len * 8 + 64); // enough for ANSI codes
 
    if (!out) {
       free(irc);
@@ -226,7 +188,7 @@ char *irc_to_tui_colors(const char *in) {
          if (color.reset) {
             output_cursor += sprintf(output_cursor, "\033[39;49m");
          } else {
-            for (unsigned component = 0 ; component < (color.background ? 2u : 1u) ; component++) {
+            for (unsigned component = 0; component < (color.background ? 2u : 1u); component++) {
                unsigned value = component ? color.bg : color.foreground;
                unsigned prefix = component ? 48 : 38;
 
@@ -241,8 +203,7 @@ char *irc_to_tui_colors(const char *in) {
                   const char *rgb = irc_color_rgb(value);
                   if (rgb) {
                      unsigned v = (unsigned)strtoul(rgb + 1, NULL, 16);
-                     output_cursor += sprintf(output_cursor, "\033[%u;2;%u;%u;%um",
-                        prefix, v >> 16, (v >> 8) & 255, v & 255);
+                     output_cursor += sprintf(output_cursor, "\033[%u;2;%u;%u;%um", prefix, v >> 16, (v >> 8) & 255, v & 255);
                   }
                }
             }
@@ -280,7 +241,7 @@ char *irc_to_tui_colors(const char *in) {
                break;
             }
             case 0x11: {
-               break;           // Terminal text is already monospace.
+               break; // Terminal text is already monospace.
             }
             default: {
                *output_cursor++ = (char)control;

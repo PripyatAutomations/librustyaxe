@@ -2,237 +2,267 @@
 #include <librustyui/patchbay.h>
 #include <math.h>
 #include <string.h>
-static double bounded(double value,double fallback) {
-   return isfinite(value)?value:fallback;
+static double bounded(double value, double fallback) {
+   return isfinite(value) ? value : fallback;
 }
 void rrui_patch_view_init(rrui_patch_view_t *view) {
-   if(!view) { return; }
-   *view=(rrui_patch_view_t){.zoom=1.,.grid=16.,.snap=true};
+   if (!view) {
+      return;
+   }
+   *view = (rrui_patch_view_t){.zoom = 1., .grid = 16., .snap = true};
 }
 void rrui_patch_view_clamp(rrui_patch_view_t *view) {
-   if(!view) { return; }
-   view->zoom=fmax(.1,fmin(6.,bounded(view->zoom,1.)));
-   view->x=fmax(0.,fmin(bounded(view->x,0.),
-      fmax(0.,view->width*view->zoom-view->viewport_width)));
-   view->y=fmax(0.,fmin(bounded(view->y,0.),
-      fmax(0.,view->height*view->zoom-view->viewport_height)));
+   if (!view) {
+      return;
+   }
+   view->zoom = fmax(.1, fmin(6., bounded(view->zoom, 1.)));
+   view->x = fmax(0., fmin(bounded(view->x, 0.), fmax(0., view->width * view->zoom - view->viewport_width)));
+   view->y = fmax(0., fmin(bounded(view->y, 0.), fmax(0., view->height * view->zoom - view->viewport_height)));
 }
-void rrui_patch_view_resize(rrui_patch_view_t *view,double cw,double ch,
-                            double vw,double vh) {
-   if(!view) { return; }
-   view->width=fmax(0.,bounded(cw,0.));
-   view->height=fmax(0.,bounded(ch,0.));
-   view->viewport_width=fmax(0.,bounded(vw,0.));
-   view->viewport_height=fmax(0.,bounded(vh,0.));
+void rrui_patch_view_resize(rrui_patch_view_t *view, double cw, double ch, double vw, double vh) {
+   if (!view) {
+      return;
+   }
+   view->width = fmax(0., bounded(cw, 0.));
+   view->height = fmax(0., bounded(ch, 0.));
+   view->viewport_width = fmax(0., bounded(vw, 0.));
+   view->viewport_height = fmax(0., bounded(vh, 0.));
    rrui_patch_view_clamp(view);
 }
-void rrui_patch_to_graph(const rrui_patch_view_t *view,double sx,double sy,
-                          double *gx,double *gy) {
-   if(!view) { return; }
-   double z=fmax(.1,view->zoom);
-   if(gx) { *gx=(sx+view->x)/z; }
-   if(gy) { *gy=(sy+view->y)/z; }
+void rrui_patch_to_graph(const rrui_patch_view_t *view, double sx, double sy, double *gx, double *gy) {
+   if (!view) {
+      return;
+   }
+   double z = fmax(.1, view->zoom);
+   if (gx) {
+      *gx = (sx + view->x) / z;
+   }
+   if (gy) {
+      *gy = (sy + view->y) / z;
+   }
 }
-void rrui_patch_to_screen(const rrui_patch_view_t *view,double gx,double gy,
-                           double *sx,double *sy) {
-   if(!view) { return; }
-   if(sx) { *sx=gx*view->zoom-view->x; }
-   if(sy) { *sy=gy*view->zoom-view->y; }
+void rrui_patch_to_screen(const rrui_patch_view_t *view, double gx, double gy, double *sx, double *sy) {
+   if (!view) {
+      return;
+   }
+   if (sx) {
+      *sx = gx * view->zoom - view->x;
+   }
+   if (sy) {
+      *sy = gy * view->zoom - view->y;
+   }
 }
-void rrui_patch_zoom_at(rrui_patch_view_t *view,double factor,double sx,double sy) {
-   if(!view || !isfinite(factor) || factor<=0.) { return; }
-   double gx,gy;
-   rrui_patch_to_graph(view,sx,sy,&gx,&gy);
-   view->zoom=fmax(.1,fmin(6.,view->zoom*factor));
-   view->x=gx*view->zoom-sx;
-   view->y=gy*view->zoom-sy;
+void rrui_patch_zoom_at(rrui_patch_view_t *view, double factor, double sx, double sy) {
+   if (!view || !isfinite(factor) || factor <= 0.) {
+      return;
+   }
+   double gx, gy;
+   rrui_patch_to_graph(view, sx, sy, &gx, &gy);
+   view->zoom = fmax(.1, fmin(6., view->zoom * factor));
+   view->x = gx * view->zoom - sx;
+   view->y = gy * view->zoom - sy;
    rrui_patch_view_clamp(view);
 }
-void rrui_patch_scroll(rrui_patch_view_t *view,double dx,double dy) {
-   if(!view) { return; }
-   view->x+=bounded(dx,0.);
-   view->y+=bounded(dy,0.);
+void rrui_patch_scroll(rrui_patch_view_t *view, double dx, double dy) {
+   if (!view) {
+      return;
+   }
+   view->x += bounded(dx, 0.);
+   view->y += bounded(dy, 0.);
    rrui_patch_view_clamp(view);
 }
-double rrui_patch_snap(const rrui_patch_view_t *view,double coordinate) {
-   if(!view || !view->snap || !isfinite(coordinate) ||
-      !isfinite(view->grid) || view->grid<=0.) { return coordinate; }
-   return round(coordinate/view->grid)*view->grid;
+double rrui_patch_snap(const rrui_patch_view_t *view, double coordinate) {
+   if (!view || !view->snap || !isfinite(coordinate) || !isfinite(view->grid) || view->grid <= 0.) {
+      return coordinate;
+   }
+   return round(coordinate / view->grid) * view->grid;
 }
-bool rrui_patch_selection_index(bool *selected,size_t count,
-                                size_t index,bool shift,bool control) {
-   if(!selected || index>=count) { return false; }
-   if(shift || control) {
-      selected[index]=!selected[index];
-   } else if(!selected[index]) {
-      memset(selected,0,count*sizeof(*selected));
-      selected[index]=true;
+bool rrui_patch_selection_index(bool *selected, size_t count, size_t index, bool shift, bool control) {
+   if (!selected || index >= count) {
+      return false;
+   }
+   if (shift || control) {
+      selected[index] = !selected[index];
+   } else if (!selected[index]) {
+      memset(selected, 0, count * sizeof(*selected));
+      selected[index] = true;
    }
    return true;
 }
-bool rrui_patch_selection_click(rrui_patch_selection_t *selection,
-                                const char *id,bool shift,bool control) {
-   if(!selection || !id || !*id) { return false; }
-   bool already=rrui_patch_selection_has(selection,id);
-   if(shift || control) {
-      return rrui_patch_selection_set(selection,id,!already);
+bool rrui_patch_selection_click(rrui_patch_selection_t *selection, const char *id, bool shift, bool control) {
+   if (!selection || !id || !*id) {
+      return false;
    }
-   if(already) { return true; }
+   bool already = rrui_patch_selection_has(selection, id);
+   if (shift || control) {
+      return rrui_patch_selection_set(selection, id, !already);
+   }
+   if (already) {
+      return true;
+   }
    rrui_patch_selection_clear(selection);
-   return rrui_patch_selection_set(selection,id,true);
+   return rrui_patch_selection_set(selection, id, true);
 }
-size_t rrui_patch_selection_rect(rrui_patch_selection_t *selection,
-                                 const rrui_patch_block_t *blocks,size_t count,
-                                 double x0,double y0,double x1,double y1,
+size_t rrui_patch_selection_rect(rrui_patch_selection_t *selection, const rrui_patch_block_t *blocks, size_t count, double x0, double y0, double x1, double y1,
                                  bool additive) {
-   if(!selection || (!blocks && count) ||
-      !isfinite(x0) || !isfinite(x1) ||
-      !isfinite(y0) || !isfinite(y1)) { return 0; }
-   if(!additive) { rrui_patch_selection_clear(selection); }
-   const double left=fmin(x0,x1),right=fmax(x0,x1);
-   const double top=fmin(y0,y1),bottom=fmax(y0,y1);
-   size_t added=0;
-   for(size_t i=0;i<count;i++) {
-      const rrui_patch_block_t *b=&blocks[i];
-      if(!b->id || !isfinite(b->x) || !isfinite(b->y) ||
-         !isfinite(b->width) || !isfinite(b->height) ||
-         b->width<=0. || b->height<=0.) { continue; }
-      if(b->x>right || b->x+b->width<left ||
-         b->y>bottom || b->y+b->height<top) { continue; }
-      if(!rrui_patch_selection_has(selection,b->id)) {
-         if(rrui_patch_selection_set(selection,b->id,true)) { added++; }
+   if (!selection || (!blocks && count) || !isfinite(x0) || !isfinite(x1) || !isfinite(y0) || !isfinite(y1)) {
+      return 0;
+   }
+   if (!additive) {
+      rrui_patch_selection_clear(selection);
+   }
+   const double left = fmin(x0, x1), right = fmax(x0, x1);
+   const double top = fmin(y0, y1), bottom = fmax(y0, y1);
+   size_t added = 0;
+   for (size_t i = 0; i < count; i++) {
+      const rrui_patch_block_t *b = &blocks[i];
+      if (!b->id || !isfinite(b->x) || !isfinite(b->y) || !isfinite(b->width) || !isfinite(b->height) || b->width <= 0. || b->height <= 0.) {
+         continue;
+      }
+      if (b->x > right || b->x + b->width < left || b->y > bottom || b->y + b->height < top) {
+         continue;
+      }
+      if (!rrui_patch_selection_has(selection, b->id)) {
+         if (rrui_patch_selection_set(selection, b->id, true)) {
+            added++;
+         }
       }
    }
    return added;
 }
-bool rrui_patch_move_offset(const rrui_patch_view_t *view,
-                            double anchor_x,double anchor_y,
-                            double desired_x,double desired_y,
-                            bool disable_snap,double *dx,double *dy) {
-   if(!view || !dx || !dy || !isfinite(anchor_x) ||
-      !isfinite(anchor_y) || !isfinite(desired_x) ||
-      !isfinite(desired_y)) { return false; }
-   if(!disable_snap) {
-      desired_x=rrui_patch_snap(view,desired_x);
-      desired_y=rrui_patch_snap(view,desired_y);
+bool rrui_patch_move_offset(const rrui_patch_view_t *view, double anchor_x, double anchor_y, double desired_x, double desired_y, bool disable_snap, double *dx,
+                            double *dy) {
+   if (!view || !dx || !dy || !isfinite(anchor_x) || !isfinite(anchor_y) || !isfinite(desired_x) || !isfinite(desired_y)) {
+      return false;
    }
-   *dx=desired_x-anchor_x;
-   *dy=desired_y-anchor_y;
+   if (!disable_snap) {
+      desired_x = rrui_patch_snap(view, desired_x);
+      desired_y = rrui_patch_snap(view, desired_y);
+   }
+   *dx = desired_x - anchor_x;
+   *dy = desired_y - anchor_y;
    return true;
 }
-bool rrui_patch_wire_compatible(unsigned source_type,bool source_output,
-                                unsigned target_type,bool target_output) {
-   return source_type!=0 && source_type==target_type &&
-      source_output && !target_output;
+bool rrui_patch_wire_compatible(unsigned source_type, bool source_output, unsigned target_type, bool target_output) {
+   return source_type != 0 && source_type == target_type && source_output && !target_output;
 }
 void rrui_patch_selection_clear(rrui_patch_selection_t *selection) {
-   if(selection) { selection->count=0; }
+   if (selection) {
+      selection->count = 0;
+   }
 }
-bool rrui_patch_selection_has(const rrui_patch_selection_t *selection,const char *id) {
-   if(!selection || !id || !*id) { return false; }
-   for(size_t i=0;i<selection->count;i++) {
-      if(!strcmp(selection->ids[i],id)) { return true; }
+bool rrui_patch_selection_has(const rrui_patch_selection_t *selection, const char *id) {
+   if (!selection || !id || !*id) {
+      return false;
+   }
+   for (size_t i = 0; i < selection->count; i++) {
+      if (!strcmp(selection->ids[i], id)) {
+         return true;
+      }
    }
    return false;
 }
-bool rrui_patch_selection_set(rrui_patch_selection_t *selection,const char *id,
-                              bool selected) {
-   if(!selection || !id || !*id || strlen(id)>=sizeof(selection->ids[0])) {
+bool rrui_patch_selection_set(rrui_patch_selection_t *selection, const char *id, bool selected) {
+   if (!selection || !id || !*id || strlen(id) >= sizeof(selection->ids[0])) {
       return false;
    }
-   for(size_t i=0;i<selection->count;i++) {
-      if(!strcmp(selection->ids[i],id)) {
-         if(!selected) {
-            for(size_t j=i+1;j<selection->count;j++) {
-               memcpy(selection->ids[j-1],selection->ids[j],
-                      sizeof(selection->ids[0]));
+   for (size_t i = 0; i < selection->count; i++) {
+      if (!strcmp(selection->ids[i], id)) {
+         if (!selected) {
+            for (size_t j = i + 1; j < selection->count; j++) {
+               memcpy(selection->ids[j - 1], selection->ids[j], sizeof(selection->ids[0]));
             }
             selection->count--;
          }
          return true;
       }
    }
-   if(!selected) { return true; }
-   if(selection->count>=sizeof(selection->ids)/sizeof(selection->ids[0])) {
+   if (!selected) {
+      return true;
+   }
+   if (selection->count >= sizeof(selection->ids) / sizeof(selection->ids[0])) {
       return false;
    }
-   strcpy(selection->ids[selection->count++],id);
+   strcpy(selection->ids[selection->count++], id);
    return true;
 }
-void rrui_patch_pointer_down(rrui_patch_drag_t *drag,const rrui_patch_view_t *view,
-                              unsigned button,bool alt,bool shift,
-                              rrui_patch_target_t target,double sx,double sy) {
+void rrui_patch_pointer_down(rrui_patch_drag_t *drag, const rrui_patch_view_t *view, unsigned button, bool alt, bool shift, rrui_patch_target_t target,
+                             double sx, double sy) {
    (void)shift;
-   if(!drag || !view || !isfinite(sx) || !isfinite(sy)) { return; }
-   *drag=(rrui_patch_drag_t){.button=button,.start_x=sx,.start_y=sy,
-      .last_x=sx,.last_y=sy,.origin_x=view->x,.origin_y=view->y};
-   if(button==2 || (button==1 && (alt || target==RRUI_PATCH_EMPTY))) {
-      drag->action=RRUI_PATCH_PAN;
-   } else if(button==1 && target==RRUI_PATCH_BLOCK) {
-      drag->action=RRUI_PATCH_MOVE;
-   } else if(button==1 && target==RRUI_PATCH_PORT) {
-      drag->action=RRUI_PATCH_WIRE;
+   if (!drag || !view || !isfinite(sx) || !isfinite(sy)) {
+      return;
+   }
+   *drag = (rrui_patch_drag_t){.button = button, .start_x = sx, .start_y = sy, .last_x = sx, .last_y = sy, .origin_x = view->x, .origin_y = view->y};
+   if (button == 2 || (button == 1 && (alt || target == RRUI_PATCH_EMPTY))) {
+      drag->action = RRUI_PATCH_PAN;
+   } else if (button == 1 && target == RRUI_PATCH_BLOCK) {
+      drag->action = RRUI_PATCH_MOVE;
+   } else if (button == 1 && target == RRUI_PATCH_PORT) {
+      drag->action = RRUI_PATCH_WIRE;
    }
 }
-bool rrui_patch_pointer_move(rrui_patch_drag_t *drag,rrui_patch_view_t *view,
-                              double sx,double sy,double *dx,double *dy) {
-   if(!drag || !view || drag->action==RRUI_PATCH_IDLE ||
-      !isfinite(sx) || !isfinite(sy)) { return false; }
-   if(dx) { *dx=(sx-drag->last_x)/view->zoom; }
-   if(dy) { *dy=(sy-drag->last_y)/view->zoom; }
-   drag->last_x=sx;
-   drag->last_y=sy;
-   if(drag->action==RRUI_PATCH_PAN) {
-      view->x=drag->origin_x+drag->start_x-sx;
-      view->y=drag->origin_y+drag->start_y-sy;
+bool rrui_patch_pointer_move(rrui_patch_drag_t *drag, rrui_patch_view_t *view, double sx, double sy, double *dx, double *dy) {
+   if (!drag || !view || drag->action == RRUI_PATCH_IDLE || !isfinite(sx) || !isfinite(sy)) {
+      return false;
+   }
+   if (dx) {
+      *dx = (sx - drag->last_x) / view->zoom;
+   }
+   if (dy) {
+      *dy = (sy - drag->last_y) / view->zoom;
+   }
+   drag->last_x = sx;
+   drag->last_y = sy;
+   if (drag->action == RRUI_PATCH_PAN) {
+      view->x = drag->origin_x + drag->start_x - sx;
+      view->y = drag->origin_y + drag->start_y - sy;
       rrui_patch_view_clamp(view);
    }
    return true;
 }
-bool rrui_patch_pointer_up(rrui_patch_drag_t *drag,unsigned button) {
-   if(!drag || drag->action==RRUI_PATCH_IDLE || drag->button!=button) {
+bool rrui_patch_pointer_up(rrui_patch_drag_t *drag, unsigned button) {
+   if (!drag || drag->action == RRUI_PATCH_IDLE || drag->button != button) {
       return false;
    }
    rrui_patch_cancel(drag);
    return true;
 }
-void rrui_patch_edge_delta(double cursor_x,double cursor_y,
-                           double viewport_w,double viewport_h,
-                           double threshold,double maximum_step,
-                           double *dx,double *dy) {
-   if(dx) { *dx=0.; }
-   if(dy) { *dy=0.; }
-   if(!isfinite(cursor_x) || !isfinite(cursor_y) ||
-      !isfinite(viewport_w) || !isfinite(viewport_h) ||
-      !isfinite(threshold) || !isfinite(maximum_step) ||
-      threshold<=0. || maximum_step<=0.) { return; }
-   if(dx && viewport_w>2.*threshold) {
-      if(cursor_x<threshold) {
-         *dx=-maximum_step*fmin(1.,(threshold-cursor_x)/threshold);
-      } else if(cursor_x>viewport_w-threshold) {
-         *dx=maximum_step*fmin(1.,
-            (cursor_x-(viewport_w-threshold))/threshold);
+void rrui_patch_edge_delta(double cursor_x, double cursor_y, double viewport_w, double viewport_h, double threshold, double maximum_step, double *dx,
+                           double *dy) {
+   if (dx) {
+      *dx = 0.;
+   }
+   if (dy) {
+      *dy = 0.;
+   }
+   if (!isfinite(cursor_x) || !isfinite(cursor_y) || !isfinite(viewport_w) || !isfinite(viewport_h) || !isfinite(threshold) || !isfinite(maximum_step) ||
+       threshold <= 0. || maximum_step <= 0.) {
+      return;
+   }
+   if (dx && viewport_w > 2. * threshold) {
+      if (cursor_x < threshold) {
+         *dx = -maximum_step * fmin(1., (threshold - cursor_x) / threshold);
+      } else if (cursor_x > viewport_w - threshold) {
+         *dx = maximum_step * fmin(1., (cursor_x - (viewport_w - threshold)) / threshold);
       }
    }
-   if(dy && viewport_h>2.*threshold) {
-      if(cursor_y<threshold) {
-         *dy=-maximum_step*fmin(1.,(threshold-cursor_y)/threshold);
-      } else if(cursor_y>viewport_h-threshold) {
-         *dy=maximum_step*fmin(1.,
-            (cursor_y-(viewport_h-threshold))/threshold);
+   if (dy && viewport_h > 2. * threshold) {
+      if (cursor_y < threshold) {
+         *dy = -maximum_step * fmin(1., (threshold - cursor_y) / threshold);
+      } else if (cursor_y > viewport_h - threshold) {
+         *dy = maximum_step * fmin(1., (cursor_y - (viewport_h - threshold)) / threshold);
       }
    }
 }
-double rrui_patch_drag_max(double occupied_end,double viewport_extent,
-                           double zoom,double block_extent,double margin) {
-   if(!isfinite(occupied_end) || !isfinite(viewport_extent) ||
-      !isfinite(zoom) || !isfinite(block_extent) ||
-      !isfinite(margin) || zoom<=0.) { return 0.; }
-   double limit=fmax(occupied_end+fmax(0.,margin),
-      viewport_extent/zoom);
-   return fmax(0.,fmin(100000.-fmax(0.,block_extent),
-      limit-fmax(0.,block_extent)));
+double rrui_patch_drag_max(double occupied_end, double viewport_extent, double zoom, double block_extent, double margin) {
+   if (!isfinite(occupied_end) || !isfinite(viewport_extent) || !isfinite(zoom) || !isfinite(block_extent) || !isfinite(margin) || zoom <= 0.) {
+      return 0.;
+   }
+   double limit = fmax(occupied_end + fmax(0., margin), viewport_extent / zoom);
+   return fmax(0., fmin(100000. - fmax(0., block_extent), limit - fmax(0., block_extent)));
 }
 void rrui_patch_cancel(rrui_patch_drag_t *drag) {
-   if(drag) { memset(drag,0,sizeof(*drag)); }
+   if (drag) {
+      memset(drag, 0, sizeof(*drag));
+   }
 }

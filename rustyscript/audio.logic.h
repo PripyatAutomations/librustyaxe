@@ -6,15 +6,12 @@
 /* Boolean control plane primitives, intentionally independent of audio/GTK.
  * Gate evaluation never authorizes PTT: the downstream interlock remains
  * the sole authority for transmitter keying. */
-typedef enum {
-   RR_GATE_AND, RR_GATE_OR, RR_GATE_XOR, RR_GATE_NOT,
-   RR_GATE_NAND, RR_GATE_NOR, RR_GATE_XNOR
-} rr_gate_kind_t;
+typedef enum { RR_GATE_AND, RR_GATE_OR, RR_GATE_XOR, RR_GATE_NOT, RR_GATE_NAND, RR_GATE_NOR, RR_GATE_XNOR } rr_gate_kind_t;
 typedef struct {
    rr_gate_kind_t kind;
-   unsigned inputs;             /* 1 for NOT, 2..32 otherwise */
-   unsigned present;            /* bitmask of connected and fresh inputs */
-   unsigned high;               /* bitmask of asserted inputs */
+   unsigned inputs;  /* 1 for NOT, 2..32 otherwise */
+   unsigned present; /* bitmask of connected and fresh inputs */
+   unsigned high;    /* bitmask of asserted inputs */
 } rr_gate_state_t;
 /* Missing or stale inputs are NOT treated as logical zero; evaluation
  * returns false and forces output low (fail closed). */
@@ -30,13 +27,11 @@ bool rr_gate_evaluate(const rr_gate_state_t *gate, bool *output);
  * at the eventual physical sink.
  */
 typedef struct {
-   unsigned pin;             /* 0 .. gate.inputs-1 */
-   bool valid;               /* false = disconnected/stale/unavailable */
+   unsigned pin; /* 0 .. gate.inputs-1 */
+   bool valid;   /* false = disconnected/stale/unavailable */
    bool high;
 } rr_gate_wire_t;
-bool rr_gate_evaluate_wires(rr_gate_kind_t kind, unsigned inputs,
-                            const rr_gate_wire_t *wires, size_t wire_count,
-                            bool *output);
+bool rr_gate_evaluate_wires(rr_gate_kind_t kind, unsigned inputs, const rr_gate_wire_t *wires, size_t wire_count, bool *output);
 
 const char *rr_gate_kind_name(rr_gate_kind_t kind);
 bool rr_gate_kind_parse(const char *name, rr_gate_kind_t *out);
@@ -48,11 +43,11 @@ bool rr_gate_kind_parse(const char *name, rr_gate_kind_t *out);
  * downstream logic. The validity return indicates whether output is usable. */
 typedef struct {
    double value, min, max;
-   bool value_valid;           /* The numeric INPUT pin is required. */
+   bool value_valid; /* The numeric INPUT pin is required. */
    bool min_connected, min_valid;
    bool max_connected, max_valid;
    bool signal_connected, signal_valid, signal_high;
-   bool invert;                /* Property default; XORed with active INVERT pin. */
+   bool invert;                                      /* Property default; XORed with active INVERT pin. */
    bool invert_connected, invert_valid, invert_high; /* Optional boolean input. */
 } rr_threshold_state_t;
 /* Constant TRUE/FALSE outputs for reusable control blocks; independent

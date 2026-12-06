@@ -7,8 +7,7 @@
 // The software is not for sale. It is freely available, always.
 //
 // Licensed under MIT license, if built without mongoose or GPL if built with.
-#if     !defined(__rr_socket_h)
+#if !defined(__rr_socket_h)
 #define __rr_socket_h
-
 
 #endif // !defined(__rr_socket_h)

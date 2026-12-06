@@ -11,7 +11,7 @@ typedef struct rr_tcp_client_options {
    bool tls;
    const char *tls_server_name; /* override verification name, if configured */
    const char *ca_file;
-   const char *proxy_url;       /* socks5:// or socks5h://; fail closed */
+   const char *proxy_url; /* socks5:// or socks5h://; fail closed */
    const char *proxy_user;
    const char *proxy_pass;
 } rr_tcp_client_options_t;

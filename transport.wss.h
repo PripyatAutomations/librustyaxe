@@ -7,8 +7,8 @@
 #include <stdbool.h>
 
 typedef struct rr_wss_client_options {
-   const char *user_agent;      /* optional, no CR/LF allowed */
-   bool allow_cross_origin_redirect;   /* default false, max eight 307 hops */
+   const char *user_agent;           /* optional, no CR/LF allowed */
+   bool allow_cross_origin_redirect; /* default false, max eight 307 hops */
 } rr_wss_client_options_t;
 
 /* Extended options use a new symbol so preexisting binaries retain the exact original rr_wss_client_options_t layout. */
@@ -26,8 +26,8 @@ typedef struct rr_wss_client_options_secure {
    const char *subprotocol;
    const char *ca_file;
    const char *tls_server_name;
-   const char *tls_peer_spki_sha256;   /* pinned SPKI SHA256, lowercase hex */
-   bool tls_trust_on_first_use; /* explicit opt-in; persist first key before application traffic */
+   const char *tls_peer_spki_sha256; /* pinned SPKI SHA256, lowercase hex */
+   bool tls_trust_on_first_use;      /* explicit opt-in; persist first key before application traffic */
 } rr_wss_client_options_secure_t;
 
 /* Extended secure client options with a SOCKS5/SOCKS5H TCP tunnel. The proxy MUST succeed before TLS or HTTP traffic begins; never bypass it. Separate API to

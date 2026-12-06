@@ -45,13 +45,13 @@ extern void shutdown_rig(uint32_t signum);
 void host_cleanup(void) {
    printf("Goodbye!\n");
    // Unlink the cat pipe
-//#if !defined(__RRCLI) && !defined(__FWDSP)
-//    if (rig.catpipe_fd >= 0) {
-//       close(rig.catpipe_fd);
-//       rig.catpipe_fd = -1;
-//    }
-//    unlink(HOST_CAT_PIPE);
-//#endif
+   // #if !defined(__RRCLI) && !defined(__FWDSP)
+   //     if (rig.catpipe_fd >= 0) {
+   //        close(rig.catpipe_fd);
+   //        rig.catpipe_fd = -1;
+   //     }
+   //     unlink(HOST_CAT_PIPE);
+   // #endif
 }
 
 #ifndef _WIN32

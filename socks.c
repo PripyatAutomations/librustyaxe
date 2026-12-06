@@ -23,9 +23,7 @@
 
 #ifdef USE_MONGOOSE
 
-enum {
-   SOCKS_OFF, SOCKS_GREETING, SOCKS_AUTH, SOCKS_CONNECT, SOCKS_READY, SOCKS_FAILED
-};
+enum { SOCKS_OFF, SOCKS_GREETING, SOCKS_AUTH, SOCKS_CONNECT, SOCKS_READY, SOCKS_FAILED };
 
 bool rr_socks_init(rr_socks_t *s, const char *url, const char *user, const char *pass, const char *host, uint16_t port) {
    memset(s, 0, sizeof(*s));
@@ -71,7 +69,7 @@ bool rr_socks_init(rr_socks_t *s, const char *url, const char *user, const char 
          return false;
       }
    } else {
-      for (const unsigned char *p = (const unsigned char *)proxy_host ; *p ; p++) {
+      for (const unsigned char *p = (const unsigned char *)proxy_host; *p; p++) {
          if (!isalnum(*p) && *p != '.' && *p != '-') {
             return false;
          }
@@ -105,7 +103,7 @@ bool rr_socks_init(rr_socks_t *s, const char *url, const char *user, const char 
    }
 
    if (inet_pton(AF_INET6, host, &ip6) != 1) {
-      for (const unsigned char *p = (const unsigned char *)host ; *p ; p++) {
+      for (const unsigned char *p = (const unsigned char *)host; *p; p++) {
          if (!isalnum(*p) && *p != '.' && *p != '-' && *p != '_') {
             return false;
          }
@@ -138,9 +136,7 @@ static int fail(rr_socks_t *s, struct mg_connection *c, const char *error) {
 }
 
 static bool connect_request(rr_socks_t *s, struct mg_connection *c) {
-   unsigned char packet[262] = {
-      5, 1, 0, 3
-   };
+   unsigned char packet[262] = {5, 1, 0, 3};
    struct in_addr ipv4;
    struct in6_addr ipv6;
    size_t n;
@@ -194,9 +190,7 @@ int rr_socks_event(rr_socks_t *s, struct mg_connection *c, int event) {
    }
 
    if (event == MG_EV_CONNECT) {
-      unsigned char greeting[] = {
-         5, 1, *s->user ? 2 : 0
-      };
+      unsigned char greeting[] = {5, 1, *s->user ? 2 : 0};
 
       if (!mg_send(c, greeting, sizeof(greeting))) {
          return fail(s, c, "cannot queue greeting");
@@ -262,9 +256,8 @@ int rr_socks_event(rr_socks_t *s, struct mg_connection *c, int event) {
 
          if (p[1] != 0) {
             static const char *errors[] = {
-               "success", "proxy failure", "connection forbidden", "network unreachable",
-               "host unreachable", "connection refused", "TTL expired", "command unsupported", "address unsupported"
-            };
+               "success",     "proxy failure",       "connection forbidden", "network unreachable", "host unreachable", "connection refused",
+               "TTL expired", "command unsupported", "address unsupported"};
 
             return fail(s, c, p[1] < sizeof(errors) / sizeof(errors[0]) ? errors[p[1]] : "CONNECT rejected");
          }

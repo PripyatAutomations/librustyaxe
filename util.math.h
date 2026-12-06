@@ -7,7 +7,7 @@
 // The software is not for sale. It is freely available, always.
 //
 // Licensed under MIT license, if built without mongoose or GPL if built with.
-#if     !defined(__rr_util_math_h)
+#if !defined(__rr_util_math_h)
 #define __rr_util_math_h
 
 extern float safe_atof(const char *s);

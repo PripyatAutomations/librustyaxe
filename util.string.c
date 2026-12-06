@@ -26,7 +26,7 @@ char *escape_html(const char *input) {
       return NULL;
    }
    size_t len = strlen(input);
-   size_t buf_size = len * 6 + 1;   // Worst case: every char
+   size_t buf_size = len * 6 + 1; // Worst case: every char
    // becomes `&quot;` (6 bytes)
    char *output = malloc(buf_size);
 
@@ -35,7 +35,7 @@ char *escape_html(const char *input) {
    }
    char *p = output;
 
-   for (size_t i = 0 ; i < len ; i++) {
+   for (size_t i = 0; i < len; i++) {
       size_t remain = buf_size - (size_t)(p - output);
 
       switch (input[i]) {
@@ -80,8 +80,8 @@ char *escape_html(const char *input) {
 
 // the opposite, no free needed
 void unescape_html(char *s) {
-   char *r = s;                 // read pointer
-   char *w = s;                 // write pointer
+   char *r = s; // read pointer
+   char *w = s; // write pointer
 
    while (*r) {
       if (*r == '&') {
@@ -104,7 +104,7 @@ void unescape_html(char *s) {
             *w++ = ' ';
             r += 6;
          } else {
-            *w++ = *r++;        // unknown entity, copy literally
+            *w++ = *r++; // unknown entity, copy literally
          }
       } else {
          *w++ = *r++;
@@ -123,7 +123,7 @@ void hash_to_hex(char *dest, const uint8_t *hash, size_t len) {
       return;
    }
 
-   for (size_t i = 0 ; i < len ; i++) {
+   for (size_t i = 0; i < len; i++) {
       sprintf(dest + (i * 2), "%02x", hash[i]);
    }
 
@@ -191,7 +191,7 @@ int ansi_strlen(const char *s) {
       if (*s == '\033') {
          // start of escape
          while (*s && *s != 'm') {
-            s++;                // skip until 'm'
+            s++; // skip until 'm'
          }
 
          if (*s) {
@@ -213,7 +213,7 @@ int visible_length(const char *s) {
    while (*p) {
       if (*p == '\033' && *(p + 1) == '[') {
          // ANSI sequence
-         p += 2;                // skip \033[
+         p += 2; // skip \033[
          while (*p && *p != 'm') {
             p++;
          }
@@ -223,7 +223,7 @@ int visible_length(const char *s) {
          }
       } else if (*p == '{') {
          while (*p && *p != '}') {
-            p++;                // skip color markup
+            p++; // skip color markup
          }
       } else {
          len++;

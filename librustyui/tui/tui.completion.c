@@ -48,13 +48,13 @@ extern int tui_cursor_pos;
 
 #define TUI_MAX_COMPLETION_PROVIDERS 8
 
-//typedef char **(*tui_completion_provider_t)(const char *line, const char *word);
+// typedef char **(*tui_completion_provider_t)(const char *line, const char *word);
 
 static tui_completion_provider_t completion_providers[TUI_MAX_COMPLETION_PROVIDERS];
 static int completion_provider_count = 0;
 static tui_completion_describer_t completion_describer;
 static bool (*completion_handler)(tui_window_t *);
-void tui_set_completion_handler(bool (*fn) (tui_window_t *)) {
+void tui_set_completion_handler(bool (*fn)(tui_window_t *)) {
    completion_handler = fn;
 }
 
@@ -79,7 +79,7 @@ bool tui_register_completion_provider(tui_completion_provider_t fn) {
       return false;
    }
 
-   for (int i = 0 ; i < completion_provider_count ; i++) {
+   for (int i = 0; i < completion_provider_count; i++) {
       if (completion_providers[i] == fn) {
          return true;
       }
@@ -95,7 +95,7 @@ bool tui_unregister_completion_provider(tui_completion_provider_t fn) {
       return false;
    }
 
-   for (int i = 0 ; i < completion_provider_count ; i++) {
+   for (int i = 0; i < completion_provider_count; i++) {
       if (completion_providers[i] == fn) {
          memmove(&completion_providers[i], &completion_providers[i + 1], (completion_provider_count - i - 1) * sizeof(completion_providers[0]));
          completion_provider_count--;
@@ -117,14 +117,14 @@ char **completion_collect(const char *line, const char *word) {
    char **matches = NULL;
    size_t count = 0;
 
-   for (int i = 0 ; i < completion_provider_count ; i++) {
-      char **sub = completion_providers[i] (line, word);
+   for (int i = 0; i < completion_provider_count; i++) {
+      char **sub = completion_providers[i](line, word);
 
       if (!sub) {
          continue;
       }
 
-      for (int j = 0 ; sub[j] ; j++) {
+      for (int j = 0; sub[j]; j++) {
          char **tmp = realloc(matches, (count + 2) * sizeof(char *));
 
          if (!tmp) {
@@ -147,7 +147,7 @@ void completion_free(char **matches) {
       return;
    }
 
-   for (int i = 0 ; matches[i] ; i++) {
+   for (int i = 0; matches[i]; i++) {
       free(matches[i]);
    }
 
@@ -202,7 +202,7 @@ bool tui_do_completion(tui_window_t *win) {
       nmatch++;
    }
 
-   for (int i = 1 ; i < nmatch ; i++) {
+   for (int i = 1; i < nmatch; i++) {
       const char *m = matches[i];
       size_t j = 0;
 
@@ -217,7 +217,7 @@ bool tui_do_completion(tui_window_t *win) {
       size_t pl = plen;
 
       if (nmatch == 1 && pl < sizeof(word) - 1) {
-         word[pl++] = ' ';      // Add a space after a completed word
+         word[pl++] = ' '; // Add a space after a completed word
       }
 
       if ((size_t)tui_input_len - word_len + pl < TUI_INPUTLEN) {
@@ -244,7 +244,7 @@ bool tui_do_completion(tui_window_t *win) {
       int maxlen = 0;
       int nshown = nmatch > TUI_MAX_COMPLETIONS_SHOWN ? TUI_MAX_COMPLETIONS_SHOWN : nmatch;
 
-      for (int i = 0 ; i < nshown ; i++) {
+      for (int i = 0; i < nshown; i++) {
          completion_describe(input_buf, matches[i], labels[i], sizeof(labels[i]));
          int l = (int)strlen(labels[i]);
 
@@ -262,13 +262,13 @@ bool tui_do_completion(tui_window_t *win) {
 
       int rows = (nshown + cols - 1) / cols;
 
-      for (int r = 0 ; r < rows ; r++) {
+      for (int r = 0; r < rows; r++) {
          char line[1024];
          size_t pos = 0;
 
          pos += snprintf(line + pos, sizeof(line) - pos, "  ");
 
-         for (int c = 0 ; c < cols ; c++) {
+         for (int c = 0; c < cols; c++) {
             int idx = c * rows + r; // column-major so matches read down each column
 
             if (idx >= nshown) {

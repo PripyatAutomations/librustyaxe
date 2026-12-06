@@ -28,33 +28,32 @@
 #endif
 
 // support for file-backed emulated eeproms
-#if     defined(HOST_POSIX)
+#if defined(HOST_POSIX)
 // some of these headers may be required for other platforms, edit as needed
 #include <stdio.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/mman.h>
-#include <arpa/inet.h>          // For inet_ntop() - probably need to stub on non-posix
+#include <arpa/inet.h> // For inet_ntop() - probably need to stub on non-posix
 #endif
 // support for stm32 flash-backed eeprom emulation
-#if     defined(HOST_STM32)
+#if defined(HOST_STM32)
 //
 #endif
 
-#define EEPROM_C                // Let the header know we're in the C file
-#include "eeprom_layout.h"      // in $builddir/ and contains
+#define EEPROM_C           // Let the header know we're in the C file
+#include "eeprom_layout.h" // in $builddir/ and contains
 // offset/size/type data
 
-bool eeprom_ready;              // EEPROM initialized
-bool eeprom_dirty;              // EEPROM needs written out
-bool eeprom_corrupted;          // EEPROM is corrupted; prompt before
+bool eeprom_ready;     // EEPROM initialized
+bool eeprom_dirty;     // EEPROM needs written out
+bool eeprom_corrupted; // EEPROM is corrupted; prompt before
 // write out
-time_t eeprom_saved;            // When was EEPROM last written out?
-time_t eeprom_changed;          // When was a setting last changed that
+time_t eeprom_saved;   // When was EEPROM last written out?
+time_t eeprom_changed; // When was a setting last changed that
 // needs written to EEPROM?
 
-
-#if     defined(HOST_POSIX)     // Host build fd's/buffers/etc
+#if defined(HOST_POSIX) // Host build fd's/buffers/etc
 uint32_t eeprom_fd;
 u_int8_t *eeprom_mmap;
 size_t eeprom_size;
@@ -73,11 +72,11 @@ uint32_t eeprom_offset_index(const char *key) {
       return -1;
    }
 
-   for (idx = 0 ; idx < max_entries ; idx++) {
+   for (idx = 0; idx < max_entries; idx++) {
       if (strncasecmp(key, eeprom_layout[idx].key, strlen(key)) == 0) {
-#if     defined(NOISY_EEPROM)
-         Log(LOG_DEBUG, "eeprom", "offset: %s is <%d> type %d, %lu bytes @ %lu", key, idx, eeprom_layout[idx].type, eeprom_layout[idx].size, eeprom_layout[idx].
-            offset);
+#if defined(NOISY_EEPROM)
+         Log(LOG_DEBUG, "eeprom", "offset: %s is <%d> type %d, %lu bytes @ %lu", key, idx, eeprom_layout[idx].type, eeprom_layout[idx].size,
+             eeprom_layout[idx].offset);
 #endif
 
          return idx;
@@ -92,7 +91,7 @@ uint32_t eeprom_offset_index(const char *key) {
 const char *eeprom_offset_name(uint32_t idx) {
    const char *rv = eeprom_layout[idx].key;
 
-#if     defined(NOISY_EEPROM)
+#if defined(NOISY_EEPROM)
    Log(LOG_DEBUG, "eeprom", "index <%d> has key %s\n", idx, rv);
 #endif
 
@@ -102,12 +101,12 @@ const char *eeprom_offset_name(uint32_t idx) {
 uint32_t eeprom_init(void) {
    size_t bytes_read = 0;
 
-#if     defined(HOST_POSIX)
+#if defined(HOST_POSIX)
    struct stat sb;
    size_t eeprom_len;
    ssize_t s;
 
-#if     defined(HOST_POSI) && defined(EEPROM_READONLY)
+#if defined(HOST_POSI) && defined(EEPROM_READONLY)
    uint32_t fd = open(HOST_EEPROM_FILE, O_RDONLY);
    Log(LOG_DEBUG, "eeprom", "EEPROM opened READ ONLY on fd %d", fd);
 #else
@@ -121,7 +120,7 @@ uint32_t eeprom_init(void) {
       return -1;
    }
 // we do not have fstat (or a file system at all) on the radio...
-#if     defined(HOST_POSIX)
+#if defined(HOST_POSIX)
 
    if (fstat(fd, &sb) == -1) {
       Log(LOG_CRIT, "eeprom", "EEPROM image %s does not exist, run 'make eeprom' and try again", HOST_EEPROM_FILE);
@@ -132,7 +131,7 @@ uint32_t eeprom_init(void) {
 
    eeprom_size = eeprom_len = sb.st_size;
    eeprom_fd = fd;
-#if     defined(HOST_POSI) && defined(EEPROM_READONLY)
+#if defined(HOST_POSI) && defined(EEPROM_READONLY)
    eeprom_mmap = mmap(NULL, eeprom_len, PROT_READ, MAP_SHARED, fd, 0);
 #else
    eeprom_mmap = mmap(NULL, eeprom_len, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
@@ -141,7 +140,7 @@ uint32_t eeprom_init(void) {
    if (eeprom_mmap == MAP_FAILED) {
       // Deal with failed mmap here
       Log(LOG_CRIT, "eeprom", "EEPROM mount failed: %d:%s!", errno, strerror(errno));
-#if     defined(HOST_POSIX)
+#if defined(HOST_POSIX)
       exit(EXIT_FAILURE);
 #endif
    }
@@ -185,11 +184,11 @@ uint32_t eeprom_write(size_t offset, uint8_t data) {
 
    // Check for memory-mapped EEPROM
    if (eeprom_mmap) {
-      uint8_t *ptr = (uint8_t *) eeprom_mmap + offset;   // Correct pointer
+      uint8_t *ptr = (uint8_t *)eeprom_mmap + offset; // Correct pointer
       // arithmetic
-      *ptr = data;              // Write data to the mapped EEPROM memory
+      *ptr = data; // Write data to the mapped EEPROM memory
    } else {
-      res = 1;                  // Indicate failure (e.g., EEPROM not mapped)
+      res = 1; // Indicate failure (e.g., EEPROM not mapped)
    }
 
    return res;
@@ -231,7 +230,7 @@ uint32_t eeprom_checksum_generate(void) {
 
    // Check for memory mapped style EEPROMs
    if (eeprom_mmap) {
-#if     defined(USE_MONGOOSE)
+#if defined(USE_MONGOOSE)
       sum = mg_crc32(0, (char *)eeprom_mmap, EEPROM_SIZE - 4);
 #else
       sum = crc32(0, (char *)eeprom_mmap, EEPROM_SIZE - 4);
@@ -244,11 +243,11 @@ uint32_t eeprom_checksum_generate(void) {
 // Check the checksum
 bool eeprom_validate_checksum(void) {
    uint32_t calc_sum = 0, curr_sum = 0;
-   uint32_t *chksum_addr = (uint32_t *) (&eeprom_mmap[EEPROM_SIZE - 4]);
+   uint32_t *chksum_addr = (uint32_t *)(&eeprom_mmap[EEPROM_SIZE - 4]);
 
    // Check for memory mapped style EEPROMs
    if (eeprom_mmap) {
-      curr_sum = *(uint32_t *) chksum_addr;
+      curr_sum = *(uint32_t *)chksum_addr;
       calc_sum = eeprom_checksum_generate();
    }
 
@@ -269,7 +268,7 @@ bool eeprom_validate_checksum(void) {
       }
       eeprom_ready = -1;
       eeprom_corrupted = 1;
-#if     defined(HOST_POSIX)
+#if defined(HOST_POSIX)
       exit(EXIT_FAILURE);
 #endif
 
@@ -299,7 +298,7 @@ uint32_t eeprom_load_config(void) {
    uint32_t cfg_rows = sizeof(eeprom_layout) / sizeof(eeprom_layout[0]);
    int chan_slots_loaded = 0;
 
-   for (uint32_t i = 0 ; i < cfg_rows ; i++) {
+   for (uint32_t i = 0; i < cfg_rows; i++) {
       // Common types: string, int, float
       int mb_sz = 512;
       char mbuf[mb_sz];
@@ -361,11 +360,11 @@ uint32_t eeprom_load_config(void) {
             inet_ntop(AF_INET6, ip6, mbuf, mb_sz);
             break;
          }
-//   EE_MODE,                     /* Operating mode (modulation) */
+            //   EE_MODE,                     /* Operating mode (modulation) */
          default: {
             Log(LOG_CRIT, "eeprom", "unhandled type %d while parsing eeprom layout", eeprom_layout[i].type);
             Log(LOG_CRIT, "eeprom", "Please ensure eeprom is built for current fw ver!");
-#if     defined(HOST_POSIX)
+#if defined(HOST_POSIX)
             exit(EXIT_FAILURE);
 #else
             abort();
@@ -373,9 +372,9 @@ uint32_t eeprom_load_config(void) {
             break;
          }
       }
-#if     defined(NOISY_EEPROM)
+#if defined(NOISY_EEPROM)
       Log(LOG_DEBUG, "eeprom", "enumerate: %s <%d> type %d is %d bytes @ %d |%s|", eeprom_layout[i].key, i, eeprom_layout[i].type, eeprom_layout[i].size,
-         eeprom_layout[i].offset, mbuf);
+          eeprom_layout[i].offset, mbuf);
 #endif // defined(NOISY_EEPROM)
    }
 
@@ -460,7 +459,7 @@ uint32_t eeprom_get_int_i(uint32_t idx) {
    u_int8_t *myaddr = eeprom_mmap + eeprom_layout[idx].offset;
    memcpy(&value, myaddr, sizeof(uint32_t));
 
-#if     defined(NOISY_EEPROM)
+#if defined(NOISY_EEPROM)
    Log(LOG_DEBUG, "eeprom", "get_int: <%i> has offset %d @ %x |%d|", idx, eeprom_layout[idx].offset, myaddr, value);
 #endif
 
@@ -487,7 +486,7 @@ float eeprom_get_float_i(uint32_t idx) {
    u_int8_t *myaddr = eeprom_mmap + eeprom_layout[idx].offset;
    memcpy(&value, myaddr, sizeof(uint32_t));
 
-#if     defined(NOISY_EEPROM)
+#if defined(NOISY_EEPROM)
    Log(LOG_DEBUG, "eeprom", "get_float: <%i> has offset %d @ %x |%f|", idx, eeprom_layout[idx].offset, myaddr, value);
 #endif
 
@@ -514,14 +513,14 @@ const char *eeprom_get_str_i(uint32_t idx) {
    size_t len = eeprom_layout[idx].size;
 
    if (len == (size_t)-1) {
-      len = 255;                // Arbitrary max size for flexible strings
+      len = 255; // Arbitrary max size for flexible strings
    }
    memset(buf, 0, sizeof(buf));
    u_int8_t *myaddr = eeprom_mmap + eeprom_layout[idx].offset;
    memcpy(buf, myaddr, len);
    buf[len] = '\0';
 
-#if     defined(NOISY_EEPROM)
+#if defined(NOISY_EEPROM)
    Log(LOG_DEBUG, "eeprom", "get_str: <%i> has offset %d @ %x |%s|", idx, eeprom_layout[idx].offset, myaddr, buf);
 #endif
 
@@ -541,9 +540,7 @@ struct in_addr *eeprom_get_ip4(const char *key, struct in_addr *sin) {
       return NULL;
    }
    // this is stored as 4 packed bytes by buildconf
-   unsigned char packed_ip[4] = {
-      0, 0, 0, 0
-   };
+   unsigned char packed_ip[4] = {0, 0, 0, 0};
    int idx = eeprom_offset_index(key);
 
    if (idx == -1) {
@@ -553,8 +550,8 @@ struct in_addr *eeprom_get_ip4(const char *key, struct in_addr *sin) {
    }
    unsigned char *myaddr = eeprom_mmap + eeprom_layout[idx].offset;
    memcpy(packed_ip, myaddr, 4);
-   sin->s_addr = *(uint32_t *) packed_ip;
-#if     defined(NOISY_NETWORK)
+   sin->s_addr = *(uint32_t *)packed_ip;
+#if defined(NOISY_NETWORK)
    Log(LOG_DEBUG, "eeprom", "netcfg: %s => %s", key, inet_ntoa(*sin));
 #endif
 
@@ -567,11 +564,11 @@ bool eeprom_get_bool_i(uint32_t idx) {
    }
 
    if (idx == UINT32_MAX) {
-//      errno = ERANGE;
+      //      errno = ERANGE;
       return false;
    }
    u_int8_t *myaddr = eeprom_mmap + eeprom_layout[idx].offset;
-#if     defined(NOISY_EEPROM)
+#if defined(NOISY_EEPROM)
    Log(LOG_DEBUG, "eeprom", "get_bool: <%i> has offset %d @ %x |%d=%s|", idx, eeprom_layout[idx].offset, myaddr, *myaddr, (*myaddr ? "true" : "false"));
 
 #endif
@@ -616,16 +613,16 @@ uint32_t crc32(uint32_t crc, const void *data, size_t len) {
    static uint32_t table[256];
    static int init = 0;
 
-#if     defined(DEBUG_EEPROM)
+#if defined(DEBUG_EEPROM)
    printf("len=%zu ptr=%p\n", (size_t)(EEPROM_SIZE - 4), eeprom_mmap);
-   printf("%02x %02x %02x %02x\n", ((uint8_t *) eeprom_mmap)[0], ((uint8_t *) eeprom_mmap)[1], ((uint8_t *) eeprom_mmap)[2], ((uint8_t *) eeprom_mmap)[3]);
+   printf("%02x %02x %02x %02x\n", ((uint8_t *)eeprom_mmap)[0], ((uint8_t *)eeprom_mmap)[1], ((uint8_t *)eeprom_mmap)[2], ((uint8_t *)eeprom_mmap)[3]);
 #endif
 
    if (!init) {
-      for (uint32_t i = 0 ; i < 256 ; i++) {
+      for (uint32_t i = 0; i < 256; i++) {
          uint32_t c = i;
 
-         for (int j = 0 ; j < 8 ; j++) {
+         for (int j = 0; j < 8; j++) {
             c = (c & 1) ? (c >> 1) ^ 0xEDB88320U : (c >> 1);
          }
 
@@ -640,6 +637,6 @@ uint32_t crc32(uint32_t crc, const void *data, size_t len) {
    while (len--) {
       crc = table[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
    }
-//   printf("crc=%08x\n", crc32(0, eeprom_mmap, EEPROM_SIZE - 4));
+   //   printf("crc=%08x\n", crc32(0, eeprom_mmap, EEPROM_SIZE - 4));
    return crc ^ 0xFFFFFFFFU;
 }

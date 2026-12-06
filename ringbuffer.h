@@ -5,13 +5,13 @@
 // The software is not for sale. It is freely available, always.
 //
 // Licensed under MIT license, if built without mongoose or GPL if built with.
-#if     !defined(_ringbuffer_h)
+#if !defined(_ringbuffer_h)
 #define _ringbuffer_h
 #include <time.h>
 
 typedef struct rb_node {
    void *data;
-   int needs_freed;             // If this is set, data pointer
+   int needs_freed; // If this is set, data pointer
    // is freed automatically
    struct timespec timestamp;
    struct rb_node *next;
@@ -22,7 +22,7 @@ typedef struct rb_buffer {
    size_t current_size;
    rb_node_t *head;
    rb_node_t *tail;
-   char *name;                  // name of the buffer (for
+   char *name; // name of the buffer (for
    // debugging)
 } rb_buffer_t;
 

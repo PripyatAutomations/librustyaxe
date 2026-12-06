@@ -9,37 +9,34 @@
 #define RUSTYIRC_MAX_PARAMS 15
 /* Preserve the original IRCv3 receive ceiling, excluding CRLF. */
 #define RUSTYIRC_MAX_LINE 1022
-#define LOGINLEN 240            // an email address
-#define IRC_MSGLEN 1024         // extended for IRCv3
-#define CHANLEN 64              // channel name length
-#define NICKLEN 40              // nick name length
+#define LOGINLEN 240    // an email address
+#define IRC_MSGLEN 1024 // extended for IRCv3
+#define CHANLEN 64      // channel name length
+#define NICKLEN 40      // nick name length
 #define TOPICLEN 256
 #define PASSLEN 128
 #define USERLEN 16
 #define HOSTLEN 256
 #define NETLEN 64
-#define RECVQLEN 16384          // read, but unprocessed data from the
+#define RECVQLEN 16384 // read, but unprocessed data from the
 // server
-#define SENDQLEN 16384          // data waiting to be sent to the server
-#define AUTOJOIN_LEN 1024       // auto-join channels
-#define USER_HASHSZ 127         // prime number
-
+#define SENDQLEN 16384    // data waiting to be sent to the server
+#define AUTOJOIN_LEN 1024 // auto-join channels
+#define USER_HASHSZ 127   // prime number
 
 typedef struct {
-   char mode;                   // mode letter, e.g. 'o', 'v', 'k'
-   const char *desc;            // description
-   bool arg_set;                // requires argument when being set
-   bool arg_unset;              // requires argument when being unset
+   char mode;        // mode letter, e.g. 'o', 'v', 'k'
+   const char *desc; // description
+   bool arg_set;     // requires argument when being set
+   bool arg_unset;   // requires argument when being unset
 } irc_mode_t;
-
-
 
 typedef struct irc_chan_user {
    char nick[NICKLEN + 1];
-   bool is_op;                  // @
-   bool is_voice;               // +
-   bool is_halfop;              // % optional
-   struct irc_chan_user *next;  // hash bucket chain
+   bool is_op;                 // @
+   bool is_voice;              // +
+   bool is_halfop;             // % optional
+   struct irc_chan_user *next; // hash bucket chain
 } irc_chan_user_t;
 
 typedef struct irc_channel {
@@ -52,9 +49,8 @@ typedef struct irc_channel {
    bool userlist_complete;
 
    irc_chan_user_t *user_table[USER_HASHSZ]; // hash table of users
-   struct irc_channel *next;    // list of channels
+   struct irc_channel *next;                 // list of channels
 } irc_channel_t;
-
 
 typedef struct {
    const char *name;

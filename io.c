@@ -61,7 +61,7 @@ int rr_io_open(rr_io_context_t *ctx, rr_io_type_t type, const char *path, int po
       }
       case INPUT_DEVICE:
       case INPUT_PIPE: {
-         ctx->fd = open(path, O_RDWR);    // O_RDWR for read/write capability
+         ctx->fd = open(path, O_RDWR); // O_RDWR for read/write capability
 
          if (ctx->fd < 0) {
             return -1;

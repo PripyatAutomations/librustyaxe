@@ -49,7 +49,7 @@ void rustyirc_connection_release(irc_conn_t *c) {
    rustyirc_capabilities_clear(c);
    volatile unsigned char *secret = (volatile unsigned char *)&c->credentials;
 
-   for (size_t i = 0 ; i < sizeof(c->credentials) ; ++i) {
+   for (size_t i = 0; i < sizeof(c->credentials); ++i) {
       secret[i] = 0;
    }
 
@@ -69,7 +69,7 @@ bool rustyirc_connection_set_nick(rustyirc_connection_t *c, const char *nick) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)nick ; *p ; ++p) {
+   for (const unsigned char *p = (const unsigned char *)nick; *p; ++p) {
       if (*p <= ' ' || *p == ':' || *p == ',' || *p == '#') {
          return false;
       }
@@ -142,65 +142,84 @@ void rustyirc_connection_set_sasl(irc_conn_t *c, const char *user, const char *p
  * calls poll() without blocking other connections or UI work. */
 #define RUSTYIRC_AUTOJOIN_INTERVAL_MS 2500u
 
-bool rustyirc_connection_set_autojoin(irc_conn_t *c,const char *channels) {
-   if(!c || c->closing)return false;
-   if(!channels)channels="";
-   size_t length=strlen(channels);
-   if(length>=sizeof(c->autojoin))return false;
-   if(!strcmp(c->autojoin,channels))return true;
-   memcpy(c->autojoin,channels,length+1);
-   c->autojoin_next=0;
-   c->autojoin_active=c->registered && length!=0;
-   c->autojoin_due_ms=mono_ms();
+bool rustyirc_connection_set_autojoin(irc_conn_t *c, const char *channels) {
+   if (!c || c->closing) {
+      return false;
+   }
+   if (!channels) {
+      channels = "";
+   }
+   size_t length = strlen(channels);
+   if (length >= sizeof(c->autojoin)) {
+      return false;
+   }
+   if (!strcmp(c->autojoin, channels)) {
+      return true;
+   }
+   memcpy(c->autojoin, channels, length + 1);
+   c->autojoin_next = 0;
+   c->autojoin_active = c->registered && length != 0;
+   c->autojoin_due_ms = mono_ms();
    return true;
 }
 
 void rustyirc_connection_autojoin_ready(irc_conn_t *c) {
-   if(!c || c->closing || !c->registered)return;
-   c->autojoin_next=0;
-   c->autojoin_due_ms=mono_ms();
-   c->autojoin_active=c->autojoin[0]!=0;
+   if (!c || c->closing || !c->registered) {
+      return;
+   }
+   c->autojoin_next = 0;
+   c->autojoin_due_ms = mono_ms();
+   c->autojoin_active = c->autojoin[0] != 0;
 }
 
 void rustyirc_connection_poll(irc_conn_t *c) {
-   if(!c || !c->registered || !c->autojoin_active ||
-      !rustyirc_connection_hold(c))return;
-   const uint64_t now=mono_ms();
-   if(now<c->autojoin_due_ms)goto done;
-   const char *list=c->autojoin;
-   size_t next=c->autojoin_next;
-   while(list[next] && (list[next]==',' ||
-         (unsigned char)list[next]<=' '))next++;
-   if(!list[next]) {
-      c->autojoin_next=next;
-      c->autojoin_active=false;
+   if (!c || !c->registered || !c->autojoin_active || !rustyirc_connection_hold(c)) {
+      return;
+   }
+   const uint64_t now = mono_ms();
+   if (now < c->autojoin_due_ms) {
       goto done;
    }
-   size_t begin=next;
-   while(list[next] && list[next]!=',' &&
-         (unsigned char)list[next]>' ')next++;
-   const size_t length=next-begin;
+   const char *list = c->autojoin;
+   size_t next = c->autojoin_next;
+   while (list[next] && (list[next] == ',' || (unsigned char)list[next] <= ' ')) {
+      next++;
+   }
+   if (!list[next]) {
+      c->autojoin_next = next;
+      c->autojoin_active = false;
+      goto done;
+   }
+   size_t begin = next;
+   while (list[next] && list[next] != ',' && (unsigned char)list[next] > ' ') {
+      next++;
+   }
+   const size_t length = next - begin;
    /* Never turn a malformed configuration token into an IRC command.
     * An outgoing send callback may synchronously close the connection;
     * retain a reference until this poll exits and do not access freed state. */
-   if(length>0 && length<=200 &&
-      strchr("#&+!",list[begin])) {
-      if(!rustyirc_send(c,"JOIN %.*s",(int)length,list+begin)) {
-         if(!c->closing)
-            c->autojoin_due_ms=now+RUSTYIRC_AUTOJOIN_INTERVAL_MS;
+   if (length > 0 && length <= 200 && strchr("#&+!", list[begin])) {
+      if (!rustyirc_send(c, "JOIN %.*s", (int)length, list + begin)) {
+         if (!c->closing) {
+            c->autojoin_due_ms = now + RUSTYIRC_AUTOJOIN_INTERVAL_MS;
+         }
          goto done; /* Retry same channel after transport backpressure. */
       }
-      if(c->closing)goto done;
+      if (c->closing) {
+         goto done;
+      }
    } else {
-      Log(LOG_WARN,"irc.autojoin",
-         "Skipping invalid IRC auto-join channel (length %zu)",length);
+      Log(LOG_WARN, "irc.autojoin", "Skipping invalid IRC auto-join channel (length %zu)", length);
    }
-   c->autojoin_next=next;
-   c->autojoin_due_ms=now+RUSTYIRC_AUTOJOIN_INTERVAL_MS;
+   c->autojoin_next = next;
+   c->autojoin_due_ms = now + RUSTYIRC_AUTOJOIN_INTERVAL_MS;
    /* Never send a second JOIN on this poll, even if delayed by seconds. */
-   while(list[next] && (list[next]==',' ||
-         (unsigned char)list[next]<=' '))next++;
-   if(!list[next])c->autojoin_active=false;
+   while (list[next] && (list[next] == ',' || (unsigned char)list[next] <= ' ')) {
+      next++;
+   }
+   if (!list[next]) {
+      c->autojoin_active = false;
+   }
 done:
    rustyirc_connection_release(c);
 }
@@ -239,7 +258,7 @@ static bool rustyirc_connection_feed_impl(irc_conn_t *cptr, const void *data, si
 
    /* Process complete CRLF-delimited lines as data arrives, rather than rejecting a large network read containing several valid messages. Incomplete lines
     * remain in recvq across calls. */
-   for (size_t i = 0 ; i < n ; ++i) {
+   for (size_t i = 0; i < n; ++i) {
       unsigned char ch = bytes[i];
 
       if (!ch) {
@@ -310,8 +329,8 @@ static bool rustyirc_connection_register_impl(irc_conn_t *cptr, const char *iden
          }
       }
       rustyirc_capabilities_reset(cptr);
-      sent = sent && rustyirc_send(cptr, "CAP LS 302") && rustyirc_send(cptr, "NICK %s", cptr->nick)
-         && rustyirc_send(cptr, "USER %s 0 * :%s", ident, cptr->nick);
+      sent =
+         sent && rustyirc_send(cptr, "CAP LS 302") && rustyirc_send(cptr, "NICK %s", cptr->nick) && rustyirc_send(cptr, "USER %s 0 * :%s", ident, cptr->nick);
 
       if (!sent) {
 

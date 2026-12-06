@@ -33,7 +33,7 @@ static void tui_window_free_history(tui_window_t *w) {
       return;
    }
 
-   for (int i = 0 ; i < w->history_count ; i++) {
+   for (int i = 0; i < w->history_count; i++) {
       free(w->input_history[i]);
       w->input_history[i] = NULL;
    }
@@ -54,7 +54,7 @@ tui_window_t *tui_active_window(void) {
    }
 
    if (tui_active_win < 0 || tui_active_win >= tui_num_windows) {
-      tui_active_win = tui_num_windows - 1;  // fallback to last window
+      tui_active_win = tui_num_windows - 1; // fallback to last window
    }
 
    return tui_windows[tui_active_win];
@@ -67,7 +67,7 @@ tui_window_t *tui_window_find(const char *title) {
       tp = "status";
    }
 
-   for (int i = 0 ; i < tui_num_windows ; i++) {
+   for (int i = 0; i < tui_num_windows; i++) {
       if (tui_windows[i] && strcasecmp(tui_windows[i]->title, tp) == 0) {
          return tui_windows[i];
       }
@@ -122,12 +122,12 @@ bool tui_window_destroy(tui_window_t *w) {
    int destroyed_index = -1;
 
    // Find and remove from global list
-   for (int i = 0 ; i < tui_num_windows ; i++) {
+   for (int i = 0; i < tui_num_windows; i++) {
       if (tui_windows[i] == w) {
          tui_print(tui_window_find("status"), "* Closed window %d (%s)", i, w->title);
          destroyed_index = i;
 
-         for (int j = i ; j < tui_num_windows - 1 ; j++) {
+         for (int j = i; j < tui_num_windows - 1; j++) {
             tui_windows[j] = tui_windows[j + 1];
          }
 
@@ -145,7 +145,7 @@ bool tui_window_destroy(tui_window_t *w) {
 
    // Pick a new active window if needed
    if (tui_num_windows < 0) {
-      tui_active_win = 0;       // no windows left
+      tui_active_win = 0; // no windows left
    } else {
       // if the destroyed window was active, or active index is now invalid,
       // pick previous or first
@@ -156,7 +156,7 @@ bool tui_window_destroy(tui_window_t *w) {
             tui_active_win = 0;
          }
       } else if (tui_active_win > destroyed_index) {
-         tui_active_win--;      // shift left because of removed slot
+         tui_active_win--; // shift left because of removed slot
       }
    }
    tui_window_free_history(w);
@@ -201,10 +201,12 @@ tui_window_t *tui_window_focus(const char *title) {
       return NULL;
    }
 
-   for (int i = 0 ; i < tui_num_windows ; i++) {
+   for (int i = 0; i < tui_num_windows; i++) {
       if (strcmp(tui_windows[i]->title, title) == 0) {
          tui_window_t *tw = tui_windows[i];
-         if(tui_active_win!=i)rrui_tui_focus_chat();
+         if (tui_active_win != i) {
+            rrui_tui_focus_chat();
+         }
          tui_active_win = i;
 
          // try to determine the network name to show
@@ -250,7 +252,7 @@ void tui_window_init(void) {
 }
 
 void tui_window_fini(void) {
-   for (int i = 0 ; i < tui_num_windows ; i++) {
+   for (int i = 0; i < tui_num_windows; i++) {
       tui_window_t *w = tui_windows[i];
 
       if (!w) {
@@ -258,7 +260,7 @@ void tui_window_fini(void) {
       }
       tui_window_free_history(w);
 
-      for (int line = 0 ; line < LOG_LINES ; line++) {
+      for (int line = 0; line < LOG_LINES; line++) {
          free(w->buffer[line]);
       }
 
@@ -271,10 +273,10 @@ void tui_window_fini(void) {
 }
 
 int tui_window_swap(int c, int key) {
-   int num = key - '1';         // Alt-1 = window 0
+   int num = key - '1'; // Alt-1 = window 0
 
    if (key == '0') {
-      num = 9;                  // Alt-0 -> window 9
+      num = 9; // Alt-0 -> window 9
    }
 
    if (num >= 0 && num < tui_num_windows) {
@@ -282,7 +284,7 @@ int tui_window_swap(int c, int key) {
       tui_redraw_screen();
    }
 
-//   tui_print(tui_window_find("status"), "Swap to window %d", num + 1);
+   //   tui_print(tui_window_find("status"), "Swap to window %d", num + 1);
    return 0;
 }
 
@@ -315,7 +317,7 @@ bool tui_clear_scrollback(tui_window_t *w) {
       return true;
    }
 
-   for (int i = 0 ; i < LOG_LINES ; i++) {
+   for (int i = 0; i < LOG_LINES; i++) {
       if (w->buffer[i]) {
          free(w->buffer[i]);
          w->buffer[i] = NULL;

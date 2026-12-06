@@ -15,7 +15,7 @@ rrlist_t *rrlist_find_by_ptr(rrlist_t *list, void *ptr) {
       return NULL;
    }
 
-   for (rrlist_t *p = list ; p ; p = p->next) {
+   for (rrlist_t *p = list; p; p = p->next) {
       if (p->ptr == ptr) {
          return p;
       }

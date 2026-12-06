@@ -28,9 +28,7 @@
 #define RR_WSS_HTTP_MAX 8192
 #define RR_WSS_TX_MAX 65536
 #define RR_WSS_FRAME_MAX 65536
-enum {
-   RESOLVING, CONNECTING, TLS_HANDSHAKE, HTTP_SEND, HTTP_READ, WEBSOCKET, DEAD
-};
+enum { RESOLVING, CONNECTING, TLS_HANDSHAKE, HTTP_SEND, HTTP_READ, WEBSOCKET, DEAD };
 typedef struct native_wss {
    rr_transport_t *transport;
    int fd, resolver_fd, stage, hops, tls_want, write_want;
@@ -163,7 +161,7 @@ static bool parse_url(native_wss_t *c, const char *url) {
          return false;
       }
 
-      for (const char *q = portp ; q < end ; ++q) {
+      for (const char *q = portp; q < end; ++q) {
          if (*q < '0' || *q > '9') {
             return false;
          }
@@ -193,7 +191,7 @@ static bool parse_url(native_wss_t *c, const char *url) {
       return false;
    }
 
-   for (const char *q = path ; *q ; ++q) {
+   for (const char *q = path; *q; ++q) {
       if (*q == '\r' || *q == '\n' || *q == '#') {
          return false;
       }
@@ -218,9 +216,9 @@ typedef struct resolver_task {
 static void *resolve_worker(void *opaque) {
    resolver_task_t *task = opaque;
    /* DNS and SOCKS5 negotiation run off the core/audio thread. A configured proxy may never fall back to direct dialing. */
-   int fd = rr_tcp_dial(task->host, (uint16_t) task->port, task->proxy_url, task->proxy_user, task->proxy_pass);
+   int fd = rr_tcp_dial(task->host, (uint16_t)task->port, task->proxy_url, task->proxy_user, task->proxy_pass);
 
-   if (send(task->notify, &fd, sizeof(fd), MSG_NOSIGNAL) != (ssize_t) sizeof(fd) && fd >= 0) {
+   if (send(task->notify, &fd, sizeof(fd), MSG_NOSIGNAL) != (ssize_t)sizeof(fd) && fd >= 0) {
       close(fd);
    }
    close(task->notify);
@@ -266,9 +264,7 @@ static bool start(native_wss_t *c) {
 }
 
 static bool resolver_ready(native_wss_t *c, int timeout_ms) {
-   struct pollfd pfd = {
-      .fd = c->resolver_fd, .events = POLLIN
-   };
+   struct pollfd pfd = {.fd = c->resolver_fd, .events = POLLIN};
    int ready = poll(&pfd, 1, timeout_ms);
 
    if (ready <= 0) {
@@ -279,7 +275,7 @@ static bool resolver_ready(native_wss_t *c, int timeout_ms) {
    close(c->resolver_fd);
    c->resolver_fd = -1;
 
-   if (n != (ssize_t) sizeof(fd) || fd < 0) {
+   if (n != (ssize_t)sizeof(fd) || fd < 0) {
       error(c, "WebSocket DNS resolution / TCP connection failed");
 
       return false;
@@ -350,7 +346,7 @@ static bool verify_peer_public_key(native_wss_t *c) {
    int ok = X509_pubkey_digest(peer, EVP_sha256(), digest, &length);
 
    if (ok == 1 && length == 32) {
-      for (unsigned i = 0 ; i < 32 ; ++i) {
+      for (unsigned i = 0; i < 32; ++i) {
          snprintf(c->tls_peer_spki_seen + i * 2, 3, "%02x", digest[i]);
       }
 
@@ -359,7 +355,7 @@ static bool verify_peer_public_key(native_wss_t *c) {
    length = 0;
 
    if (X509_digest(peer, EVP_sha256(), digest, &length) == 1 && length == 32) {
-      for (unsigned i = 0 ; i < 32 ; ++i) {
+      for (unsigned i = 0; i < 32; ++i) {
          snprintf(c->tls_cert_sha256 + i * 2, 3, "%02x", digest[i]);
       }
 
@@ -369,7 +365,7 @@ static bool verify_peer_public_key(native_wss_t *c) {
    GENERAL_NAMES *names = X509_get_ext_d2i(peer, NID_subject_alt_name, NULL, NULL);
 
    if (names) {
-      for (int i = 0 ; i < sk_GENERAL_NAME_num(names) ; ++i) {
+      for (int i = 0; i < sk_GENERAL_NAME_num(names); ++i) {
          const GENERAL_NAME *name = sk_GENERAL_NAME_value(names, i);
 
          if (name->type != GEN_DNS) {
@@ -402,8 +398,8 @@ static bool verify_peer_public_key(native_wss_t *c) {
       const char *name = c->tls_server_name;
       unsigned char ip[sizeof(struct in6_addr)];
       bool is_ip = inet_pton(AF_INET, name, ip) == 1 || inet_pton(AF_INET6, name, ip) == 1;
-      int name_ok = is_ip ? X509_check_ip_asc(peer, name, 0) : X509_check_host(peer, name, 0, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS |
-         X509_CHECK_FLAG_NEVER_CHECK_SUBJECT, NULL);
+      int name_ok = is_ip ? X509_check_ip_asc(peer, name, 0)
+                          : X509_check_host(peer, name, 0, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS | X509_CHECK_FLAG_NEVER_CHECK_SUBJECT, NULL);
 
       if (name_ok != 1) {
          X509_free(peer);
@@ -448,7 +444,7 @@ static int read_bytes(native_wss_t *c, void *buf, size_t len) {
    int n = c->ssl ? SSL_read(c->ssl, buf, (int)len) : (int)recv(c->fd, buf, len, 0);
 
    if (n > 0) {
-      c->rx_bytes += (uint64_t) n;
+      c->rx_bytes += (uint64_t)n;
 
       return n;
    }
@@ -481,7 +477,7 @@ static int flush_tx(native_wss_t *c) {
          c->ssl_retry_len = 0;
          c->write_want = 0;
          c->tx_offset += (size_t)n;
-         c->tx_bytes += (uint64_t) n;
+         c->tx_bytes += (uint64_t)n;
          continue;
       }
 
@@ -541,7 +537,7 @@ static ssize_t ws_read(wslay_event_context_ptr ws, uint8_t *buf, size_t len, int
          c->rx_off = c->rx_len = 0;
       }
 
-      return (ssize_t) len;
+      return (ssize_t)len;
    }
    int n = read_bytes(c, buf, len);
 
@@ -570,7 +566,7 @@ static ssize_t ws_write(wslay_event_context_ptr ws, const uint8_t *data, size_t 
       return -1;
    }
 
-   return (ssize_t) len;
+   return (ssize_t)len;
 }
 
 static int ws_mask(wslay_event_context_ptr ws, uint8_t *buf, size_t len, void *arg) {
@@ -585,8 +581,8 @@ static void ws_message(wslay_event_context_ptr ws, const struct wslay_event_on_m
    native_wss_t *c = arg;
 
    if (msg->opcode == WSLAY_TEXT_FRAME || msg->opcode == WSLAY_BINARY_FRAME) {
-      rr_transport_emit(c->transport, msg->opcode == WSLAY_TEXT_FRAME ? RR_TRANSPORT_EVENT_MESSAGE : RR_TRANSPORT_EVENT_BINARY_MESSAGE, NULL, msg->msg, msg->
-         msg_length);
+      rr_transport_emit(c->transport, msg->opcode == WSLAY_TEXT_FRAME ? RR_TRANSPORT_EVENT_MESSAGE : RR_TRANSPORT_EVENT_BINARY_MESSAGE, NULL, msg->msg,
+                        msg->msg_length);
    } else if (msg->opcode == WSLAY_PONG) {
       rr_transport_emit(c->transport, RR_TRANSPORT_EVENT_PONG, NULL, msg->msg, msg->msg_length);
    } else if (msg->opcode == WSLAY_CONNECTION_CLOSE) {
@@ -602,9 +598,12 @@ static bool begin_upgrade(native_wss_t *c) {
    }
    EVP_EncodeBlock((unsigned char *)c->key, nonce, sizeof(nonce));
    char request[2300];
-   int n = snprintf(request, sizeof(request), "GET %s HTTP/1.1\r\nHost: %s:%u\r\nUpgrade: websocket\r\n"
-      "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n" "Sec-WebSocket-Key: %s\r\nUser-Agent: %s\r\n%s%s%s\r\n", c->path, c->host, c->port, c->key, c->
-      user_agent, c->subprotocol[0] ? "Sec-WebSocket-Protocol: " : "", c->subprotocol, c->subprotocol[0] ? "\r\n" : "");
+   int n = snprintf(request, sizeof(request),
+                    "GET %s HTTP/1.1\r\nHost: %s:%u\r\nUpgrade: websocket\r\n"
+                    "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
+                    "Sec-WebSocket-Key: %s\r\nUser-Agent: %s\r\n%s%s%s\r\n",
+                    c->path, c->host, c->port, c->key, c->user_agent, c->subprotocol[0] ? "Sec-WebSocket-Protocol: " : "", c->subprotocol,
+                    c->subprotocol[0] ? "\r\n" : "");
 
    if (n < 0 || n >= (int)sizeof(request)) {
       return false;
@@ -643,9 +642,7 @@ static bool redirect(native_wss_t *c, const char *location) {
    snprintf(oldorigin, sizeof(oldorigin), "%s", c->origin);
    char oldpath[sizeof(c->path)];
    snprintf(oldpath, sizeof(oldpath), "%s", c->path);
-   native_wss_t parsed = {
-      0
-   };
+   native_wss_t parsed = {0};
 
    if (!parse_url(&parsed, next)) {
       return false;
@@ -804,9 +801,7 @@ static int inspect_response(native_wss_t *c) {
       c->rx_off = 0;
    }
    struct wslay_event_callbacks callbacks = {
-      .recv_callback = ws_read, .send_callback = ws_write,
-      .genmask_callback = ws_mask, .on_msg_recv_callback = ws_message
-   };
+      .recv_callback = ws_read, .send_callback = ws_write, .genmask_callback = ws_mask, .on_msg_recv_callback = ws_message};
 
    if (wslay_event_context_client_init(&c->ws, &callbacks, c) != 0) {
       error(c, "Cannot create WebSocket framing context");
@@ -832,9 +827,7 @@ static int send_frame(void *ctx, const uint8_t *data, size_t len, int opcode) {
    if (!c->ws || c->dead || c->closing || len > RR_WSS_FRAME_MAX || c->tx_len - c->tx_offset + wslay_event_get_queued_msg_length(c->ws) + len > RR_WSS_TX_MAX) {
       return RR_TRANSPORT_BACKPRESSURE;
    }
-   struct wslay_event_msg msg = {
-      .opcode = (uint8_t) opcode, .msg = (const uint8_t *)data, .msg_length = len
-   };
+   struct wslay_event_msg msg = {.opcode = (uint8_t)opcode, .msg = (const uint8_t *)data, .msg_length = len};
 
    return wslay_event_queue_msg(c->ws, &msg) == 0 ? RR_TRANSPORT_OK : RR_TRANSPORT_IO_ERROR;
 }
@@ -856,12 +849,12 @@ static size_t queued(void *ctx) {
 static uint32_t capabilities(void *ctx) {
    native_wss_t *c = ctx;
 
-   return RR_TRANSPORT_RELIABLE_MESSAGES | RR_TRANSPORT_BINARY_MESSAGES |
-          (c->tls ? RR_TRANSPORT_TLS_ENCRYPTED : 0) | (c->tls_peer_authenticated ? RR_TRANSPORT_TLS_AUTHENTICATED : 0);
+   return RR_TRANSPORT_RELIABLE_MESSAGES | RR_TRANSPORT_BINARY_MESSAGES | (c->tls ? RR_TRANSPORT_TLS_ENCRYPTED : 0) |
+          (c->tls_peer_authenticated ? RR_TRANSPORT_TLS_AUTHENTICATED : 0);
 }
 
 static void close_transport(void *ctx) {
-   ((native_wss_t *) ctx)->closing = true;
+   ((native_wss_t *)ctx)->closing = true;
 }
 
 static int native_poll(void *ctx, int timeout_ms) {
@@ -897,9 +890,7 @@ static int native_poll(void *ctx, int timeout_ms) {
       }
    }
    bool buffered = (c->rx_len > c->rx_off || (c->ssl && SSL_pending(c->ssl) > 0));
-   struct pollfd pfd = {
-      .fd = c->fd, .events = interest
-   };
+   struct pollfd pfd = {.fd = c->fd, .events = interest};
 
    if (c->fd < 0) {
       error(c, "WebSocket has no socket");
@@ -968,14 +959,13 @@ static int native_poll(void *ctx, int timeout_ms) {
             char why[768];
 
             if (verify != X509_V_OK) {
-               snprintf(why, sizeof(why), "WebSocket TLS verification failed for %.255s: %.240s (code %ld). Check trusted CA and certificate SAN", c->
-                  tls_server_name[0]
-                  ? c->tls_server_name : c->host, X509_verify_cert_error_string(verify), verify);
+               snprintf(why, sizeof(why), "WebSocket TLS verification failed for %.255s: %.240s (code %ld). Check trusted CA and certificate SAN",
+                        c->tls_server_name[0] ? c->tls_server_name : c->host, X509_verify_cert_error_string(verify), verify);
             } else {
                unsigned long code = ERR_peek_last_error();
                const char *detail = code ? ERR_reason_error_string(code) : NULL;
-               snprintf(why, sizeof(why), "WebSocket TLS handshake failed for %.255s (SSL error %d%s%.240s)", c->host, e, detail ? ": " : "", detail ? detail :
-                  "");
+               snprintf(why, sizeof(why), "WebSocket TLS handshake failed for %.255s (SSL error %d%s%.240s)", c->host, e, detail ? ": " : "",
+                        detail ? detail : "");
             }
             error(c, why);
             goto finish;
@@ -1058,13 +1048,15 @@ finish:
    return c->dead ? RR_TRANSPORT_CLOSED_ERROR : 1;
 }
 
-static const rr_transport_driver_t ops = {
-   .abi_version = RR_TRANSPORT_ABI_VERSION,
-   .capabilities = RR_TRANSPORT_RELIABLE_MESSAGES | RR_TRANSPORT_BINARY_MESSAGES | RR_TRANSPORT_TLS_ENCRYPTED | RR_TRANSPORT_TLS_AUTHENTICATED,
-   .connection_capabilities = capabilities,
-   .send_message = send_text, .send_binary_message = send_binary,
-   .queued_bytes = queued, .poll = native_poll, .close = close_transport
-};
+static const rr_transport_driver_t ops = {.abi_version = RR_TRANSPORT_ABI_VERSION,
+                                          .capabilities = RR_TRANSPORT_RELIABLE_MESSAGES | RR_TRANSPORT_BINARY_MESSAGES | RR_TRANSPORT_TLS_ENCRYPTED |
+                                                          RR_TRANSPORT_TLS_AUTHENTICATED,
+                                          .connection_capabilities = capabilities,
+                                          .send_message = send_text,
+                                          .send_binary_message = send_binary,
+                                          .queued_bytes = queued,
+                                          .poll = native_poll,
+                                          .close = close_transport};
 rr_transport_t *rr_transport_wss_connect_proxy(const char *url, const rr_wss_client_options_proxy_t *proxy_options, rr_transport_callback_t cb, void *user) {
    const rr_wss_client_options_secure_t *options = proxy_options ? &proxy_options->secure : NULL;
 
@@ -1088,11 +1080,10 @@ rr_transport_t *rr_transport_wss_connect_proxy(const char *url, const rr_wss_cli
    const char *proxy_user = proxy_options && proxy_options->proxy_user ? proxy_options->proxy_user : "";
    const char *proxy_pass = proxy_options && proxy_options->proxy_pass ? proxy_options->proxy_pass : "";
 
-   if (strlen(ua) >= sizeof(c->user_agent) || strpbrk(ua, "\r\n") ||
-      strlen(proto) >= sizeof(c->subprotocol) || strpbrk(proto, "\r\n") ||
-      strlen(ca) >= sizeof(c->ca_file) || strlen(tls_name) >= sizeof(c->tls_server_name) || strpbrk(tls_name, "\r\n") ||
-      strlen(proxy_url) >= sizeof(c->proxy_url) || strlen(proxy_user) >= sizeof(c->proxy_user) ||
-      strlen(proxy_pass) >= sizeof(c->proxy_pass) || (pin[0] && (strlen(pin) != 64 || strspn(pin, "0123456789abcdef") != 64)) || !parse_url(c, url)) {
+   if (strlen(ua) >= sizeof(c->user_agent) || strpbrk(ua, "\r\n") || strlen(proto) >= sizeof(c->subprotocol) || strpbrk(proto, "\r\n") ||
+       strlen(ca) >= sizeof(c->ca_file) || strlen(tls_name) >= sizeof(c->tls_server_name) || strpbrk(tls_name, "\r\n") ||
+       strlen(proxy_url) >= sizeof(c->proxy_url) || strlen(proxy_user) >= sizeof(c->proxy_user) || strlen(proxy_pass) >= sizeof(c->proxy_pass) ||
+       (pin[0] && (strlen(pin) != 64 || strspn(pin, "0123456789abcdef") != 64)) || !parse_url(c, url)) {
       free(c);
 
       return NULL;
@@ -1132,9 +1123,7 @@ rr_transport_t *rr_transport_wss_connect_proxy(const char *url, const rr_wss_cli
 }
 
 rr_transport_t *rr_transport_wss_connect_secure(const char *url, const rr_wss_client_options_secure_t *options, rr_transport_callback_t cb, void *user) {
-   rr_wss_client_options_proxy_t extended = {
-      0
-   };
+   rr_wss_client_options_proxy_t extended = {0};
 
    if (options) {
       extended.secure = *options;
@@ -1144,46 +1133,42 @@ rr_transport_t *rr_transport_wss_connect_secure(const char *url, const rr_wss_cl
 }
 
 const char *rr_transport_wss_peer_spki_sha256(const rr_transport_t *transport) {
-   native_wss_t *c = transport ? rr_transport_driver_context((rr_transport_t *) transport) : NULL;
+   native_wss_t *c = transport ? rr_transport_driver_context((rr_transport_t *)transport) : NULL;
 
    return c && c->tls_peer_spki_seen[0] ? c->tls_peer_spki_seen : NULL;
 }
 
 const char *rr_transport_wss_peer_cert_sha256(const rr_transport_t *t) {
-   native_wss_t *c = t ? rr_transport_driver_context((rr_transport_t *) t) : NULL;
+   native_wss_t *c = t ? rr_transport_driver_context((rr_transport_t *)t) : NULL;
 
    return c && c->tls_cert_sha256[0] ? c->tls_cert_sha256 : NULL;
 }
 
 const char *rr_transport_wss_peer_common_name(const rr_transport_t *t) {
-   native_wss_t *c = t ? rr_transport_driver_context((rr_transport_t *) t) : NULL;
+   native_wss_t *c = t ? rr_transport_driver_context((rr_transport_t *)t) : NULL;
 
    return c && c->tls_peer_cn[0] ? c->tls_peer_cn : NULL;
 }
 
 const char *rr_transport_wss_peer_dns_names(const rr_transport_t *t) {
-   native_wss_t *c = t ? rr_transport_driver_context((rr_transport_t *) t) : NULL;
+   native_wss_t *c = t ? rr_transport_driver_context((rr_transport_t *)t) : NULL;
 
    return c && c->tls_peer_sans[0] ? c->tls_peer_sans : NULL;
 }
 
 rr_transport_t *rr_transport_wss_connect_ex(const char *url, const rr_wss_client_options_ex_t *options, rr_transport_callback_t cb, void *user) {
-   rr_wss_client_options_secure_t secure = {
-      .user_agent = options ? options->user_agent : NULL,
-      .allow_cross_origin_redirect = options && options->allow_cross_origin_redirect,
-      .subprotocol = options ? options->subprotocol : NULL,
-      .ca_file = options ? options->ca_file : NULL,
-      .tls_server_name = options ? options->tls_server_name : NULL
-   };
+   rr_wss_client_options_secure_t secure = {.user_agent = options ? options->user_agent : NULL,
+                                            .allow_cross_origin_redirect = options && options->allow_cross_origin_redirect,
+                                            .subprotocol = options ? options->subprotocol : NULL,
+                                            .ca_file = options ? options->ca_file : NULL,
+                                            .tls_server_name = options ? options->tls_server_name : NULL};
 
    return rr_transport_wss_connect_secure(url, &secure, cb, user);
 }
 
 rr_transport_t *rr_transport_wss_connect(const char *url, const rr_wss_client_options_t *options, rr_transport_callback_t cb, void *user) {
-   rr_wss_client_options_ex_t extended = {
-      .user_agent = options ? options->user_agent : NULL,
-      .allow_cross_origin_redirect = options && options->allow_cross_origin_redirect
-   };
+   rr_wss_client_options_ex_t extended = {.user_agent = options ? options->user_agent : NULL,
+                                          .allow_cross_origin_redirect = options && options->allow_cross_origin_redirect};
 
    return rr_transport_wss_connect_ex(url, &extended, cb, user);
 }

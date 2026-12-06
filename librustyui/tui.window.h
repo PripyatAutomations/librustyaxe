@@ -5,7 +5,7 @@
 // The software is not for sale. It is freely available, always.
 //
 // Licensed under MIT license, if built without mongoose or GPL if built with.
-#if     !defined(__librustyaxe_tui_window_h)
+#if !defined(__librustyaxe_tui_window_h)
 #define __librustyaxe_tui_window_h
 
 #include <stdbool.h>
@@ -35,7 +35,7 @@ typedef struct tui_window {
    bool (*view_key)(struct tui_window *win, unsigned key, unsigned modifiers, void *data);
    bool (*view_mouse)(struct tui_window *win, int row, int col, int button, int action, unsigned modifiers, void *data);
    void *view_data;
-   bool view_full_height;       /* Widget owns the last two terminal rows. */
+   bool view_full_height; /* Widget owns the last two terminal rows. */
 } tui_window_t;
 
 extern tui_window_t *tui_window_find(const char *title);
@@ -53,6 +53,5 @@ extern int handle_alt_left(int c, int key);
 extern int handle_alt_right(int c, int key);
 extern void tui_window_update_topline(const char *line);
 extern bool tui_clear_scrollback(tui_window_t *w);
-
 
 #endif // !defined(__librustyaxe_tui_window_h)

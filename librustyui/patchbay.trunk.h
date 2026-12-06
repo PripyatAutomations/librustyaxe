@@ -23,48 +23,39 @@
 #define RRUI_TRUNK_FOOTER_HEIGHT 13.
 typedef struct {
    char id[RRS_PATCH_NAME_MAX];
-   char label[6];           /* "A>B", "B>A", or "SPARE" */
-   uint32_t type,role;
+   char label[6]; /* "A>B", "B>A", or "SPARE" */
+   uint32_t type, role;
    rrs_patch_direction_t direction;
-   double x,y;              /* Local socket center in block coordinates */
+   double x, y; /* Local socket center in block coordinates */
    bool spare;
 } rrui_trunk_pin_t;
 typedef struct {
-   char id[RRS_PATCH_NAME_MAX],peer[RRS_PATCH_NAME_MAX];
+   char id[RRS_PATCH_NAME_MAX], peer[RRS_PATCH_NAME_MAX];
    bool is_a;
-   uint32_t page_id,peer_page_id;
-   double x,y,width,height;
+   uint32_t page_id, peer_page_id;
+   double x, y, width, height;
    size_t count;
    rrui_trunk_pin_t pins[RRS_PATCH_MAX_PORTS];
 } rrui_trunk_block_t;
 
 /* Choose stable pair names trunk.N.A / trunk.N.B. Both start on page_id.
  * Distinct coordinates avoid visually stacking the new blocks. */
-bool rrui_trunk_create(rrs_patch_graph_t *graph,uint32_t page_id,
-                       double x,double y,
-                       char a[RRS_PATCH_NAME_MAX],char b[RRS_PATCH_NAME_MAX]);
+bool rrui_trunk_create(rrs_patch_graph_t *graph, uint32_t page_id, double x, double y, char a[RRS_PATCH_NAME_MAX], char b[RRS_PATCH_NAME_MAX]);
 /* Move exactly ONE end; its peer remains on the original page. The model
  * rejects moves which strand ordinary physical cables across pages. */
-bool rrui_trunk_send_to_page(rrs_patch_graph_t *graph,const char *id,
-                             uint32_t destination);
+bool rrui_trunk_send_to_page(rrs_patch_graph_t *graph, const char *id, uint32_t destination);
 /* Attach a physical terminal to either end. The very first cable
  * establishes signal type and the A>B / B>A direction on BOTH ends.
  * An additional neutral spare pair is maintained automatically.
  * Failed attempts are rolled back without changing graph topology. */
-bool rrui_trunk_attach_terminal(rrs_patch_graph_t *graph,
-   const char *trunk_id,const char *trunk_pin,
-   const char *terminal_id,const char *terminal_pin,
-   uint32_t signal,uint32_t role,bool terminal_is_output,
-   uint32_t terminal_page);
+bool rrui_trunk_attach_terminal(rrs_patch_graph_t *graph, const char *trunk_id, const char *trunk_pin, const char *terminal_id, const char *terminal_pin,
+                                uint32_t signal, uint32_t role, bool terminal_is_output, uint32_t terminal_page);
 /* Disconnect one physical terminal; paired trunk channels collapse to
  * the next available spare only when both local cables are released. */
-bool rrui_trunk_detach_terminal(rrs_patch_graph_t *graph,
-   const char *trunk_id,const char *trunk_pin,
-   const char *terminal_id,const char *terminal_pin,
-   bool terminal_is_output);
+bool rrui_trunk_detach_terminal(rrs_patch_graph_t *graph, const char *trunk_id, const char *trunk_pin, const char *terminal_id, const char *terminal_pin,
+                                bool terminal_is_output);
 
 /* A snapshot ready for a GTK, curses, or other renderer. Pin direction
  * determines left/right placement, never whether the end is A or B. */
-bool rrui_trunk_block(const rrs_patch_graph_t *graph,const char *id,
-                      rrui_trunk_block_t *out);
+bool rrui_trunk_block(const rrs_patch_graph_t *graph, const char *id, rrui_trunk_block_t *out);
 #endif

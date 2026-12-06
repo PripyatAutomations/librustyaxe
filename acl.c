@@ -15,9 +15,7 @@
 #endif
 
 static bool mapped(const uint8_t *address) {
-   static const uint8_t prefix[12] = {
-      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff
-   };
+   static const uint8_t prefix[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
 
    return !memcmp(address, prefix, sizeof(prefix));
 }
@@ -56,7 +54,7 @@ static bool network_parse(acl_rule_t *rule, const char *text) {
          return false;
       }
 
-      for (const char *p = slash ; *p ; p++) {
+      for (const char *p = slash; *p; p++) {
          if (!isdigit((unsigned char)*p) || prefix > 128) {
             return false;
          }
@@ -87,13 +85,11 @@ bool acl_rule_parse(acl_rule_t *rule, bool allow, const char *selector) {
    if (!rule || !selector || !*selector || strlen(selector) >= 256) {
       return false;
    }
-   acl_rule_t parsed = {
-      .allow = allow
-   };
+   acl_rule_t parsed = {.allow = allow};
    char copy[256];
    strcpy(copy, selector);
 
-   for (const char *p = copy ; *p ; p++) {
+   for (const char *p = copy; *p; p++) {
       if (isspace((unsigned char)*p) || *p == '=') {
          return false;
       }
@@ -115,7 +111,7 @@ bool acl_rule_parse(acl_rule_t *rule, bool allow, const char *selector) {
       /* A dotted all-numeric token must not turn an invalid IP into a user. */
       bool numeric = true;
 
-      for (const char *p = copy ; *p ; p++) {
+      for (const char *p = copy; *p; p++) {
          numeric &= isdigit((unsigned char)*p) || *p == '.';
       }
 
@@ -150,9 +146,7 @@ bool acl_subject_init(acl_subject_t *subject, const char *ip, const char *user, 
    if (!subject) {
       return false;
    }
-   *subject = (acl_subject_t) {
-      .user = user, .in_group = in_group, .context = context
-   };
+   *subject = (acl_subject_t){.user = user, .in_group = in_group, .context = context};
 
    if (!ip) {
       return true;
@@ -213,7 +207,7 @@ acl_result_t acl_check(const acl_rule_t *rules, size_t count, const acl_subject_
       return ACL_DENY;
    }
 
-   for (size_t i = 0 ; i < count ; i++) {
+   for (size_t i = 0; i < count; i++) {
       acl_result_t result = acl_rule_match(&rules[i], subject);
 
       if (result != ACL_NO_MATCH) {

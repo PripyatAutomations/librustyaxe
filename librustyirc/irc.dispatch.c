@@ -12,7 +12,7 @@
 //
 // Socket backend for io subsys
 //
-//#include "build_config.h"
+// #include "build_config.h"
 #include <stddef.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -32,7 +32,7 @@ static size_t owned_count;
 void rustyirc_shutdown(void) {
    rustyirc_capabilities_shutdown();
 
-   for (size_t i = 0 ; i < owned_count ; i++) {
+   for (size_t i = 0; i < owned_count; i++) {
       rustyirc_callback_t *cb = owned_callbacks[i];
       rustyirc_remove_callback(cb);
       free(cb->cmd);
@@ -170,7 +170,7 @@ bool rustyirc_register_default_callbacks(void) {
          return false;
       }
       cb->cb = cmd->cb ? cmd->cb : NULL;
-      cb->relayed = cmd->relayed;   // should it be relayed to other
+      cb->relayed = cmd->relayed; // should it be relayed to other
       // clients/servers?
       cb->unidle = cmd->unidle; // does this clear idle for the user?
 
@@ -223,7 +223,7 @@ bool rustyirc_register_default_numeric_callbacks(void) {
          return false;
       }
       cb->cmd = strdup(numeric->name);
-      cb->relayed = false;      // numerics are never relayed
+      cb->relayed = false;          // numerics are never relayed
       cb->unidle = numeric->unidle; // does this clear idle for the
 
       // user?

@@ -62,7 +62,7 @@ void cfg_set_ignore_unknown_sections(bool ignore) {
 
 const char *config_file = NULL;
 dict *cfg = NULL;
-dict *default_cfg = NULL;       // Hard-coded defaults (defcfg.c)
+dict *default_cfg = NULL; // Hard-coded defaults (defcfg.c)
 cfg_cb_list_t *cfg_callbacks = NULL;
 
 bool cfg_set_default(dict *d, const char *key, const char *val) {
@@ -130,7 +130,7 @@ const defconfig_t *cfg_defconfig_find(const char *key) {
       return NULL;
    }
 
-   for (size_t i = 0 ; defcfg[i].key ; i++) {
+   for (size_t i = 0; defcfg[i].key; i++) {
       if (strcasecmp(defcfg[i].key, key) == 0) {
          return &defcfg[i];
       }
@@ -206,7 +206,7 @@ bool cfg_set_value(const char *key, const char *value) {
             bool found = false;
             char *save = NULL;
 
-            for (char *p = strtok_r(choices, "|", &save) ; p ; p = strtok_r(NULL, "|", &save)) {
+            for (char *p = strtok_r(choices, "|", &save); p; p = strtok_r(NULL, "|", &save)) {
                if (!strcasecmp(p, value)) {
                   found = true;
                   break;
@@ -331,7 +331,7 @@ static bool cfg_dispatch_callback(const char *path, int line, const char *sectio
    }
    bool matched = false;
 
-   for (cfg_cb_list_t *cbp = cfg_callbacks ; cbp ; cbp = cbp->next) {
+   for (cfg_cb_list_t *cbp = cfg_callbacks; cbp; cbp = cbp->next) {
       if (!cbp->section || fnmatch(cbp->section, section, 0) != 0 || (cbp->path && fnmatch(cbp->path, path, 0) != 0)) {
          continue;
       }
@@ -404,14 +404,14 @@ static void cfg_expand_format_escapes(char *value) {
             src += 2;
 
             if (control == 0x03) {
-               for (int digit = 0 ; digit < 2 && isdigit((unsigned char)*src) ; digit++) {
+               for (int digit = 0; digit < 2 && isdigit((unsigned char)*src); digit++) {
                   *dst++ = *src++;
                }
 
                if (*src == ',' && isdigit((unsigned char)src[1])) {
                   *dst++ = *src++;
 
-                  for (int digit = 0 ; digit < 2 && isdigit((unsigned char)*src) ; digit++) {
+                  for (int digit = 0; digit < 2 && isdigit((unsigned char)*src); digit++) {
                      *dst++ = *src++;
                   }
                }
@@ -531,7 +531,7 @@ static dict *cfg_load_depth(const char *path, unsigned depth) {
          char contbuf[sizeof(buf)];
 
          if (!fgets(contbuf, sizeof(contbuf), fp)) {
-            break;              // EOF or error
+            break; // EOF or error
          }
          line++;
 
@@ -571,7 +571,7 @@ static dict *cfg_load_depth(const char *path, unsigned depth) {
          memmove(skip, skip + 1, strlen(skip)); // shift left incl. NUL
 
          // Unescape any further occurrences in the line (e.g. 'a \# b \# c')
-         for (char *p = skip ; *p ; p++) {
+         for (char *p = skip; *p; p++) {
             if (*p == '\\' && (p[1] == '#' || p[1] == ';' || p[1] == '\\')) {
                memmove(p, p + 1, strlen(p));
             }
@@ -873,7 +873,7 @@ static dict *cfg_load_depth(const char *path, unsigned depth) {
       } else {
          bool registered = false;
 
-         for (cfg_cb_list_t *cbp = cfg_callbacks ; cbp ; cbp = cbp->next) {
+         for (cfg_cb_list_t *cbp = cfg_callbacks; cbp; cbp = cbp->next) {
             if (cbp->section && fnmatch(cbp->section, this_section, 0) == 0 && (!cbp->path || fnmatch(cbp->path, path, 0) == 0)) {
                registered = true;
                break;
@@ -881,8 +881,7 @@ static dict *cfg_load_depth(const char *path, unsigned depth) {
          }
 
          /* Unknown sections are normal when a helper reads the server's shared config. Registered-but-failed sections are always errors. */
-         bool invalid = registered ? !cfg_dispatch_callback(path, line, this_section, buf)
-            : !cfg_ignore_unknown_sections;
+         bool invalid = registered ? !cfg_dispatch_callback(path, line, this_section, buf) : !cfg_ignore_unknown_sections;
 
          if (invalid) {
             if (cfg_parser_verbose()) {
@@ -981,7 +980,7 @@ bool cfg_add_save_callback(const char *name, cfg_save_cb_t callback) {
       return false;
    }
 
-   for (cfg_save_cb_entry_t *cbp = cfg_save_callbacks ; cbp ; cbp = cbp->next) {
+   for (cfg_save_cb_entry_t *cbp = cfg_save_callbacks; cbp; cbp = cbp->next) {
       if (cbp->callback == callback) {
          Log(LOG_WARN, "cfg", "Save callback |%s| already registered", name ? name : "unnamed");
 
@@ -1019,12 +1018,12 @@ bool cfg_add_save_callback(const char *name, cfg_save_cb_t callback) {
    return true;
 }
 
-bool cfg_add_owned_save_callback(const char *name, cfg_save_cb_t callback, bool (*owns_key) (const char *key)) {
+bool cfg_add_owned_save_callback(const char *name, cfg_save_cb_t callback, bool (*owns_key)(const char *key)) {
    if (!owns_key || !cfg_add_save_callback(name, callback)) {
       return false;
    }
 
-   for (cfg_save_cb_entry_t *entry = cfg_save_callbacks ; entry ; entry = entry->next) {
+   for (cfg_save_cb_entry_t *entry = cfg_save_callbacks; entry; entry = entry->next) {
       if (entry->callback == callback) {
          entry->owns_key = owns_key;
 
@@ -1040,7 +1039,7 @@ bool cfg_remove_save_callback(cfg_save_cb_t callback) {
       return false;
    }
 
-   for (cfg_save_cb_entry_t *cbp = cfg_save_callbacks, *prev = NULL ; cbp ; prev = cbp, cbp = cbp->next) {
+   for (cfg_save_cb_entry_t *cbp = cfg_save_callbacks, *prev = NULL; cbp; prev = cbp, cbp = cbp->next) {
       if (cbp->callback == callback) {
          if (prev) {
             prev->next = cbp->next;
@@ -1065,7 +1064,7 @@ bool cfg_run_save_callbacks(FILE *fp, const char *path) {
    }
    bool errors = false;
 
-   for (cfg_save_cb_entry_t *cbp = cfg_save_callbacks ; cbp ; cbp = cbp->next) {
+   for (cfg_save_cb_entry_t *cbp = cfg_save_callbacks; cbp; cbp = cbp->next) {
       Log(LOG_DEBUG, "cfg", "Running save callback |%s| at <%p>", cbp->name ? cbp->name : "unnamed", cbp->callback);
 
       if (!cbp->callback(fp, path)) {
@@ -1098,11 +1097,9 @@ static void cfg_print_servers(dict *d, FILE *fp) {
 
       if (!dot) {
          size_t length = strlen(name_start);
-         const char *suffixes[] = {
-            ".autojoin.rig", ".autojoin"
-         };
+         const char *suffixes[] = {".autojoin.rig", ".autojoin"};
 
-         for (unsigned i = 0 ; i < sizeof(suffixes) / sizeof(suffixes[0]) ; i++) {
+         for (unsigned i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); i++) {
             size_t suffix_length = strlen(suffixes[i]);
 
             if (length > suffix_length && !strcmp(name_start + length - suffix_length, suffixes[i])) {
@@ -1170,7 +1167,7 @@ static bool cfg_save_entry_is_skipped(const char *key) {
       return true;
    }
 
-   for (cfg_save_cb_entry_t *entry = cfg_save_callbacks ; entry ; entry = entry->next) {
+   for (cfg_save_cb_entry_t *entry = cfg_save_callbacks; entry; entry = entry->next) {
       if (entry->owns_key && entry->owns_key(key)) {
          return true;
       }
@@ -1247,7 +1244,7 @@ static void cfg_write_wrapped(FILE *fp, const char *key, const char *value) {
          fprintf(fp, "%s=", key);
          first_line = false;
       } else {
-         for (size_t i = 0 ; i < indent ; i++) {
+         for (size_t i = 0; i < indent; i++) {
             fputc(' ', fp);
          }
       }
@@ -1276,7 +1273,7 @@ static bool cfg_save_values(dict *d, const char *path, bool complete) {
       char backup[PATH_MAX];
       bool backed_up = false;
 
-      for (unsigned int sequence = 1 ; sequence <= 99 ; sequence++) {
+      for (unsigned int sequence = 1; sequence <= 99; sequence++) {
          int written =
             snprintf(backup, sizeof(backup), "%s.%04d%02d%02d.%02u.cfg.old", path, tm_buf.tm_year + 1900, tm_buf.tm_mon + 1, tm_buf.tm_mday, sequence);
 
@@ -1355,7 +1352,7 @@ static bool cfg_save_values(dict *d, const char *path, bool complete) {
    fprintf(fp, "[general]\n");
    size_t i = 0;
 
-   for ( ; i < entry_count ; i++) {
+   for (; i < entry_count; i++) {
       if (strchr(entries[i].key, ':')) {
          break;
       }
@@ -1656,8 +1653,8 @@ reload_event_t *reload_event_find(const char *key, cfg_reload_cb_t callback) {
       if (callback && r->callback && callback == r->callback) {
          match_cb = true;
       }
-      Log(LOG_DEBUG, "cfg", "reload_event_find matched entry at <%p>, key: %s <%p>, callback:%s <%p>", r, (match_key ? "true" : "false"), r->key, (match_cb ?
-         "true" : "false"), r->callback);
+      Log(LOG_DEBUG, "cfg", "reload_event_find matched entry at <%p>, key: %s <%p>, callback:%s <%p>", r, (match_key ? "true" : "false"), r->key,
+          (match_cb ? "true" : "false"), r->callback);
 
       // If (no key or key matches) and (no callback or callback matches),
       // return the entry
@@ -1675,7 +1672,7 @@ bool reload_event_run(const char *key) {
    }
    bool ran = false;
 
-   for (reload_event_t *rl = reload_events ; rl ; rl = rl->next) {
+   for (reload_event_t *rl = reload_events; rl; rl = rl->next) {
       bool match = (!key && !rl->key) || (key && rl->key && strcasecmp(key, rl->key) == 0);
 
       if (match) {

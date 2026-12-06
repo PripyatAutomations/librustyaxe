@@ -9,12 +9,13 @@
 #include <librustyaxe/dict.h>
 
 static int failures = 0;
-#define CHECK(cond) do { \
-           if (!(cond)) { \
-              fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
-              failures++; \
-           } \
-} while (0)
+#define CHECK(cond)                                                                                                                                            \
+   do {                                                                                                                                                        \
+      if (!(cond)) {                                                                                                                                           \
+         fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                                                                       \
+         failures++;                                                                                                                                           \
+      }                                                                                                                                                        \
+   } while (0)
 
 static void test_str_basic(void) {
    dict *d = dict_new();
@@ -58,13 +59,13 @@ static void test_many_and_remove(void) {
    dict *d = dict_new();
    char key[32], val[32];
 
-   for (int i = 0 ; i < 200 ; i++) {
+   for (int i = 0; i < 200; i++) {
       snprintf(key, sizeof(key), "key%d", i);
       snprintf(val, sizeof(val), "val%d", i);
       CHECK(dict_add(d, key, val) == 0);
    }
 
-   for (int i = 0 ; i < 200 ; i++) {
+   for (int i = 0; i < 200; i++) {
       snprintf(key, sizeof(key), "key%d", i);
       snprintf(val, sizeof(val), "val%d", i);
       const char *v = dict_get(d, key, NULL);
@@ -72,12 +73,12 @@ static void test_many_and_remove(void) {
    }
 
    // Remove every other one, verify
-   for (int i = 0 ; i < 200 ; i += 2) {
+   for (int i = 0; i < 200; i += 2) {
       snprintf(key, sizeof(key), "key%d", i);
       CHECK(dict_del(d, key) == 0);
    }
 
-   for (int i = 0 ; i < 200 ; i++) {
+   for (int i = 0; i < 200; i++) {
       snprintf(key, sizeof(key), "key%d", i);
       const char *v = dict_get(d, key, NULL);
 
@@ -122,7 +123,7 @@ static void test_key_alignment(void) {
    CHECK(d != NULL);
    char storage[64];
 
-   for (unsigned offset = 0 ; offset < 8 ; offset++) {
+   for (unsigned offset = 0; offset < 8; offset++) {
       char *key = storage + offset;
       snprintf(key, sizeof(storage) - offset, "property.frequency");
       CHECK(dict_add_int(d, key, 145000000) == 0);

@@ -9,18 +9,12 @@
 #define RUSTYAXE_SCHEDULER_H
 #include <stdbool.h>
 #include <sys/types.h>
-typedef enum {
-   RA_SCHED_NORMAL = 0,
-   RA_SCHED_IDLE,
-   RA_SCHED_BATCH,
-   RA_SCHED_FIFO,
-   RA_SCHED_RR
-} ra_sched_class_t;
+typedef enum { RA_SCHED_NORMAL = 0, RA_SCHED_IDLE, RA_SCHED_BATCH, RA_SCHED_FIFO, RA_SCHED_RR } ra_sched_class_t;
 typedef struct {
    ra_sched_class_t policy;
-   int priority;                /* FIFO/RR OS priority; zero for other policies */
-   int nice;                    /* process nice value; -20..19 */
-   bool set_nice;               /* nice is process/thread implementation-dependent */
+   int priority;  /* FIFO/RR OS priority; zero for other policies */
+   int nice;      /* process nice value; -20..19 */
+   bool set_nice; /* nice is process/thread implementation-dependent */
 } ra_sched_options_t;
 /* pid=0 selects the calling task; use native TID for Linux threads. Changes are applied to the selected task, never its entire process group. */
 int ra_sched_apply(pid_t pid, const ra_sched_options_t *options);

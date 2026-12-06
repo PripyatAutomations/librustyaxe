@@ -110,8 +110,7 @@ int rr_transport_send_stream(rr_transport_t *t, uint64_t id, const void *data, s
 }
 
 bool rr_transport_peer_spki_sha256(rr_transport_t *t, uint8_t output[32]) {
-   return t && output && t->state == RR_TRANSPORT_OPEN &&
-          (rr_transport_capabilities(t) & RR_TRANSPORT_TLS_AUTHENTICATED) &&
+   return t && output && t->state == RR_TRANSPORT_OPEN && (rr_transport_capabilities(t) & RR_TRANSPORT_TLS_AUTHENTICATED) &&
           (rr_transport_capabilities(t) & RR_TRANSPORT_PEER_SPKI) && t->ops->peer_spki_sha256 && t->ops->peer_spki_sha256(t->driver, output);
 }
 

@@ -26,14 +26,8 @@ int ra_privileges_restrict_exec(void) {
    }
 #endif
 #if defined(SYS_capset) && defined(_LINUX_CAPABILITY_VERSION_3)
-   struct __user_cap_header_struct header = {
-      .version = _LINUX_CAPABILITY_VERSION_3, .pid = 0
-   };
-   struct __user_cap_data_struct caps[2] = { {
-                                                0
-                                             }, {
-                                                0
-                                             } };
+   struct __user_cap_header_struct header = {.version = _LINUX_CAPABILITY_VERSION_3, .pid = 0};
+   struct __user_cap_data_struct caps[2] = {{0}, {0}};
 
    if (syscall(SYS_capset, &header, caps) < 0) {
       return -1;

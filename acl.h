@@ -12,12 +12,8 @@
 #include <stdint.h>
 #define ACL_PRINCIPAL_MAX 127
 
-typedef enum {
-   ACL_NO_MATCH, ACL_ALLOW, ACL_DENY, ACL_DEFER
-} acl_result_t;
-typedef enum {
-   ACL_ANY, ACL_USER, ACL_GROUP
-} acl_principal_t;
+typedef enum { ACL_NO_MATCH, ACL_ALLOW, ACL_DENY, ACL_DEFER } acl_result_t;
+typedef enum { ACL_ANY, ACL_USER, ACL_GROUP } acl_principal_t;
 typedef bool (*acl_group_fn)(const char *group, void *context);
 typedef struct {
    uint8_t address[16];
@@ -29,10 +25,10 @@ typedef struct {
 typedef struct {
    uint8_t address[16];
    unsigned family;
-   const char *user;            /* NULL: identity unknown; "": known anonymous. */
+   const char *user; /* NULL: identity unknown; "": known anonymous. */
    acl_group_fn in_group;
    void *context;
-   bool ignore_case;            /* User comparison only; callback owns groups. */
+   bool ignore_case; /* User comparison only; callback owns groups. */
 } acl_subject_t;
 /* Selectors: all, IP[/prefix], user, @group, user@IP[/prefix], user@all. Also accepts @group@IP[/prefix]. No hostname resolution or shell patterns. Invalid
  * input returns false and must not be silently omitted by the caller. */

@@ -16,9 +16,7 @@
 #include <unistd.h>
 
 static bool io_wait(int fd, short events) {
-   struct pollfd p = {
-      .fd = fd, .events = events
-   };
+   struct pollfd p = {.fd = fd, .events = events};
    int n;
    do {
       n = poll(&p, 1, 5000);
@@ -71,9 +69,7 @@ static bool read_all(int fd, void *data, size_t len) {
 static int connect_host(const char *host, unsigned port) {
    char portbuf[12];
    snprintf(portbuf, sizeof(portbuf), "%u", port);
-   struct addrinfo hint = {
-      .ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM
-   };
+   struct addrinfo hint = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM};
    struct addrinfo *list = NULL;
 
    if (getaddrinfo(host, portbuf, &hint, &list)) {
@@ -81,7 +77,7 @@ static int connect_host(const char *host, unsigned port) {
    }
    int fd = -1;
 
-   for (struct addrinfo *a = list ; a ; a = a->ai_next) {
+   for (struct addrinfo *a = list; a; a = a->ai_next) {
       fd = socket(a->ai_family, a->ai_socktype | SOCK_NONBLOCK | SOCK_CLOEXEC, a->ai_protocol);
 
       if (fd < 0) {
@@ -146,7 +142,7 @@ static bool proxy_address(const char *url, char host[256], unsigned *port) {
    const char *rest = end;
 
    if (p[-1] == '[') {
-      rest++;                   /* skip closing bracket */
+      rest++; /* skip closing bracket */
    }
    *port = 1080;
 
@@ -176,7 +172,7 @@ static bool proxy_address(const char *url, char host[256], unsigned *port) {
    }
 
    /* Only DNS names, numeric IPv4 or IPv6 literals are permitted. */
-   for (const unsigned char *s = (const unsigned char *)host ; *s ; ++s) {
+   for (const unsigned char *s = (const unsigned char *)host; *s; ++s) {
       if (!((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') || (*s >= '0' && *s <= '9') || *s == '.' || *s == '-' || *s == ':')) {
          return false;
       }
@@ -191,9 +187,7 @@ static bool negotiate(int fd, const char *host, uint16_t port, const char *user,
    if (hl == 0 || hl > 255 || ul > 255 || pl > 255 || (!!ul != !!pl)) {
       return false;
    }
-   unsigned char greeting[] = {
-      5, 1, ul ? 2 : 0
-   }, response[4];
+   unsigned char greeting[] = {5, 1, ul ? 2 : 0}, response[4];
 
    if (!write_all(fd, greeting, sizeof(greeting)) || !read_all(fd, response, 2) || response[0] != 5 || response[1] != greeting[2]) {
       return false;
@@ -211,9 +205,7 @@ static bool negotiate(int fd, const char *host, uint16_t port, const char *user,
          return false;
       }
    }
-   unsigned char packet[262] = {
-      5, 1, 0, 3
-   };
+   unsigned char packet[262] = {5, 1, 0, 3};
    struct in_addr ip4;
    struct in6_addr ip6;
    size_t n;
@@ -271,9 +263,7 @@ int rr_tcp_dial_ex(const char *host, uint16_t port, const char *proxy_url, const
       return -1;
    }
    const bool proxied = proxy_url && *proxy_url;
-   char proxy_host[256] = {
-      0
-   };
+   char proxy_host[256] = {0};
    unsigned proxy_port = 0;
 
    if (proxied && !proxy_address(proxy_url, proxy_host, &proxy_port)) {

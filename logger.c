@@ -33,14 +33,14 @@
 
 // These are in main
 extern char latest_timestamp[64];
-extern time_t now;              // you must provide a >= 1hz refresh rate
+extern time_t now; // you must provide a >= 1hz refresh rate
 static time_t last_ts_update;
 bool log_stdout = true;
 static bool tui_mode_enabled = false;
 
 // Do we need to show a timestamp in log messages?
 static bool cfg_log_show_ts = false;
-char latest_timestamp[64];      // Current printed timestamp
+char latest_timestamp[64]; // Current printed timestamp
 
 static struct log_callback *log_callbacks = NULL;
 /* The queue allocation is intentionally retained until process exit. Workers can race logger_end() without ever touching freed storage. */
@@ -80,7 +80,7 @@ static gboolean logger_drain_tick(gpointer unused) {
 
    if (drain_us > 40000) {
       Log(LOG_WARN, "logger", "Slow worker log drain: %zu records in %lldus; backlog-before=%zu backlog-after=%zu", processed, (long long)drain_us, backlog,
-         ra_log_queue_depth(worker_log_queue));
+          ra_log_queue_depth(worker_log_queue));
    }
    uint64_t dropped = ra_log_queue_dropped(worker_log_queue);
 
@@ -90,9 +90,8 @@ static gboolean logger_drain_tick(gpointer unused) {
       uint64_t delta = dropped - logger_drops_reported;
       logger_drops_reported = dropped;
       Log(LOG_WARN, "logger", "Worker log queue dropped %llu records (total %llu; contention=%llu full=%llu; first-full-source=%s)", (unsigned long long)delta,
-         (unsigned long long)
-         dropped, (unsigned long long)ra_log_queue_contention_dropped(worker_log_queue), (unsigned long long)ra_log_queue_full_dropped(worker_log_queue),
-         full_source[0] ? full_source : "unknown");
+          (unsigned long long)dropped, (unsigned long long)ra_log_queue_contention_dropped(worker_log_queue),
+          (unsigned long long)ra_log_queue_full_dropped(worker_log_queue), full_source[0] ? full_source : "unknown");
    }
 
    return G_SOURCE_CONTINUE;
@@ -103,30 +102,14 @@ const char s_prio_none[] = " NONE";
 
 // Here we define our logo priorities to be used everywhere else
 static struct log_priority log_priorities[] = {
-   {
-      .prio = LOG_AUDIT, .msg = "audit"
-   },                                     // Auditing events
-   {
-      .prio = LOG_CRIT, .msg = "crit"
-   },                                     // Critical issues
-   {
-      .prio = LOG_WARN, .msg = "warn"
-   },                                     // Warnings
-   {
-      .prio = LOG_INFO, .msg = "info"
-   },                                     // Normal operational info
-   {
-      .prio = LOG_DEBUG, .msg = "debug"
-   },                                     // Debugging information
-   {
-      .prio = LOG_CRAZY, .msg = "crazy"
-   },                                     // Extreme debugging
-   {
-      .prio = LOG_BLITZKREIG, .msg = "blitz"
-   },                                           // Don't use this
-   {
-      .prio = LOG_NONE, .msg = s_prio_none
-   }                                         // Invalid
+   {.prio = LOG_AUDIT, .msg = "audit"},      // Auditing events
+   {.prio = LOG_CRIT, .msg = "crit"},        // Critical issues
+   {.prio = LOG_WARN, .msg = "warn"},        // Warnings
+   {.prio = LOG_INFO, .msg = "info"},        // Normal operational info
+   {.prio = LOG_DEBUG, .msg = "debug"},      // Debugging information
+   {.prio = LOG_CRAZY, .msg = "crazy"},      // Extreme debugging
+   {.prio = LOG_BLITZKREIG, .msg = "blitz"}, // Don't use this
+   {.prio = LOG_NONE, .msg = s_prio_none} // Invalid
 };
 
 FILE *logfp = NULL;
@@ -134,7 +117,7 @@ FILE *logfp = NULL;
 enum LogPriority log_priority_from_str(const char *priority) {
    int log_levels = (sizeof(log_priorities) / sizeof(struct log_priority));
 
-   for (int i = 0 ; i < log_levels ; i++) {
+   for (int i = 0; i < log_levels; i++) {
       if (strcasecmp(log_priorities[i].msg, priority) == 0) {
          return log_priorities[i].prio;
       }
@@ -146,7 +129,7 @@ enum LogPriority log_priority_from_str(const char *priority) {
 const char *log_priority_to_str(logpriority_t priority) {
    int log_levels = (sizeof(log_priorities) / sizeof(struct log_priority));
 
-   for (int i = 0 ; i < log_levels ; i++) {
+   for (int i = 0; i < log_levels; i++) {
       if (log_priorities[i].prio == priority) {
          return log_priorities[i].msg;
       }
@@ -156,8 +139,8 @@ const char *log_priority_to_str(logpriority_t priority) {
 }
 
 struct log_filter {
-   char *pattern;               // subsystem name or wildcard, e.g. "www.*"
-   logpriority_t level;         // max log level to show
+   char *pattern;       // subsystem name or wildcard, e.g. "www.*"
+   logpriority_t level; // max log level to show
    unsigned rate_count;
    unsigned rate_seconds;
    struct log_filter *next;
@@ -191,7 +174,7 @@ static bool log_rate_allowed(const char *subsys, logpriority_t level, unsigned c
    }
    struct log_rate_slot *slot = NULL;
 
-   for (unsigned i = 0 ; i < LOG_RATE_SLOTS ; ++i) {
+   for (unsigned i = 0; i < LOG_RATE_SLOTS; ++i) {
       if (log_rate_slots[i].used && log_rate_slots[i].priority == level && !strcmp(log_rate_slots[i].subsys, subsys)) {
          slot = &log_rate_slots[i];
          break;
@@ -199,7 +182,7 @@ static bool log_rate_allowed(const char *subsys, logpriority_t level, unsigned c
    }
 
    if (!slot) {
-      for (unsigned i = 0 ; i < LOG_RATE_SLOTS ; ++i) {
+      for (unsigned i = 0; i < LOG_RATE_SLOTS; ++i) {
          if (!log_rate_slots[i].used) {
             slot = &log_rate_slots[i];
             break;
@@ -207,7 +190,7 @@ static bool log_rate_allowed(const char *subsys, logpriority_t level, unsigned c
       }
 
       if (!slot) {
-         return true;           /* capacity exhausted: fail open */
+         return true; /* capacity exhausted: fail open */
       }
       memset(slot, 0, sizeof(*slot));
       slot->used = true;
@@ -216,7 +199,7 @@ static bool log_rate_allowed(const char *subsys, logpriority_t level, unsigned c
       slot->window_start = ts.tv_sec;
    }
 
-   if (ts.tv_sec - slot->window_start >= (time_t) seconds || ts.tv_sec < slot->window_start) {
+   if (ts.tv_sec - slot->window_start >= (time_t)seconds || ts.tv_sec < slot->window_start) {
       *skipped = slot->suppressed;
       slot->emitted = slot->suppressed = 0;
       slot->window_start = ts.tv_sec;
@@ -391,7 +374,7 @@ void load_log_filters_from_config(void) {
 static const struct log_filter *log_matching_filter(const char *subsys) {
    const struct log_filter *best = NULL;
 
-   for (const struct log_filter *f = log_filters ; f ; f = f->next) {
+   for (const struct log_filter *f = log_filters; f; f = f->next) {
       if (fnmatch(f->pattern, subsys, 0) == 0 && (!best || strlen(f->pattern) > strlen(best->pattern))) {
          best = f;
       }
@@ -455,17 +438,23 @@ void logger_init(const char *logfile, bool tui_mode) {
 
    // Save terminal policy before selecting the output destination.
    tui_mode_enabled = tui_mode;
-   if(tui_mode_enabled && logfp==stdout)logfp=NULL;
+   if (tui_mode_enabled && logfp == stdout) {
+      logfp = NULL;
+   }
 
-   if (!logfile || !*logfile || (logfile[0]=='-' && logfile[1]=='\0')) {
-      FILE *old=logfp;
-      logfp=tui_mode_enabled?NULL:stdout;
-      if(old && old!=stdout && old!=stderr)fclose(old);
+   if (!logfile || !*logfile || (logfile[0] == '-' && logfile[1] == '\0')) {
+      FILE *old = logfp;
+      logfp = tui_mode_enabled ? NULL : stdout;
+      if (old && old != stdout && old != stderr) {
+         fclose(old);
+      }
    } else if (!logger_reopen(logfile)) {
       /* The previous file stays active when possible; never silently
        * discard a usable destination or write into a curses screen. */
       fprintf(stderr, "Couldn't open log file %s: %s\n", logfile, strerror(errno));
-      if(!logfp)logfp=tui_mode_enabled?NULL:stdout;
+      if (!logfp) {
+         logfp = tui_mode_enabled ? NULL : stdout;
+      }
    }
 
    /* Default to asynchronous worker logging. A queue is deliberately retained across logger_end/reinitialization to avoid worker UAF. */
@@ -494,18 +483,26 @@ void logger_init(const char *logfile, bool tui_mode) {
  * Called on the logger owner/core thread. Open first so errors preserve the
  * previous destination. File paths must already be expanded by cfg_get_path. */
 bool logger_reopen(const char *path) {
-   if(!path || !*path || (path[0]=='-' && !path[1]))return false;
-   FILE *next=fopen(path,"a");
-   if(!next)return false;
-   FILE *old=logfp;
-   logfp=next;
-   if(old && old!=stdout && old!=stderr)fclose(old);
+   if (!path || !*path || (path[0] == '-' && !path[1])) {
+      return false;
+   }
+   FILE *next = fopen(path, "a");
+   if (!next) {
+      return false;
+   }
+   FILE *old = logfp;
+   logfp = next;
+   if (old && old != stdout && old != stderr) {
+      fclose(old);
+   }
    return true;
 }
 
 void logger_set_tui_mode(bool tui_mode) {
-   tui_mode_enabled=tui_mode;
-   if(tui_mode && logfp==stdout)logfp=NULL;
+   tui_mode_enabled = tui_mode;
+   if (tui_mode && logfp == stdout) {
+      logfp = NULL;
+   }
 }
 
 void logger_set_show_timestamp(bool enabled) {
@@ -582,9 +579,8 @@ void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
    /* Only worker threads enqueue. The logger owner must deliver synchronously:
     * startup failure paths can exit before GLib has ever serviced the drain source, and the main thread must not lose their diagnostics. Queue deliveries
     * already bypass this branch via the delivery guard. */
-   if (!delivering &&
-      atomic_load_explicit(&worker_logging_enabled, memory_order_acquire) &&
-      atomic_load_explicit(&logger_owner_valid, memory_order_acquire) && !pthread_equal(pthread_self(), logger_owner)) {
+   if (!delivering && atomic_load_explicit(&worker_logging_enabled, memory_order_acquire) && atomic_load_explicit(&logger_owner_valid, memory_order_acquire) &&
+       !pthread_equal(pthread_self(), logger_owner)) {
       /* LOG_CRAZY never reaches callbacks, including RAW subscribers. Do not let a raw subscriber force filtered trace traffic into the queue. */
       bool visible = !debug_filter(subsys, priority);
       bool raw_delivery = priority != LOG_CRAZY && atomic_load_explicit(&log_raw_subscribers, memory_order_acquire) != 0;
@@ -622,7 +618,7 @@ void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
 
    /* LOG_CRAZY is file/console-only: do not invoke any registered callbacks, including RAW listeners, for high-volume trace traffic. */
    if (priority != LOG_CRAZY) {
-      for (struct log_callback *cb = log_callbacks ; cb ; cb = cb->next) {
+      for (struct log_callback *cb = log_callbacks; cb; cb = cb->next) {
          if (cb->callback && (cb->policy == LOG_CALLBACK_RAW || allowed)) {
             va_list args;
             va_copy(args, ap);
@@ -676,15 +672,13 @@ void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
 
    /* Output the prefix, message and suppression summary separately. This avoids allocating another copy or truncating at the output stage. */
    const char *level = log_priority_to_str(priority);
-   FILE *destinations[2] = {
-      logfp, NULL
-   };
+   FILE *destinations[2] = {logfp, NULL};
 
    if (!tui_mode_enabled && (!logfp || log_stdout) && logfp != stdout) {
       destinations[1] = stdout;
    }
 
-   for (unsigned i = 0 ; i < 2 ; i++) {
+   for (unsigned i = 0; i < 2; i++) {
       FILE *stream = destinations[i];
 
       if (!stream) {
@@ -722,15 +716,15 @@ bool log_remove_callback(struct log_callback *log_callback) {
          }
          free(i);
 
-         return true;           // signal success
+         return true; // signal success
       }
       prev = i;
       i = i->next;
    }
-   return false;                // callback not found
+   return false; // callback not found
 }
 
-struct log_callback *log_add_callback_token(bool (*log_va_cb) (logpriority_t, const char *, const char *, va_list), enum log_callback_policy policy) {
+struct log_callback *log_add_callback_token(bool (*log_va_cb)(logpriority_t, const char *, const char *, va_list), enum log_callback_policy policy) {
    if (policy != LOG_CALLBACK_RAW && policy != LOG_CALLBACK_FILTERED) {
       return NULL;
    }
@@ -771,6 +765,6 @@ struct log_callback *log_add_callback_token(bool (*log_va_cb) (logpriority_t, co
    return newcb;
 }
 
-bool log_add_callback(bool (*callback) (logpriority_t, const char *, const char *, va_list), enum log_callback_policy policy) {
+bool log_add_callback(bool (*callback)(logpriority_t, const char *, const char *, va_list), enum log_callback_policy policy) {
    return log_add_callback_token(callback, policy) != NULL;
 }

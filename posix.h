@@ -7,7 +7,7 @@
 // The software is not for sale. It is freely available, always.
 //
 // Licensed under MIT license, if built without mongoose or GPL if built with.
-#if     !defined(__rr_posix_h)
+#if !defined(__rr_posix_h)
 #define __rr_posix_h
 #include <stdbool.h>
 

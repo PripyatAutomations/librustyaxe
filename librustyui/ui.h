@@ -6,12 +6,20 @@
 #include <stdint.h>
 
 typedef struct rrui_layout rrui_layout_t;
+typedef enum { RRUI_TUI, RRUI_GTK3 } rrui_backend_t;
 typedef enum {
-   RRUI_TUI, RRUI_GTK3
-} rrui_backend_t;
-typedef enum {
-   RRUI_DIALOG, RRUI_PANEL, RRUI_ROW, RRUI_COLUMN, RRUI_LABEL,
-   RRUI_ENTRY, RRUI_CHECKBOX, RRUI_BUTTON, RRUI_LIST, RRUI_STEPPER, RRUI_SLIDER, RRUI_DIGITS
+   RRUI_DIALOG,
+   RRUI_PANEL,
+   RRUI_ROW,
+   RRUI_COLUMN,
+   RRUI_LABEL,
+   RRUI_ENTRY,
+   RRUI_CHECKBOX,
+   RRUI_BUTTON,
+   RRUI_LIST,
+   RRUI_STEPPER,
+   RRUI_SLIDER,
+   RRUI_DIGITS
 } rrui_kind_t;
 
 typedef enum { RRUI_PACK_VERTICAL, RRUI_PACK_HORIZONTAL, RRUI_PACK_FLOW, RRUI_PACK_GRID, RRUI_PACK_FIXED } rrui_pack_mode_t;

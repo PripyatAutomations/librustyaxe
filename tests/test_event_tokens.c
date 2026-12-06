@@ -60,13 +60,13 @@ static void self_unregister_cb(const char *event, const char *data, rrconn_t *cp
 
 int main(void) {
    int failures = 0;
-#define CHECK(cond, msg)                     \
-        do {                                         \
-           if (!(cond)) {                                      \
-              fprintf(stderr, "FAIL: %s\n", msg); \
-              failures++;                         \
-           }                                      \
-        } while (0)
+#define CHECK(cond, msg)                                                                                                                                       \
+   do {                                                                                                                                                        \
+      if (!(cond)) {                                                                                                                                           \
+         fprintf(stderr, "FAIL: %s\n", msg);                                                                                                                   \
+         failures++;                                                                                                                                           \
+      }                                                                                                                                                        \
+   } while (0)
 
    event_init();
    // 1. token registration receives events
@@ -112,10 +112,10 @@ int main(void) {
    hits = 0;
    rr_event_token_t c = event_on_token("tok.wild", count_cb, (void *)0xAAAA);
    rr_event_token_t d = event_on_token("tok.wild", count_cb, (void *)0x5678);
-   event_off("tok.wild", count_cb, (void *)0xAAAA);   // removes only c
+   event_off("tok.wild", count_cb, (void *)0xAAAA); // removes only c
    event_emit("tok.wild", NULL, NULL);
    CHECK(hits == 1, "wildcard removed one, token d still active");
-   event_off_token(c);          // already gone: no-op, must not
+   event_off_token(c); // already gone: no-op, must not
    // remove d's listener
    event_emit("tok.wild", NULL, NULL);
    CHECK(hits == 2, "stale token off does not kill a different listener");
@@ -138,7 +138,7 @@ int main(void) {
    rr_event_token_t f = event_on_token("tok.stale", count_cb, NULL);
    event_off_token(f);
    rr_event_token_t g = event_on_token("tok.stale", count_cb, NULL);
-   event_off_token(f);          // stale: must not remove g's listener
+   event_off_token(f); // stale: must not remove g's listener
    event_emit("tok.stale", NULL, NULL);
    CHECK(hits == 1, "stale token cannot remove a re-registered listener");
    event_off_token(g);

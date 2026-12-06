@@ -6,7 +6,7 @@
 // The software is not for sale. It is freely available, always.
 //
 // Licensed under MIT license, if built without mongoose or GPL if built with.
-#if     !defined(__librustyaxe_event_bus_h)
+#if !defined(__librustyaxe_event_bus_h)
 #define __librustyaxe_event_bus_h
 
 #include <stddef.h>
@@ -50,9 +50,7 @@ typedef void (*event_dispatch_t)(event_dispatch_fn_t fn, void *arg, void *user);
  * shared trampoline function. Call only before invoking fn(arg), while its
  * owned envelope is still alive. Does not dereference radio/network payload.
  * Unknown dispatchers return false. Truncates/sanitizes name for safe logs. */
-extern bool event_delivery_diagnostic(event_dispatch_fn_t fn,const void *arg,
-                                      char *event_name,size_t event_name_size,
-                                      unsigned *subscriber_id);
+extern bool event_delivery_diagnostic(event_dispatch_fn_t fn, const void *arg, char *event_name, size_t event_name_size, unsigned *subscriber_id);
 
 /*
  * Listener structures.
@@ -65,7 +63,7 @@ typedef struct event_listener {
 
    event_dispatch_t dispatch;
    void *dispatch_user;
-   bool domain_delivery;        /* cross-domain: connection pointer must not escape */
+   bool domain_delivery; /* cross-domain: connection pointer must not escape */
 } event_listener_t;
 
 typedef struct event_binary_listener {
@@ -76,7 +74,6 @@ typedef struct event_binary_listener {
    void *dispatch_user;
 } event_binary_listener_t;
 
-
 /*
  * Event bus lifetime.
  */
@@ -84,7 +81,7 @@ extern void event_init(void);
 extern void event_shutdown(void);
 
 /* Emit the accumulated event dispatch counters when profiling is enabled. Applications with a main loop may call this periodically; the profiler rate-limits
-* dumps internally so callers do not need their own wall clock. Logging uses an owned snapshot outside the registry lock so log callbacks may emit events. */
+ * dumps internally so callers do not need their own wall clock. Logging uses an owned snapshot outside the registry lock so log callbacks may emit events. */
 extern void event_profile_dump(void);
 
 /* Lock-safe snapshot for diagnostics, not a subscription or live event. Handler time excludes queue wait and the caller's dispatch overhead. */
@@ -96,7 +93,6 @@ typedef struct event_profile_summary {
 /* Returns false when USE_PROFILING is disabled. */
 extern bool event_profile_summary(event_profile_summary_t *summary);
 
-
 /*
  * Register synchronous listeners.
  *
@@ -106,12 +102,10 @@ extern void event_on(const char *event, event_cb_t cb, void *user);
 
 extern void event_on_binary(const char *event, event_binary_cb_t cb, void *user);
 
-
 /*
  * Compatibility alias for event_on_binary().
  */
 extern void event_register_binary(const char *event, event_binary_cb_t cb, void *user);
-
 
 /*
  * Register dispatched listeners.
@@ -125,7 +119,6 @@ extern void event_register_binary(const char *event, event_binary_cb_t cb, void 
 extern void event_on_dispatch(const char *event, event_cb_t cb, void *user, event_dispatch_t dispatch, void *dispatch_user);
 
 extern void event_on_binary_dispatch(const char *event, event_binary_cb_t cb, void *user, event_dispatch_t dispatch, void *dispatch_user);
-
 
 /*
  * Opaque registration tokens.
@@ -161,7 +154,6 @@ extern rr_event_token_t event_on_binary_token_dispatch(const char *event, event_
  */
 extern void event_off_token(rr_event_token_t token);
 
-
 /*
  * Owned cross-domain event envelope. Never embeds rrconn_t or a borrowed pointer: sender is a stable identity and payload is copied byte-for-byte. Applications
  * may use JSON/CBOR or other versioned formats in payload.
@@ -192,8 +184,6 @@ extern rr_event_token_t event_on_binary_domain_token(const char *event, event_bi
 
 extern rr_event_token_t event_on_message_domain_token(const char *event, rr_event_message_cb_t cb, void *user, const char *domain);
 
-
-
 /*
  * Emit events.
  */
@@ -202,7 +192,6 @@ extern void event_emit(const char *event, rrconn_t *cptr, const char *data);
 extern void event_emit_binary(const char *event, rrconn_t *cptr, const void *data, size_t len);
 
 extern void event_emit_dict(const char *event, rrconn_t *cptr, dict *data);
-
 
 /*
  * Remove listeners.

@@ -5,7 +5,7 @@
 // The software is not for sale. It is freely available, always.
 //
 // SPDX-License-Identifier: MIT
-#if     !defined(__librustyaxe_core_h)
+#if !defined(__librustyaxe_core_h)
 #define __librustyaxe_core_h
 #include <stdbool.h>
 #include <stdint.h>

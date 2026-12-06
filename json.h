@@ -7,7 +7,7 @@
 // The software is not for sale. It is freely available, always.
 //
 // Licensed under MIT license, if built without mongoose or GPL if built with.
-#if     !defined(__librustyaxe_json_h)
+#if !defined(__librustyaxe_json_h)
 #define __librustyaxe_json_h
 #include <stdarg.h>
 #include <fcntl.h>
@@ -18,9 +18,9 @@
 // minimal JSON tree
 typedef struct json_node {
    char *key;
-   char *value;                 // leaf string, if set
-   struct json_node *child;     // first child
-   struct json_node *next;      // next sibling
+   char *value;             // leaf string, if set
+   struct json_node *child; // first child
+   struct json_node *next;  // next sibling
 } json_node;
 
 /*
@@ -41,7 +41,7 @@ extern char *dict2json(dict *d);
 extern dict *dict_new_ext(int first_type, ...);
 extern void dict_import_real(dict *d, int first_type, ...);
 extern void dict_import_va(dict *d, int first_type, va_list ap);
-#define dict_import(d, ...) dict_import_va( (d), __VA_ARGS__, VAL_END)
+#define dict_import(d, ...) dict_import_va((d), __VA_ARGS__, VAL_END)
 extern char *json_escape(const char *s);
 extern char *json_unescape(const char *s);
 
@@ -51,7 +51,6 @@ extern dict *json2dict(const char *json);
  * a literal backslash within a JSON object key. Legacy APIs unchanged. */
 extern dict *json2dict_escaped(const char *json);
 extern char *dict2json_escaped(dict *d);
-
 
 // Turn type/key/val pairs into just -- You *MUST* free the returned string!
 extern const char *dict2json_mkstr_real(int first_type, ...);

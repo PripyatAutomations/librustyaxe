@@ -7,7 +7,7 @@
 // The software is not for sale. It is freely available, always.
 //
 // Licensed under MIT license, if built without mongoose or GPL if built with.
-#if     !defined(__inc_config_h)
+#if !defined(__inc_config_h)
 #define __inc_config_h
 #include <stdbool.h>
 #include <stdint.h>
@@ -39,11 +39,11 @@ typedef enum defconfig_type {
 struct defconfig {
    const char *key;
    const char *val;
-   const char *help;            // Description of the config item for when we
+   const char *help; // Description of the config item for when we
    // someday
    // have a config editor
    defconfig_type_t type;
-   const char *choices;         // Optional pipe-separated values for ENUM
+   const char *choices; // Optional pipe-separated values for ENUM
 };
 typedef struct defconfig defconfig_t;
 
@@ -75,7 +75,7 @@ typedef struct reload_event reload_event_t;
 typedef bool (*cfg_save_cb_t)(FILE *fp, const char *path);
 
 struct cfg_save_cb_entry {
-   const char *name;            // Module name for logging
+   const char *name; // Module name for logging
    cfg_save_cb_t callback;
    bool (*owns_key)(const char *key);
    struct cfg_save_cb_entry *next;
@@ -123,7 +123,7 @@ extern bool cfg_save_overrides(dict *d, const char *path);
 // These registration/removal functions and cfg_run_save_callbacks return true on success.
 extern bool cfg_add_save_callback(const char *name, cfg_save_cb_t callback);
 /* For custom dictionary representations: omit owned keys from generic output, then let the callback serialize its sections. Caller supplies a pure filter. */
-extern bool cfg_add_owned_save_callback(const char *name, cfg_save_cb_t callback, bool (*owns_key) (const char *key));
+extern bool cfg_add_owned_save_callback(const char *name, cfg_save_cb_t callback, bool (*owns_key)(const char *key));
 extern bool cfg_remove_save_callback(cfg_save_cb_t callback);
 extern bool cfg_run_save_callbacks(FILE *fp, const char *path);
 
@@ -138,8 +138,8 @@ extern const char *cfg_get_exp(const char *key);
 extern char *cfg_get_path(const char *key);
 extern bool cfg_get_bool(const char *key, bool def);
 extern int cfg_get_int(const char *key, int def);
-//extern float cfg_get_float(const char *key, float def);
-//extern long cfg_get_long(const char *key, long def );
+// extern float cfg_get_float(const char *key, float def);
+// extern long cfg_get_long(const char *key, long def );
 extern unsigned int cfg_get_uint(const char *key, unsigned int def);
 
 ///////////

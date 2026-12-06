@@ -60,26 +60,21 @@ int ra_sched_apply(pid_t pid, const ra_sched_options_t *options) {
 
       return -1;
    }
-   struct sched_param param = {
-      .sched_priority = options->priority
-   };
+   struct sched_param param = {.sched_priority = options->priority};
 
    if (sched_setscheduler(pid, policy, &param) < 0) {
       return -1;
    }
 
-   if (options->set_nice && setpriority(PRIO_PROCESS, (id_t) pid, options->nice) < 0) {
-      return -1;                /* Policy may have changed; caller should query if needed. */
+   if (options->set_nice && setpriority(PRIO_PROCESS, (id_t)pid, options->nice) < 0) {
+      return -1; /* Policy may have changed; caller should query if needed. */
    }
 
    return 0;
 }
 
 int ra_sched_drop_rt(pid_t pid, int nice_value) {
-   ra_sched_options_t options = {
-      .policy = RA_SCHED_NORMAL, .priority = 0, .nice = nice_value,
-      .set_nice = true
-   };
+   ra_sched_options_t options = {.policy = RA_SCHED_NORMAL, .priority = 0, .nice = nice_value, .set_nice = true};
 
    return ra_sched_apply(pid, &options);
 }
@@ -135,7 +130,7 @@ int ra_sched_query(pid_t pid, ra_sched_options_t *options) {
    }
    options->priority = param.sched_priority;
    errno = 0;
-   options->nice = getpriority(PRIO_PROCESS, (id_t) pid);
+   options->nice = getpriority(PRIO_PROCESS, (id_t)pid);
 
    if (errno) {
       return -1;
@@ -181,15 +176,11 @@ int ra_sched_apply_profile(pid_t pid, const char *name) {
       if (existing == SCHED_OTHER) {
          return 0;
       }
-      ra_sched_options_t p = {
-         .policy = RA_SCHED_NORMAL
-      };
+      ra_sched_options_t p = {.policy = RA_SCHED_NORMAL};
 
       return ra_sched_apply(pid, &p);
    }
-   ra_sched_options_t p = {
-      0
-   };
+   ra_sched_options_t p = {0};
 
    if (!strcmp(name, "background")) {
       p.policy = RA_SCHED_BATCH;

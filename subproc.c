@@ -54,20 +54,20 @@ void subproc_close(subproc_t *process) {
    process->error_fd = -1;
 }
 
-static bool subproc_spawn_fds_impl(subproc_t *process, const char *path, const char *const argv[], const subproc_fd_t *mappings, size_t mapping_count, const
-   int *close_fds, size_t close_count, bool group, const char *profile) {
-   if (!process || process->pid > 0 || !path || !*path || !argv || !argv[0] || (mapping_count && !mappings) || (close_count && !close_fds)
-      || mapping_count > SIZE_MAX / sizeof(int)) {
+static bool subproc_spawn_fds_impl(subproc_t *process, const char *path, const char *const argv[], const subproc_fd_t *mappings, size_t mapping_count,
+                                   const int *close_fds, size_t close_count, bool group, const char *profile) {
+   if (!process || process->pid > 0 || !path || !*path || !argv || !argv[0] || (mapping_count && !mappings) || (close_count && !close_fds) ||
+       mapping_count > SIZE_MAX / sizeof(int)) {
       return false;
    }
    int first_fd = 3;
 
-   for (size_t i = 0 ; i < mapping_count ; i++) {
+   for (size_t i = 0; i < mapping_count; i++) {
       if (mappings[i].source < 0 || mappings[i].target < 0 || mappings[i].target == INT_MAX) {
          return false;
       }
 
-      for (size_t j = 0 ; j < i ; j++) {
+      for (size_t j = 0; j < i; j++) {
          if (mappings[i].target == mappings[j].target) {
             return false;
          }
@@ -85,7 +85,7 @@ static bool subproc_spawn_fds_impl(subproc_t *process, const char *path, const c
    }
    size_t duplicated = 0;
 
-   for ( ; duplicated < mapping_count ; duplicated++) {
+   for (; duplicated < mapping_count; duplicated++) {
       sources[duplicated] = fcntl(mappings[duplicated].source, F_DUPFD_CLOEXEC, first_fd);
 
       if (sources[duplicated] < 0) {
@@ -100,20 +100,20 @@ static bool subproc_spawn_fds_impl(subproc_t *process, const char *path, const c
          _exit(126);
       }
 
-      for (size_t i = 0 ; i < mapping_count ; i++) {
+      for (size_t i = 0; i < mapping_count; i++) {
          if (dup2(sources[i], mappings[i].target) < 0) {
             _exit(126);
          }
       }
 
-      for (size_t i = 0 ; i < mapping_count ; i++) {
+      for (size_t i = 0; i < mapping_count; i++) {
          close(sources[i]);
       }
 
-      for (size_t i = 0 ; i < close_count ; i++) {
+      for (size_t i = 0; i < close_count; i++) {
          bool target = false;
 
-         for (size_t j = 0 ; j < mapping_count ; j++) {
+         for (size_t j = 0; j < mapping_count; j++) {
             target |= close_fds[i] == mappings[j].target;
          }
 
@@ -126,8 +126,8 @@ static bool subproc_spawn_fds_impl(subproc_t *process, const char *path, const c
        * unknown names, but let OS permission failures fall back to inherited policy (normally SCHED_OTHER). */
       if (ra_sched_apply_profile(0, profile) < 0) {
          int scheduling_errno = errno;
-         dprintf(STDERR_FILENO, "subproc: scheduling profile '%s' denied: %s; continuing with inherited scheduler\n", profile ? profile : "normal", strerror(
-            scheduling_errno));
+         dprintf(STDERR_FILENO, "subproc: scheduling profile '%s' denied: %s; continuing with inherited scheduler\n", profile ? profile : "normal",
+                 strerror(scheduling_errno));
       }
       execv(path, (char *const *)argv);
       dprintf(STDERR_FILENO, "subproc: exec %s failed: %s\n", path, strerror(errno));
@@ -135,7 +135,7 @@ static bool subproc_spawn_fds_impl(subproc_t *process, const char *path, const c
    }
    int saved_errno = errno;
 
-   for (size_t i = 0 ; i < duplicated ; i++) {
+   for (size_t i = 0; i < duplicated; i++) {
       close(sources[i]);
    }
 
@@ -148,7 +148,7 @@ static bool subproc_spawn_fds_impl(subproc_t *process, const char *path, const c
    }
 
    if (group) {
-      (void)setpgid(pid, pid);  // Child also establishes the group before exec.
+      (void)setpgid(pid, pid); // Child also establishes the group before exec.
    }
    subproc_reset(process);
    process->pid = pid;
@@ -158,12 +158,12 @@ static bool subproc_spawn_fds_impl(subproc_t *process, const char *path, const c
 }
 
 bool subproc_spawn_fds(subproc_t *process, const char *path, const char *const argv[], const subproc_fd_t *mappings, size_t mapping_count, const int *close_fds,
-   size_t close_count) {
+                       size_t close_count) {
    return subproc_spawn_fds_impl(process, path, argv, mappings, mapping_count, close_fds, close_count, false, NULL);
 }
 
-bool subproc_spawn_fds_profile(subproc_t *process, const char *path, const char *const argv[], const subproc_fd_t *mappings, size_t mapping_count, const int *
-   close_fds, size_t close_count, const char *profile) {
+bool subproc_spawn_fds_profile(subproc_t *process, const char *path, const char *const argv[], const subproc_fd_t *mappings, size_t mapping_count,
+                               const int *close_fds, size_t close_count, const char *profile) {
    return subproc_spawn_fds_impl(process, path, argv, mappings, mapping_count, close_fds, close_count, false, profile);
 }
 
@@ -174,15 +174,9 @@ static bool subproc_spawn_pipes(subproc_t *process, const char *path, const char
    }
    subproc_reset(process);
 
-   int child_input[2] = {
-      -1, -1
-   };
-   int child_output[2] = {
-      -1, -1
-   };
-   int child_error[2] = {
-      -1, -1
-   };
+   int child_input[2] = {-1, -1};
+   int child_output[2] = {-1, -1};
+   int child_error[2] = {-1, -1};
 
    if (pipe(child_input) < 0 || pipe(child_output) < 0 || (!merge_stderr && pipe(child_error) < 0)) {
       if (child_input[0] >= 0) {
@@ -213,21 +207,11 @@ static bool subproc_spawn_pipes(subproc_t *process, const char *path, const char
    }
 
    subproc_fd_t mappings[] = {
-      {
-         child_input[0], STDIN_FILENO
-      }, {
-         child_output[1], STDOUT_FILENO
-      },
-      {
-         merge_stderr ? child_output[1] : child_error[1], STDERR_FILENO
-      }
-   };
-   int close_fds[] = {
-      child_input[0], child_input[1], child_output[0], child_output[1], child_error[0], child_error[1]
-   };
+      {child_input[0], STDIN_FILENO}, {child_output[1], STDOUT_FILENO}, {merge_stderr ? child_output[1] : child_error[1], STDERR_FILENO}};
+   int close_fds[] = {child_input[0], child_input[1], child_output[0], child_output[1], child_error[0], child_error[1]};
    bool prepared = true;
 
-   for (size_t i = 0 ; i < 6 ; i++) {
+   for (size_t i = 0; i < 6; i++) {
       if (close_fds[i] >= 0 && fcntl(close_fds[i], F_SETFD, FD_CLOEXEC) < 0) {
          prepared = false;
          break;
@@ -235,7 +219,7 @@ static bool subproc_spawn_pipes(subproc_t *process, const char *path, const char
    }
 
    if (!prepared || !subproc_spawn_fds_impl(process, path, argv, mappings, 3, close_fds, 6, group, NULL)) {
-      for (size_t i = 0 ; i < 6 ; i++) {
+      for (size_t i = 0; i < 6; i++) {
          if (close_fds[i] >= 0) {
             close(close_fds[i]);
          }
@@ -290,9 +274,7 @@ bool subproc_read_line(subproc_t *process, char *line, size_t length, int timeou
    if (!process || !process->running || !process->output || !line || length < 2) {
       return false;
    }
-   struct pollfd descriptor = {
-      .fd = fileno(process->output), .events = POLLIN
-   };
+   struct pollfd descriptor = {.fd = fileno(process->output), .events = POLLIN};
    int result;
    do {
       result = poll(&descriptor, 1, timeout_ms);
@@ -362,7 +344,7 @@ bool subproc_stop(subproc_t *process, int signal_number) {
    }
    int status = 0;
 
-   for (int i = 0 ; i < 20 ; i++) {
+   for (int i = 0; i < 20; i++) {
       pid_t result = waitpid(process->pid, &status, WNOHANG);
 
       if (result == process->pid || (result < 0 && errno == ECHILD)) {
@@ -374,9 +356,7 @@ bool subproc_stop(subproc_t *process, int signal_number) {
       if (result < 0 && errno != EINTR) {
          break;
       }
-      struct timespec delay = {
-         .tv_sec = 0, .tv_nsec = 50000000L
-      };
+      struct timespec delay = {.tv_sec = 0, .tv_nsec = 50000000L};
       nanosleep(&delay, NULL);
    }
 
