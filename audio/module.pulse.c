@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <fnmatch.h>
+#include <ctype.h>
 #include <time.h>
 #include <unistd.h>
 typedef struct {
@@ -310,8 +311,21 @@ typedef struct {
 static void pulse_glob_consider(pulse_glob_result_t *r,
                                  const char *name,const char *description) {
    if(!name || !*name)return;
-   if(fnmatch(r->pattern,name,0) &&
-      (!description || fnmatch(r->pattern,description,0)))return;
+   /* Pulse descriptions are human-facing labels: match them without
+    * requiring users to know the device manufacturer's capitalization. */
+   char *pattern=strdup(r->pattern);
+   char *lower_name=strdup(name);
+   char *lower_desc=description?strdup(description):NULL;
+   if(!pattern || !lower_name || (description && !lower_desc)) {
+      free(pattern);free(lower_name);free(lower_desc);return;
+   }
+   for(char *p=pattern;*p;p++)*p=(char)tolower((unsigned char)*p);
+   for(char *p=lower_name;*p;p++)*p=(char)tolower((unsigned char)*p);
+   for(char *p=lower_desc;p && *p;p++)*p=(char)tolower((unsigned char)*p);
+   bool matched=!fnmatch(pattern,lower_name,0) ||
+      (lower_desc && !fnmatch(pattern,lower_desc,0));
+   free(pattern);free(lower_name);free(lower_desc);
+   if(!matched)return;
    r->matches++;
    if(r->matches==1)
       snprintf(r->name,sizeof(r->name),"%s",name);
