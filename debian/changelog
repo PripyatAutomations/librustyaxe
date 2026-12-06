@@ -1,3 +1,11 @@
+librustyaxe (0.2.7-1) unstable; urgency=medium
+
+  * Add backend-ABI-compatible named host audio endpoints for identifying
+    graph DSP slots in PulseAudio and PipeWire stream listings.
+  * Preserve the previous endpoint API and independent ALSA/Pulse modules.
+
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Sat, 05 Dec 2026 21:30:00 -0500
+
 librustyaxe (0.2.6-1) unstable; urgency=medium
 
   * Pace librustyirc channel auto-joins at 2500 ms per channel, without
