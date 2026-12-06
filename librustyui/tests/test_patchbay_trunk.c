@@ -26,9 +26,8 @@ int main(void) {
    assert(rrui_trunk_block(g,a,&av) && rrui_trunk_block(g,b,&bv));
    assert(av.page_id==page && av.peer_page_id==1);
    assert(bv.page_id==1 && bv.peer_page_id==page);
-   assert(rrs_patch_node_add(g,"source",250,30));
-   assert(rrs_patch_port_add(g,"source","out",7,RRS_PATCH_OUTPUT));
-   assert(rrs_patch_connect(g,"source","out",b,"P1"));
+   assert(rrui_trunk_attach_terminal(g,b,"P1","source","out",7,0,
+                                       true,1));
    assert(rrui_trunk_block(g,a,&av) && rrui_trunk_block(g,b,&bv));
    assert(av.count==2 && bv.count==2);
    assert(av.pins[0].direction==RRS_PATCH_OUTPUT);
@@ -36,6 +35,17 @@ int main(void) {
    assert(!strcmp(av.pins[0].label,"B>A"));
    assert(!strcmp(bv.pins[0].label,"B>A"));
    assert(av.pins[1].spare && bv.pins[1].spare);
+   uint64_t before=rrs_patch_revision(g);
+   /* A wrong-type remote connection rolls back to the exact same circuit. */
+   assert(!rrui_trunk_attach_terminal(g,a,"P1","wrong","in",4,0,
+                                      false,page));
+   assert(!rrs_patch_node_find(g,"wrong"));
+   assert(rrs_patch_revision(g)>=before);
+   assert(rrui_trunk_attach_terminal(g,a,"P1","sink","in",7,0,
+                                     false,page));
+   assert(rrs_patch_link_count(g)==2);
+   assert(rrui_trunk_detach_terminal(g,a,"P1","sink","in",false));
+   assert(rrs_patch_link_count(g)==1);
    assert(!rrui_trunk_send_to_page(g,b,page)); /* live physical wire */
    assert(rrs_patch_disconnect(g,"source","out",b,"P1"));
    assert(rrui_trunk_block(g,a,&av) && av.count==1);
