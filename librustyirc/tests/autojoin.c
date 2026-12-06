@@ -46,6 +46,9 @@ int main(void) {
    welcome(a);welcome(b);
    rustyirc_connection_poll(a);
    assert(first.joins==1 && !strcmp(first.last,"JOIN #one"));
+   const uint64_t after_first=(uint64_t)mono_ms();
+   assert(a->autojoin_due_ms>=after_first+2000 &&
+          a->autojoin_due_ms<=after_first+3000);
    rustyirc_connection_poll(a);
    assert(first.joins==1); /* same tick must never burst */
    /* Same config is idempotent while parsing IRC traffic. */
