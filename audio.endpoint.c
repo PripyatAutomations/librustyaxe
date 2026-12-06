@@ -19,6 +19,9 @@ struct rr_audio_host_endpoint {
    rr_audio_host_pcm_format_t format;
    GAsyncQueue *queue;
    GThread *thread;
+   /* Protect active stream publication against concurrent close(). */
+   GMutex stream_lock;
+   rr_audio_host_stream_t *active_stream;
    volatile gint stopping,ready;
 };
 static void endpoint_clear_queue(rr_audio_host_endpoint_t *ep) {
@@ -47,6 +50,11 @@ static gpointer endpoint_worker(gpointer userdata) {
       rr_audio_host_stream_t *stream=rr_audio_host_open(ep->backend,
          ep->device,ep->direction,&ep->format);
       if(stream) {
+         g_mutex_lock(&ep->stream_lock);
+         ep->active_stream=stream;
+         if(g_atomic_int_get(&ep->stopping))
+            rr_audio_host_interrupt(stream);
+         g_mutex_unlock(&ep->stream_lock);
          g_atomic_int_set(&ep->ready,1);
          while(!g_atomic_int_get(&ep->stopping)) {
             if(ep->direction==RR_AUDIO_HOST_CAPTURE) {
@@ -76,6 +84,10 @@ static gpointer endpoint_worker(gpointer userdata) {
             }
          }
          g_atomic_int_set(&ep->ready,0);
+         /* A shutdown interrupt cannot race stream destruction. */
+         g_mutex_lock(&ep->stream_lock);
+         ep->active_stream=NULL;
+         g_mutex_unlock(&ep->stream_lock);
          rr_audio_host_close(stream);
       }
       endpoint_clear_queue(ep);
@@ -108,6 +120,7 @@ rr_audio_host_endpoint_t *rr_audio_host_endpoint_new_named(const char *backend,
    ep->direction=direction;
    ep->format=*format;
    ep->queue=g_async_queue_new();
+   g_mutex_init(&ep->stream_lock);
    ep->thread=g_thread_new("rr-host-pcm",endpoint_worker,ep);
    return ep;
 }
@@ -147,7 +160,12 @@ size_t rr_audio_host_endpoint_drain(rr_audio_host_endpoint_t *ep,
 void rr_audio_host_endpoint_close(rr_audio_host_endpoint_t *ep) {
    if(!ep)return;
    g_atomic_int_set(&ep->stopping,1);
+   g_mutex_lock(&ep->stream_lock);
+   if(ep->active_stream)
+      rr_audio_host_interrupt(ep->active_stream);
+   g_mutex_unlock(&ep->stream_lock);
    if(ep->thread)g_thread_join(ep->thread);
+   g_mutex_clear(&ep->stream_lock);
    endpoint_clear_queue(ep);
    g_async_queue_unref(ep->queue);
    rr_audio_host_endpoint_release(ep->backend);
