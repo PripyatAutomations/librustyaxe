@@ -55,7 +55,7 @@ WITH_PULSE ?= auto
 WITH_ALSA ?= auto
 # Auto probes are opportunistic; an explicit true must fail early if the SDK
 # is missing rather than produce an unclear compile/link error later.
-PULSE_SDK_READY := $(shell $(PKG_CONFIG) --exists libpulse libpulse-simple && echo yes)
+PULSE_SDK_READY := $(shell $(PKG_CONFIG) --exists libpulse && echo yes)
 ALSA_SDK_READY := $(shell $(PKG_CONFIG) --exists alsa && echo yes)
 ifeq ($(WITH_PULSE),auto)
 WITH_PULSE := $(if $(filter yes,$(PULSE_SDK_READY)),true,false)
@@ -71,7 +71,7 @@ $(error WITH_ALSA must be true, false or auto)
 endif
 ifeq ($(WITH_PULSE),true)
 ifneq ($(PULSE_SDK_READY),yes)
-$(error WITH_PULSE=true requires pkg-config modules libpulse and libpulse-simple)
+$(error WITH_PULSE=true requires pkg-config module libpulse)
 endif
 endif
 ifeq ($(WITH_ALSA),true)
@@ -159,8 +159,11 @@ $(REAL_LIB): $(OBJECTS)
 $(PULSE_MODULE): audio/module.pulse.c audio.host.h $(REAL_LIB) | $(BUILD_DIR)/include/librustyaxe
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(AXE_CPPFLAGS) $(CFLAGS) -fPIC -shared -o $@ $< \
-	    -L$(BUILD_DIR) -lrustyaxe $(shell $(PKG_CONFIG) --libs libpulse libpulse-simple) \
-	    $(shell $(PKG_CONFIG) --cflags libpulse libpulse-simple)
+	    -L$(BUILD_DIR) -lrustyaxe $(shell $(PKG_CONFIG) --libs libpulse) \
+	    $(shell $(PKG_CONFIG) --cflags libpulse)
+	@if readelf -Ws "$@" | grep -Eq "UND[[:space:]]+pa_simple_(read|write|new|free)"; then \
+	    echo "ERROR: legacy blocking PulseAudio simple API linked into $@" >&2; exit 1; \
+	fi
 
 $(ALSA_MODULE): audio/module.alsa.c audio.host.h $(REAL_LIB) | $(BUILD_DIR)/include/librustyaxe
 	@mkdir -p $(dir $@)
