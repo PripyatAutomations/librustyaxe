@@ -30,6 +30,21 @@ legend uses the same shared definitions. Wire curves and hit testing use
 `rrui_patch_wire_bezier`, while exact socket coordinates use
 `rrui_patch_wire_mate`; neither should introduce a visual gap.
 
+Both Client Routing and SrvRouting call the same `rr_gtk_graph_draw_foreground`
+Cairo adapter. The adapter must not keep different connector implementations
+for server-provided named ports and client gain/PCM ports. Both now obtain
+faceplate bounds from `rrui_patch_face_port_layout`, triple
+`<<<`/`>>>` symbols from `rrui_patch_connector_chevron_points`, and
+single wire destination `<`/`>` shapes from
+`rrui_patch_wire_endpoint_points`. The color band, connector symbol and
+wire end are independent; neither glyph alters the socket's electrical
+coordinate or its hit test.
+
+The server and client can still expose different block capabilities:
+gain sliders, server-backed sound devices, and local DSP controls need
+different model data. Those controls should be added through the common
+renderer rather than painted in duplicated patchbay drawing code.
+
 The legacy Rackbay face is intentionally a **different style** (recessed
 metal sockets), but shares socket coordinates, types, and routing semantics.
 
