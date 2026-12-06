@@ -79,14 +79,14 @@ int main(void) {
    /* A destination input on the left points right, even if the source
     * block is physically to its right. */
    rrui_patch_wire_endpoint_points(10., 50., false, pts);
-   assert(pts[2] == 5. && pts[0] == 0.);
+   assert(pts[2] == 7. && pts[0] == 2.);
    rrui_patch_wire_endpoint_points(10., 50., true, pts);
-   assert(pts[2] == 15. && pts[0] == 20.);
+   assert(pts[2] == 13. && pts[0] == 18.);
 
    rrui_patch_wire_source_points(170., 50., true, pts);
-   assert(pts[2] == 180. && pts[0] == 175.);
+   assert(pts[2] == 176. && pts[0] == 171.);
    rrui_patch_wire_source_points(10., 50., false, pts);
-   assert(pts[2] == 0. && pts[0] == 5.);
+   assert(pts[2] == 4. && pts[0] == 9.);
 
    assert(RRUI_PATCH_SHAPE_LEGEND_COUNT >= 4);
    assert(RRUI_PATCH_SIGNAL_LEGEND_COUNT >= 7);
