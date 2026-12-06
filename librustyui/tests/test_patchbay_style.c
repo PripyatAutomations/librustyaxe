@@ -58,13 +58,25 @@ int main(void) {
       170.,50.,40.,RRUI_PATCH_NUMBER,true,false,true);
    assert(face.bounds.x==76. && face.bounds.w==94.);
    assert(face.bounds.h==34. && face.bounds.y==33.);
-   rrui_patch_connector_chevron_points(10.,50.,false,0,pts);
-   assert(pts[2]<10. && pts[0]>pts[2]);
-   rrui_patch_connector_chevron_points(170.,50.,true,0,pts);
+   /* Left input and right output both follow the usual left-to-right
+    * flow. Reversed port placement must reverse the glyph. */
+   assert(rrui_patch_socket_flow_direction(false,false)==1);
+   assert(rrui_patch_socket_flow_direction(true,true)==1);
+   assert(rrui_patch_socket_flow_direction(true,false)==-1);
+   assert(rrui_patch_socket_flow_direction(false,true)==-1);
+   rrui_patch_connector_chevron_points(10.,50.,false,false,0,pts);
+   assert(pts[2]>10. && pts[0]<pts[2]);
+   rrui_patch_connector_chevron_points(170.,50.,true,true,0,pts);
    assert(pts[2]>170. && pts[0]<pts[2]);
-   rrui_patch_wire_endpoint_points(10.,50.,true,pts);
-   assert(pts[2]==5. && pts[0]==0.);
+   rrui_patch_connector_chevron_points(10.,50.,true,false,0,pts);
+   assert(pts[2]<10. && pts[0]>pts[2]);
+   rrui_patch_connector_chevron_points(170.,50.,false,true,0,pts);
+   assert(pts[2]<170. && pts[0]>pts[2]);
+   /* A destination input on the left points right, even if the source
+    * block is physically to its right. */
    rrui_patch_wire_endpoint_points(10.,50.,false,pts);
+   assert(pts[2]==5. && pts[0]==0.);
+   rrui_patch_wire_endpoint_points(10.,50.,true,pts);
    assert(pts[2]==15. && pts[0]==20.);
 
    assert(RRUI_PATCH_SHAPE_LEGEND_COUNT>=4);
