@@ -43,8 +43,12 @@ int main(int argc,char **argv) {
    long n=rr_audio_host_transfer(s,silence,480);
    assert(n==480);
    rr_audio_host_close(s);
-   rr_audio_host_endpoint_t *endpoint=rr_audio_host_endpoint_new("alsa","null",
-      RR_AUDIO_HOST_PLAYBACK,&fmt);
+   rr_audio_host_stream_client_name_set("rrserver-dsp2");
+   assert(!strcmp(rr_audio_host_stream_client_name_get(),"rrserver-dsp2"));
+   rr_audio_host_stream_client_name_set(NULL);
+   assert(!rr_audio_host_stream_client_name_get());
+   rr_audio_host_endpoint_t *endpoint=rr_audio_host_endpoint_new_named(
+      "alsa","null",RR_AUDIO_HOST_PLAYBACK,&fmt,"rrserver-dsp2");
    assert(endpoint);
    /* A module must remain pinned even if the PCM worker is between opens. */
    assert(!rr_audio_host_can_unload("alsa"));
