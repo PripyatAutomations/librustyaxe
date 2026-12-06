@@ -171,8 +171,8 @@ static inline rrui_patch_port_layout_t rrui_patch_face_port_layout(
    }
    return tab;
 }
-/* Input chevrons point toward the block's center (rightwards on its left
- * edge), while output chevrons point outwards (rightwards on right edge).
- * Pin/cable geometry is kept by the graph renderer, not inferred here. */
+/* Input chevrons face inward and output chevrons face outward,
+ * whatever side the port occupies. The wire-end arrow points into its
+ * destination input. None of these glyphs moves the logical socket. */
 #define RRUI_PATCH_CHEVRONS "»»»"
 #endif
