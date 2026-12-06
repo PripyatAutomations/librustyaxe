@@ -137,7 +137,7 @@ static inline void rrui_patch_wire_endpoint_points(
  * actual outer wall. Pango supplies text measurement, not placement. */
 static inline rrui_patch_port_layout_t rrui_patch_face_port_layout(
    double socket_x,double socket_y,double label_advance,
-   rrui_patch_signal_t signal,bool output,bool inset)
+   rrui_patch_signal_t signal,bool output,bool inset,bool full_height)
 {
    rrui_patch_port_layout_t tab=rrui_patch_port_layout(
       socket_x,socket_y,label_advance,signal,output);
@@ -148,6 +148,14 @@ static inline rrui_patch_port_layout_t rrui_patch_face_port_layout(
       tab.label_x=tab.bounds.x+(output?8.:23.);
       tab.label_width=width-(output?30.:29.);
       if(output)tab.chevron_x=socket_x-9.;
+   }
+   /* Standard PCM faceplates use the same 34px socket strip as the
+    * gain-backed UI; crowded controls retain their compact 19px lanes. */
+   if(!inset && full_height) {
+      tab.bounds.h=34.;
+      tab.bounds.y=socket_y-tab.bounds.h*.5;
+      tab.label_y=tab.bounds.y+10.;
+      tab.chevron_y=tab.bounds.y+20.;
    }
    return tab;
 }
