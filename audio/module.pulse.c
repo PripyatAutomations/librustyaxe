@@ -218,6 +218,85 @@ static bool pulse_set_profile(const char *card,const char *profile) {
    pa_mainloop_free(loop);
    return success;
 }
+/* Numeric Pulse selectors refer to sink/source indexes, not ALSA card
+ * indexes. Resolve them to stable names immediately before stream creation.
+ * A missing index is an error: never silently fall back to the default. */
+typedef struct {
+   char name[256];
+   unsigned pending;
+} pulse_index_result_t;
+static void pulse_index_sink(pa_context *ctx,const pa_sink_info *info,
+                             int eol,void *user) {
+   (void)ctx;
+   pulse_index_result_t *r=user;
+   if(eol) {r->pending=0;return;}
+   if(info && info->name)snprintf(r->name,sizeof(r->name),"%s",info->name);
+}
+static void pulse_index_source(pa_context *ctx,const pa_source_info *info,
+                               int eol,void *user) {
+   (void)ctx;
+   pulse_index_result_t *r=user;
+   if(eol) {r->pending=0;return;}
+   if(info && info->name)snprintf(r->name,sizeof(r->name),"%s",info->name);
+}
+static bool pulse_parse_index(const char *device,uint32_t *index) {
+   if(!device || !*device || !index)return false;
+   uint32_t n=0;
+   for(const unsigned char *p=(const unsigned char *)device;*p;p++) {
+      if(*p<'0' || *p>'9')return false;
+      unsigned digit=*p-'0';
+      if(n>(UINT32_MAX-digit)/10)return false;
+      n=n*10+digit;
+   }
+   *index=n;
+   return true;
+}
+static bool pulse_resolve_index(uint32_t index,
+                                rr_audio_host_direction_t direction,
+                                char *name,size_t size) {
+   if(!name || !size)return false;
+   name[0]=0;
+   pa_mainloop *loop=pa_mainloop_new();
+   if(!loop)return false;
+   pa_context *ctx=pa_context_new(pa_mainloop_get_api(loop),
+                                  "RustyAxe Pulse endpoint lookup");
+   bool found=false;
+   if(ctx && pa_context_connect(ctx,NULL,PA_CONTEXT_NOAUTOSPAWN,NULL)>=0) {
+      long long deadline=milliseconds()+800;
+      while(milliseconds()<deadline) {
+         if(pa_mainloop_iterate(loop,0,NULL)<0)break;
+         pa_context_state_t state=pa_context_get_state(ctx);
+         if(state==PA_CONTEXT_READY) {
+            pulse_index_result_t result={.pending=1};
+            pa_operation *op=direction==RR_AUDIO_HOST_CAPTURE?
+               pa_context_get_source_info_by_index(ctx,index,
+                                                    pulse_index_source,&result):
+               pa_context_get_sink_info_by_index(ctx,index,
+                                                  pulse_index_sink,&result);
+            if(op) {
+               pa_operation_unref(op);
+               deadline=milliseconds()+1200;
+               while(result.pending && milliseconds()<deadline) {
+                  if(pa_mainloop_iterate(loop,0,NULL)<0)break;
+                  if(pa_context_get_state(ctx)!=PA_CONTEXT_READY)break;
+                  usleep(10000);
+               }
+               if(!result.pending && result.name[0] &&
+                  strlen(result.name)<size) {
+                  strcpy(name,result.name);
+                  found=true;
+               }
+            }
+            break;
+         }
+         if(state==PA_CONTEXT_FAILED || state==PA_CONTEXT_TERMINATED)break;
+         usleep(10000);
+      }
+   }
+   if(ctx){pa_context_disconnect(ctx);pa_context_unref(ctx);}
+   pa_mainloop_free(loop);
+   return found;
+}
 typedef struct {
    pa_simple *stream;
    unsigned channels;
@@ -256,6 +335,15 @@ static void *pulse_open(const char *device,rr_audio_host_direction_t direction,
    }
 #endif
    const char *client_name=identity && *identity?identity:fallback;
+   uint32_t index=0;
+   char resolved_name[256];
+   /* A bare decimal selector is a Pulse sink index for playback and a
+    * Pulse source index for capture. Other strings remain opaque names. */
+   if(pulse_parse_index(device,&index)) {
+      if(!pulse_resolve_index(index,direction,resolved_name,
+                              sizeof(resolved_name)))return NULL;
+      device=resolved_name;
+   }
    int error=0;
    pa_simple *pcm=pa_simple_new(NULL,client_name,
          direction==RR_AUDIO_HOST_CAPTURE?
