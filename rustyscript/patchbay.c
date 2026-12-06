@@ -88,6 +88,19 @@ const char *rrs_patch_trunk_peer(const rrs_patch_graph_t *g,const char *id) {
    size_t i=node_index(g,id);
    return i!=SIZE_MAX && g->peer[i][0] ? g->peer[i] : NULL;
 }
+bool rrs_patch_trunk_pin_label(const rrs_patch_graph_t *g,
+                               const char *id,const char *pin,char label[6]) {
+   size_t i=node_index(g,id);
+   if (!label || i==SIZE_MAX || !pin || peer_index(g,i)==SIZE_MAX)return false;
+   size_t p=port_index(&g->node[i],pin);
+   if (p==SIZE_MAX)return false;
+   rrs_patch_direction_t dir=g->node[i].ports[p].direction;
+   if (dir==RRS_PATCH_UNBOUND) { strcpy(label,"SPARE");return true; }
+   /* Trunk A is the first created endpoint; B is its paired successor. */
+   bool local_a=i<peer_index(g,i);
+   strcpy(label,(dir==RRS_PATCH_INPUT)==local_a?"A>B":"B>A");
+   return true;
+}
 static void trunk_append(rrs_patch_node_t *a,rrs_patch_node_t *b) {
    rrs_patch_port_t p={.direction=RRS_PATCH_UNBOUND};
    for (unsigned i=1;i<=RRS_PATCH_MAX_PORTS;i++) {
@@ -467,6 +480,10 @@ bool rrs_patch_connect(rrs_patch_graph_t *g,const char *from,const char *out,
    bool bind_src=src->direction==RRS_PATCH_UNBOUND;
    bool bind_dst=dst->direction==RRS_PATCH_UNBOUND;
    if (bind_src && bind_dst) { return false; }
+   /* A bound circuit must never consume the final unassigned pair.
+    * Reserve one spare on BOTH ends, even at maximum trunk capacity. */
+   if (bind_src && g->node[a].port_count>=RRS_PATCH_MAX_PORTS)return false;
+   if (bind_dst && g->node[b].port_count>=RRS_PATCH_MAX_PORTS)return false;
    if ((!bind_src && src->direction!=RRS_PATCH_OUTPUT) ||
        (!bind_dst && dst->direction!=RRS_PATCH_INPUT) ||
        (!bind_src && !bind_dst && src->type!=dst->type) ||
