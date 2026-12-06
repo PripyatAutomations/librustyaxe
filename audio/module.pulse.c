@@ -381,28 +381,79 @@ static bool pulse_resolve_glob(const char *pattern,
    pa_mainloop_free(loop);
    return found;
 }
+/* PCM uses Pulse's asynchronous stream with an explicitly wakeable wait.
+ * pa_simple_read()/write() cannot be interrupted by our shutdown flag and
+ * would deadlock g_thread_join() if the audio server stopped delivering data.
+ * All PA object access is serialized under this stream's threaded mainloop. */
 typedef struct {
-   pa_simple *stream;
+   pa_threaded_mainloop *mainloop;
+   pa_context *context;
+   pa_stream *stream;
    unsigned channels;
    rr_audio_host_direction_t direction;
+   bool stopping;
+   const void *peek;
+   size_t peek_size,peek_offset;
 } pulse_pcm_t;
+static void pulse_pcm_signal_context(pa_context *ctx,void *opaque) {
+   (void)ctx;
+   pulse_pcm_t *s=opaque;
+   pa_threaded_mainloop_signal(s->mainloop,0);
+}
+static void pulse_pcm_signal_stream(pa_stream *stream,void *opaque) {
+   (void)stream;
+   pulse_pcm_t *s=opaque;
+   pa_threaded_mainloop_signal(s->mainloop,0);
+}
+static void pulse_pcm_signal_read(pa_stream *stream,size_t n,void *opaque) {
+   (void)stream;(void)n;
+   pulse_pcm_t *s=opaque;
+   pa_threaded_mainloop_signal(s->mainloop,0);
+}
+static void pulse_pcm_signal_write(pa_stream *stream,size_t n,void *opaque) {
+   (void)stream;(void)n;
+   pulse_pcm_t *s=opaque;
+   pa_threaded_mainloop_signal(s->mainloop,0);
+}
+static bool pulse_pcm_context_ready(pulse_pcm_t *s) {
+   return !s->stopping && s->context &&
+      pa_context_get_state(s->context)==PA_CONTEXT_READY;
+}
+static void pulse_interrupt(void *opaque) {
+   pulse_pcm_t *s=opaque;
+   if(!s || !s->mainloop)return;
+   pa_threaded_mainloop_lock(s->mainloop);
+   s->stopping=true;
+   pa_threaded_mainloop_signal(s->mainloop,0);
+   pa_threaded_mainloop_unlock(s->mainloop);
+}
+static void pulse_close(void *opaque) {
+   pulse_pcm_t *s=opaque;
+   if(!s)return;
+   if(s->mainloop) {
+      pa_threaded_mainloop_lock(s->mainloop);
+      s->stopping=true;
+      pa_threaded_mainloop_signal(s->mainloop,0);
+      if(s->stream) {
+         pa_stream_disconnect(s->stream);
+         pa_stream_unref(s->stream);
+         s->stream=NULL;
+      }
+      if(s->context) {
+         pa_context_disconnect(s->context);
+         pa_context_unref(s->context);
+         s->context=NULL;
+      }
+      pa_threaded_mainloop_unlock(s->mainloop);
+      pa_threaded_mainloop_stop(s->mainloop);
+      pa_threaded_mainloop_free(s->mainloop);
+   }
+   free(s);
+}
 static void *pulse_open(const char *device,rr_audio_host_direction_t direction,
                         const rr_audio_host_pcm_format_t *fmt) {
    if(!fmt || !fmt->sample_rate || fmt->channels<1 || fmt->channels>8)return NULL;
-   /* Check the server already exists. Device enumeration never autospawns. */
-   pa_mainloop *loop=pa_mainloop_new();
-   if(!loop)return NULL;
-   pa_context *ctx=pa_context_new(pa_mainloop_get_api(loop),
-                                  "RustyAxe audio availability check");
-   bool ready=ctx && pulse_connected(loop,ctx);
-   if(ctx){pa_context_disconnect(ctx);pa_context_unref(ctx);}
-   pa_mainloop_free(loop);
-   if(!ready)return NULL;
-   pa_sample_spec spec={.format=PA_SAMPLE_S16LE,
-                       .rate=fmt->sample_rate,.channels=fmt->channels};
-   /* Label the Pulse/PipeWire stream after its actual DSP block, not a
-    * generic "RustyRig host". The host sets the name on this endpoint's
-    * own worker thread, so opening several sound cards is race-free. */
+   /* Never autospawn a private server from a service/session account. */
    const char *identity=rr_audio_host_stream_client_name_get();
    char fallback[32]="rustyaxe-dsp0";
 #ifdef __linux__
@@ -421,8 +472,6 @@ static void *pulse_open(const char *device,rr_audio_host_direction_t direction,
    const char *client_name=identity && *identity?identity:fallback;
    uint32_t index=0;
    char resolved_name[256];
-   /* A bare decimal selector is a Pulse sink index for playback and a
-    * Pulse source index for capture. Other strings remain opaque names. */
    if(device && !strncmp(device,"dev=",4)) {
       if(!pulse_resolve_glob(device+4,direction,resolved_name,
                               sizeof(resolved_name)))return NULL;
@@ -432,34 +481,126 @@ static void *pulse_open(const char *device,rr_audio_host_direction_t direction,
                               sizeof(resolved_name)))return NULL;
       device=resolved_name;
    }
-   int error=0;
-   pa_simple *pcm=pa_simple_new(NULL,client_name,
-         direction==RR_AUDIO_HOST_CAPTURE?
-         PA_STREAM_RECORD:PA_STREAM_PLAYBACK,
-         device && *device?device:NULL,
-         direction==RR_AUDIO_HOST_CAPTURE?"Capture":"Playback",&spec,
-         NULL,NULL,&error);
-   if(!pcm)return NULL;
    pulse_pcm_t *s=calloc(1,sizeof(*s));
-   if(!s){pa_simple_free(pcm);return NULL;}
-   s->stream=pcm;s->channels=fmt->channels;s->direction=direction;
+   if(!s)return NULL;
+   s->direction=direction;
+   s->channels=fmt->channels;
+   s->mainloop=pa_threaded_mainloop_new();
+   if(!s->mainloop) {free(s);return NULL;}
+   if(pa_threaded_mainloop_start(s->mainloop)<0) {
+      pa_threaded_mainloop_free(s->mainloop);
+      free(s);return NULL;
+   }
+   pa_threaded_mainloop_lock(s->mainloop);
+   s->context=pa_context_new(pa_threaded_mainloop_get_api(s->mainloop),client_name);
+   bool ok=s->context!=NULL;
+   if(ok) {
+      pa_context_set_state_callback(s->context,pulse_pcm_signal_context,s);
+      ok=pa_context_connect(s->context,NULL,PA_CONTEXT_NOAUTOSPAWN,NULL)>=0;
+   }
+   /* Opening uses short bounded polls instead of an unbounded PA wait.
+    * The worker is the only opener; main/UI threads never do this work. */
+   long long deadline=milliseconds()+2500;
+   while(ok && pa_context_get_state(s->context)!=PA_CONTEXT_READY &&
+         milliseconds()<deadline) {
+      pa_context_state_t state=pa_context_get_state(s->context);
+      if(state==PA_CONTEXT_FAILED || state==PA_CONTEXT_TERMINATED) {ok=false;break;}
+      pa_threaded_mainloop_unlock(s->mainloop);
+      usleep(10000);
+      pa_threaded_mainloop_lock(s->mainloop);
+   }
+   if(ok)ok=pulse_pcm_context_ready(s);
+   pa_sample_spec spec={.format=PA_SAMPLE_S16LE,
+                       .rate=fmt->sample_rate,.channels=fmt->channels};
+   if(ok) {
+      s->stream=pa_stream_new(s->context,
+         direction==RR_AUDIO_HOST_CAPTURE?"Capture":"Playback",&spec,NULL);
+      ok=s->stream!=NULL;
+   }
+   if(ok) {
+      pa_stream_set_state_callback(s->stream,pulse_pcm_signal_stream,s);
+      if(direction==RR_AUDIO_HOST_CAPTURE)
+         pa_stream_set_read_callback(s->stream,pulse_pcm_signal_read,s);
+      else
+         pa_stream_set_write_callback(s->stream,pulse_pcm_signal_write,s);
+      /* No large prebuffer, but allow the server to choose safe fragment
+       * sizes for its hardware/sample-rate conversion chain. */
+      const int rc=direction==RR_AUDIO_HOST_CAPTURE?
+         pa_stream_connect_record(s->stream,
+            device && *device?device:NULL,NULL,PA_STREAM_NOFLAGS):
+         pa_stream_connect_playback(s->stream,
+            device && *device?device:NULL,NULL,PA_STREAM_NOFLAGS,NULL,NULL);
+      ok=rc>=0;
+   }
+   deadline=milliseconds()+2500;
+   while(ok && pa_stream_get_state(s->stream)!=PA_STREAM_READY &&
+         milliseconds()<deadline) {
+      pa_stream_state_t state=pa_stream_get_state(s->stream);
+      if(state==PA_STREAM_FAILED || state==PA_STREAM_TERMINATED ||
+         !pulse_pcm_context_ready(s)) {ok=false;break;}
+      pa_threaded_mainloop_unlock(s->mainloop);
+      usleep(10000);
+      pa_threaded_mainloop_lock(s->mainloop);
+   }
+   if(ok)ok=pa_stream_get_state(s->stream)==PA_STREAM_READY;
+   pa_threaded_mainloop_unlock(s->mainloop);
+   if(!ok){pulse_close(s);return NULL;}
    return s;
 }
 static long pulse_transfer(void *opaque,void *samples,size_t frames,bool capture) {
    pulse_pcm_t *s=opaque;
    if(!s || !samples || !frames ||
       (capture!=(s->direction==RR_AUDIO_HOST_CAPTURE)))return -1;
-   size_t n=frames>2048?2048:frames;
-   int error=0;
-   int rc=capture?pa_simple_read(s->stream,samples,n*s->channels*2,&error):
-      pa_simple_write(s->stream,samples,n*s->channels*2,&error);
-   return rc<0?-1:(long)n;
-}
-static void pulse_close(void *opaque) {
-   pulse_pcm_t *s=opaque;
-   if(!s)return;
-   pa_simple_free(s->stream);
-   free(s);
+   /* No blocking operation can outlive interrupt(): both directions wait
+    * on a condition that pulse_interrupt() explicitly signals. */
+   const size_t frame_bytes=s->channels*sizeof(int16_t);
+   const size_t requested=MIN(frames,(size_t)2048)*frame_bytes;
+   pa_threaded_mainloop_lock(s->mainloop);
+   long result=-1;
+   while(!s->stopping && pulse_pcm_context_ready(s) &&
+         pa_stream_get_state(s->stream)==PA_STREAM_READY) {
+      if(capture) {
+         if(s->peek_offset>=s->peek_size && s->peek_size) {
+            if(pa_stream_drop(s->stream)<0)break;
+            s->peek=NULL;s->peek_size=s->peek_offset=0;
+         }
+         if(!s->peek_size) {
+            size_t available=pa_stream_readable_size(s->stream);
+            if(available==(size_t)-1)break;
+            if(available) {
+               if(pa_stream_peek(s->stream,&s->peek,&s->peek_size)<0)break;
+               s->peek_offset=0;
+            }
+         }
+         if(s->peek_size>s->peek_offset) {
+            size_t bytes=MIN(requested,s->peek_size-s->peek_offset);
+            bytes-=bytes%frame_bytes;
+            if(bytes) {
+               if(s->peek)memcpy(samples,(const char *)s->peek+s->peek_offset,bytes);
+               else memset(samples,0,bytes); /* Pulse hole = silence. */
+               s->peek_offset+=bytes;
+               result=(long)(bytes/frame_bytes);
+               break;
+            }
+            /* Malformed partial frame: reject instead of busy spinning. */
+            break;
+         }
+      } else {
+         size_t writable=pa_stream_writable_size(s->stream);
+         if(writable==(size_t)-1)break;
+         size_t bytes=MIN(requested,writable);
+         bytes-=bytes%frame_bytes;
+         if(bytes) {
+            if(pa_stream_write(s->stream,samples,bytes,NULL,0,PA_SEEK_RELATIVE)<0)
+               break;
+            result=(long)(bytes/frame_bytes);
+            break;
+         }
+      }
+      pa_threaded_mainloop_wait(s->mainloop);
+   }
+   pa_threaded_mainloop_unlock(s->mainloop);
+   return result;
 }
 typedef struct {
    unsigned pending;
@@ -525,6 +666,7 @@ static const rr_audio_host_backend_t backend={
    .abi_version=RR_AUDIO_HOST_ABI,.name="pulse",.enumerate=enumerate_pulse,
    .profiles=pulse_profiles,.set_profile=pulse_set_profile,
    .open=pulse_open,.transfer=pulse_transfer,.close=pulse_close,
+   .interrupt=pulse_interrupt,
    .load_virtual=pulse_load_virtual,.unload_virtual=pulse_unload_virtual
 };
 bool rr_module_init(void) {return rr_audio_host_register(&backend);}
