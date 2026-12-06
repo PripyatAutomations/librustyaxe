@@ -21,6 +21,31 @@ type's color. In other words, a red PTT input is red even though it sits in
 the teal input section; a purple right-channel output is purple even though
 the surrounding strip is blue. No type/permission inference comes from color.
 
+## Paired trunk blocks
+
+`patchbay.trunk.h` and `core/patchbay.trunk.c` provide a shared
+adapter over the real `rustyscript/patchbay` graph. Call
+`rrui_trunk_create(graph, active_page, x, y, a, b)` to create **both**
+ends side-by-side on the current page. Then use
+`rrui_trunk_send_to_page(graph, a_or_b, target_page)` to move exactly
+one end. The other end stays where it was created. Moving a connected
+block across a page boundary fails if doing so would strand a direct
+physical cable.
+
+`rrui_trunk_block` returns a presentation snapshot with per-port
+socket positions, type, direction, role, label and a height that grows
+in 34px increments. Both ends keep a neutral SPARE socket. The first
+wire connected at either A or B binds the pair's type, role, and
+opposite directions; the channel is labelled `A>B` or `B>A` on
+**both** ends. A new spare appears automatically. No more than 31
+circuits can be bound with the current 32-slot capacity, preserving a
+spare at all times. Deleting either end removes the pair.
+
+Rendering these snapshots in a frontend is not sufficient to
+enable live audio or serial routing: its source and sink adapters must
+be connected to the authoritative graph and preserve server ACL and
+PTT checks. Neither creation nor display grants transmit permission.
+
 ## Existing RustyRig GTK adapter
 
 `rustyrig-fw/rrclient/gtk/gtk.graph.c` currently translates RustyUI's
@@ -69,7 +94,7 @@ make -C librustyui test
 ```
 
 `tests/test_shape.c` covers all shared silhouettes and connector bounds.
-`tests/test_patchbay_style.c` covers typed colors, direction-specific
+`tests/test_patchbay_trunk.c` covers paired creation, page moves, labels, spare pins and deletion.\n`tests/test_patchbay_style.c` covers typed colors, direction-specific
 port layouts, I/O strips, exact socket mating, cable sag, and chevrons.
 
 ## Remaining extraction work
