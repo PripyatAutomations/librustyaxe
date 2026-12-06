@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <librustyaxe/audio.host.h>
+#include <librustyaxe/logger.h>
 #include <stdlib.h>
 #include <string.h>
 #include <glib.h>
@@ -189,13 +190,24 @@ static int backend_index(const char *name) {
    return -1;
 }
 bool rr_audio_host_register(const rr_audio_host_backend_t *backend) {
-   if (!backend || backend->abi_version != RR_AUDIO_HOST_ABI || !backend->name || !*backend->name || !backend->enumerate || !backend->open ||
+   if (!backend || !backend->name || !*backend->name || !backend->enumerate || !backend->open ||
        !backend->transfer || !backend->close) {
+      Log(LOG_WARN, "audio.host", "Audio backend registration refused: missing required provider fields");
+      return false;
+   }
+   if (backend->abi_version != RR_AUDIO_HOST_ABI) {
+      Log(LOG_WARN, "audio.host", "Audio backend %s ABI mismatch: module=%u host=%u; reinstall matching librustyaxe1 and audio backend packages",
+          backend->name, backend->abi_version, RR_AUDIO_HOST_ABI);
       return false;
    }
    bool ok = false;
+   const char *reason = "backend table full";
    g_mutex_lock(&audio_host_lock);
-   if (backend_index(backend->name) < 0 && !inventory_busy) {
+   if (backend_index(backend->name) >= 0) {
+      reason = "backend already registered";
+   } else if (inventory_busy) {
+      reason = "inventory scan in progress";
+   } else {
       for (unsigned i = 0; i < RR_AUDIO_MAX_BACKENDS; i++) {
          if (!backends[i]) {
             backends[i] = backend;
@@ -206,6 +218,8 @@ bool rr_audio_host_register(const rr_audio_host_backend_t *backend) {
       }
    }
    g_mutex_unlock(&audio_host_lock);
+   if (!ok)
+      Log(LOG_WARN, "audio.host", "Audio backend %s registration refused: %s", backend->name, reason);
    return ok;
 }
 void rr_audio_host_unregister(const rr_audio_host_backend_t *backend) {
