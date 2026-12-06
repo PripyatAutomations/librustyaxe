@@ -48,7 +48,10 @@ bool rustyirc_builtin_num001(irc_conn_t *cptr, irc_message_t *mp) {
 //   ui_print("status", "%s [{green}%s{reset}] *** %s ***", get_chat_ts(0),
 //      rustyirc_name(cptr), mp->argv[2]);
    snprintf(cptr->nick, sizeof(cptr->nick), "%s", mp->argv[1]);
-   cptr->registered = true;
+   if(!cptr->registered) {
+      cptr->registered=true;
+      rustyirc_connection_autojoin_ready(cptr);
+   }
    // rrclient updates its UI via the irc.connected event
    rustyirc_emit_message("irc.connected", cptr, mp);
 
