@@ -13,6 +13,18 @@ static const rr_audio_host_backend_t *backends[RR_AUDIO_MAX_BACKENDS];
 static unsigned live_streams[RR_AUDIO_MAX_BACKENDS];
 static unsigned live_endpoints[RR_AUDIO_MAX_BACKENDS];
 static GMutex audio_host_lock;
+/* A PCM endpoint's label is handed to optional backends on its own worker
+ * thread, so concurrent server/client streams cannot overwrite one another.
+ * No change to RR_AUDIO_HOST_ABI or to backend.open(). */
+static GPrivate audio_stream_client_name=G_PRIVATE_INIT(g_free);
+void rr_audio_host_stream_client_name_set(const char *name) {
+   g_private_replace(&audio_stream_client_name,
+                     name && *name?g_strdup(name):NULL);
+}
+const char *rr_audio_host_stream_client_name_get(void) {
+   return g_private_get(&audio_stream_client_name);
+}
+
 static unsigned live_virtuals[RR_AUDIO_MAX_BACKENDS];
 /* One inventory for every RustyAxe consumer. Backends perform their
  * bounded enumeration on a worker; the application never probes Pulse or
