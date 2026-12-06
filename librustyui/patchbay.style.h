@@ -191,6 +191,17 @@ static inline void rrui_patch_wire_source_points(double socket_x, double socket_
    points[4] = tip - direction * 5.;
    points[5] = socket_y + 3.;
 }
+/* Host-audio blocks have two distinct resource semantics. Physical means
+ * an existing device that this process opens; virtual means an exported
+ * sink/source this process owns. This classification is toolkit-neutral:
+ * GTK, TUI and web editors may all render the same block catalog. */
+typedef enum {
+   RRUI_PATCH_AUDIO_PHYSICAL = 0,
+   RRUI_PATCH_AUDIO_VIRTUAL = 1
+} rrui_patch_audio_device_kind_t;
+static inline const char *rrui_patch_audio_device_label(rrui_patch_audio_device_kind_t kind) {
+   return kind == RRUI_PATCH_AUDIO_VIRTUAL ? "Virtual Sound Device" : "Physical Sound Device";
+}
 /* Inactive resource visibility is a VIEW policy shared by every
  * patchbay host (GTK client, remote editor, TUI, and embedders).
  * Filtering must never delete the underlying nodes or disconnect wires.
