@@ -90,14 +90,20 @@ static int connect_host(const char *host, unsigned port, char *reason, size_t re
       }
       int rc = connect(fd, a->ai_addr, a->ai_addrlen);
 
-      if (rc < 0 && errno == EINPROGRESS && io_wait(fd, POLLOUT)) {
-         int error = -1;
-         socklen_t size = sizeof(error);
-
-         if (!getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &size) && !error) {
-            rc = 0;
+      if (rc < 0 && errno == EINPROGRESS) {
+         if (io_wait(fd, POLLOUT)) {
+            int socket_error = 0;
+            socklen_t size = sizeof(socket_error);
+            if (!getsockopt(fd, SOL_SOCKET, SO_ERROR, &socket_error, &size)) {
+               if (!socket_error)
+                  rc = 0;
+               else
+                  last_error = socket_error;
+            } else {
+               last_error = errno;
+            }
          } else {
-            last_error = error > 0 ? error : errno;
+            last_error = ETIMEDOUT;
          }
       } else if (rc < 0) {
          last_error = errno;
