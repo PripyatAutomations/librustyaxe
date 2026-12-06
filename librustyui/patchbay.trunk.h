@@ -47,6 +47,22 @@ bool rrui_trunk_create(rrs_patch_graph_t *graph,uint32_t page_id,
  * rejects moves which strand ordinary physical cables across pages. */
 bool rrui_trunk_send_to_page(rrs_patch_graph_t *graph,const char *id,
                              uint32_t destination);
+/* Attach a physical terminal to either end. The very first cable
+ * establishes signal type and the A>B / B>A direction on BOTH ends.
+ * An additional neutral spare pair is maintained automatically.
+ * Failed attempts are rolled back without changing graph topology. */
+bool rrui_trunk_attach_terminal(rrs_patch_graph_t *graph,
+   const char *trunk_id,const char *trunk_pin,
+   const char *terminal_id,const char *terminal_pin,
+   uint32_t signal,uint32_t role,bool terminal_is_output,
+   uint32_t terminal_page);
+/* Disconnect one physical terminal; paired trunk channels collapse to
+ * the next available spare only when both local cables are released. */
+bool rrui_trunk_detach_terminal(rrs_patch_graph_t *graph,
+   const char *trunk_id,const char *trunk_pin,
+   const char *terminal_id,const char *terminal_pin,
+   bool terminal_is_output);
+
 /* A snapshot ready for a GTK, curses, or other renderer. Pin direction
  * determines left/right placement, never whether the end is A or B. */
 bool rrui_trunk_block(const rrs_patch_graph_t *graph,const char *id,
