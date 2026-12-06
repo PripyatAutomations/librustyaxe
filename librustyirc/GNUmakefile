@@ -44,7 +44,13 @@ $(PC_FILE): GNUmakefile
 	 'Version: $(VERSION)' 'Requires: librustyaxe' \
 	 'Libs: -L$${libdir} -lrustyirc' 'Cflags: -I$${includedir}' > $@
 
-test tests: all
+$(BUILD_DIR)/test-autojoin: tests/autojoin.c $(REAL_LIB)
+	$(CC) $(CPPFLAGS) $(IRC_CFLAGS) $(CFLAGS) -o $@ $< \
+	  -L$(BUILD_DIR) -lrustyirc $(IRC_LIBS) \
+	  -Wl,-rpath,$(BUILD_DIR) -Wl,-rpath,$(AXE_BUILD_DIR)
+
+test tests: all $(BUILD_DIR)/test-autojoin
+	@LD_LIBRARY_PATH="$(BUILD_DIR):$(AXE_BUILD_DIR):${LD_LIBRARY_PATH:-}" $(BUILD_DIR)/test-autojoin
 	@readelf -d $(REAL_LIB) | grep -q 'SONAME.*$(SONAME)'
 	@test -L $(BUILD_DIR)/$(SONAME)
 	@grep -Fqx 'Libs: -L$${libdir} -lrustyirc' $(PC_FILE)
