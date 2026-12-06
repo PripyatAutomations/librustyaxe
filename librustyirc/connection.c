@@ -96,6 +96,9 @@ void rustyirc_connection_reset(rustyirc_connection_t *c) {
    c->recvq[0] = 0;
    c->registered = false;
    c->sent_login = false;
+   c->autojoin_next = 0;
+   c->autojoin_due_ms = 0;
+   c->autojoin_active = false;
 }
 
 static bool rustyirc_connection_send_impl(rustyirc_connection_t *c, const char *line) {
@@ -132,6 +135,67 @@ void rustyirc_connection_set_sasl(irc_conn_t *c, const char *user, const char *p
    snprintf(c->credentials.sasl_user, sizeof(c->credentials.sasl_user), "%s", user ? user : "");
    snprintf(c->credentials.sasl_pass, sizeof(c->credentials.sasl_pass), "%s", pass ? pass : "");
    snprintf(c->credentials.sasl_mechanism, sizeof(c->credentials.sasl_mechanism), "%s", mechanism ? mechanism : "");
+}
+
+/* JOIN burst limits vary between IRC networks. Send exactly one
+ * configured channel at a time; the embedding application's transport loop
+ * calls poll() without blocking other connections or UI work. */
+#define RUSTYIRC_AUTOJOIN_INTERVAL_MS 2500u
+
+bool rustyirc_connection_set_autojoin(irc_conn_t *c,const char *channels) {
+   if(!c || c->closing)return false;
+   if(!channels)channels="";
+   size_t length=strlen(channels);
+   if(length>=sizeof(c->autojoin))return false;
+   if(!strcmp(c->autojoin,channels))return true;
+   memcpy(c->autojoin,channels,length+1);
+   c->autojoin_next=0;
+   c->autojoin_active=c->registered && length!=0;
+   c->autojoin_due_ms=mono_ms();
+   return true;
+}
+
+void rustyirc_connection_autojoin_ready(irc_conn_t *c) {
+   if(!c || c->closing || !c->registered)return;
+   c->autojoin_next=0;
+   c->autojoin_due_ms=mono_ms();
+   c->autojoin_active=c->autojoin[0]!=0;
+}
+
+void rustyirc_connection_poll(irc_conn_t *c) {
+   if(!c || c->closing || !c->registered || !c->autojoin_active)return;
+   uint64_t now=mono_ms();
+   if(now<c->autojoin_due_ms)return;
+   const char *list=c->autojoin;
+   size_t next=c->autojoin_next;
+   while(list[next] && (list[next]==',' ||
+         (unsigned char)list[next]<=' '))next++;
+   if(!list[next]) {
+      c->autojoin_next=next;
+      c->autojoin_active=false;
+      return;
+   }
+   size_t begin=next;
+   while(list[next] && list[next]!=',' &&
+         (unsigned char)list[next]>' ')next++;
+   const size_t length=next-begin;
+   /* Never turn a malformed configuration token into an IRC command. */
+   if(length>0 && length<=200 &&
+      strchr("#&+!",list[begin])) {
+      if(!rustyirc_send(c,"JOIN %.*s",(int)length,list+begin)) {
+         c->autojoin_due_ms=now+RUSTYIRC_AUTOJOIN_INTERVAL_MS;
+         return; /* Retry this channel after transport backpressure. */
+      }
+   } else {
+      Log(LOG_WARN,"irc.autojoin",
+         "Skipping invalid IRC auto-join channel (length %zu)",length);
+   }
+   c->autojoin_next=next;
+   c->autojoin_due_ms=now+RUSTYIRC_AUTOJOIN_INTERVAL_MS;
+   /* Never send a second JOIN on this poll, even if delayed by seconds. */
+   while(list[next] && (list[next]==',' ||
+         (unsigned char)list[next]<=' '))next++;
+   if(!list[next])c->autojoin_active=false;
 }
 
 bool rustyirc_send(irc_conn_t *c, const char *fmt, ...) {
