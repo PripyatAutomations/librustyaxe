@@ -3,6 +3,7 @@
 #include <librustyui/patchbay.legend.h>
 #include <librustyui/patchbay.menu.h>
 #include <assert.h>
+#include <string.h>
 #include <math.h>
 int main(void) {
    /* Shared inactive filter applies identically in local and remote views. */
