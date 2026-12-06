@@ -170,7 +170,7 @@ static inline void rrui_patch_wire_endpoint_points(double socket_x, double socke
    /* The wire enters the destination, regardless of its source position.
     * From the left wall it flows right, from the right wall it flows left. */
    double direction = receiving_on_right_edge ? -1. : 1.;
-   double tip = socket_x - direction * 5.;
+   double tip = socket_x - direction * 3.;
    points[0] = tip - direction * 5.;
    points[1] = socket_y - 3.;
    points[2] = tip;
@@ -183,7 +183,7 @@ static inline void rrui_patch_wire_endpoint_points(double socket_x, double socke
  * wire-end glyph, facing AWAY from the source block. */
 static inline void rrui_patch_wire_source_points(double socket_x, double socket_y, bool source_on_right_edge, double points[6]) {
    double direction = source_on_right_edge ? 1. : -1.;
-   double tip = socket_x + direction * 10.;
+   double tip = socket_x + direction * 6.;
    points[0] = tip - direction * 5.;
    points[1] = socket_y - 3.;
    points[2] = tip;
