@@ -4,12 +4,13 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-/* Installed consumers use the public librustyscript include prefix.
- * In-tree development builds can include the source header directly. */
-#if defined(__has_include) && __has_include(<librustyscript/patchbay.h>)
-#include <librustyscript/patchbay.h>
-#else
+/* Prefer this checkout's matching RustyScript API while building the
+ * toolkit. Otherwise a previously installed librustyscript/patchbay.h
+ * can silently shadow newly added trunk declarations and break builds. */
+#if defined(__has_include) && __has_include(<rustyscript/patchbay.h>)
 #include <rustyscript/patchbay.h>
+#else
+#include <librustyscript/patchbay.h>
 #endif
 
 /* Shared GTK/TUI/web adapter for the authoritative paired trunk graph.
