@@ -123,8 +123,17 @@ static inline void rrui_patch_connector_chevron_points(
 {
    double direction=(double)rrui_patch_socket_flow_direction(
       output,right_edge);
+   /* The ENTIRE glyph gets only one-third of its width outside
+    * either wall. Input-left and output-right may point the same way,
+    * but their starting tips must be on different sides of the socket. */
+   double inside_tip=right_edge?
+      RRUI_PATCH_CONNECTOR_GLYPH_WIDTH/3.:
+      RRUI_PATCH_CONNECTOR_GLYPH_WIDTH*2./3.;
+   if(direction<0.)inside_tip=right_edge?
+      RRUI_PATCH_CONNECTOR_GLYPH_WIDTH*2./3.:
+      RRUI_PATCH_CONNECTOR_GLYPH_WIDTH/3.;
    double tip=socket_x+direction*
-      (RRUI_PATCH_CONNECTOR_GLYPH_WIDTH/3.-(double)index*2.8);
+      (inside_tip-(double)index*2.8);
    points[0]=tip-direction*3.;points[1]=socket_y-3.5;
    points[2]=tip;points[3]=socket_y;
    points[4]=tip-direction*3.;points[5]=socket_y+3.5;
@@ -140,6 +149,19 @@ static inline void rrui_patch_wire_endpoint_points(
     * From the left wall it flows right, from the right wall it flows left. */
    double direction=receiving_on_right_edge?-1.:1.;
    double tip=socket_x-direction*5.;
+   points[0]=tip-direction*5.;points[1]=socket_y-3.;
+   points[2]=tip;points[3]=socket_y;
+   points[4]=tip-direction*5.;points[5]=socket_y+3.;
+}
+/* One outgoing arrow where a cable leaves its source socket.
+ * Unlike the named connector's triple chevrons, this is a single
+ * wire-end glyph, facing AWAY from the source block. */
+static inline void rrui_patch_wire_source_points(
+   double socket_x,double socket_y,bool source_on_right_edge,
+   double points[6])
+{
+   double direction=source_on_right_edge?1.:-1.;
+   double tip=socket_x+direction*10.;
    points[0]=tip-direction*5.;points[1]=socket_y-3.;
    points[2]=tip;points[3]=socket_y;
    points[4]=tip-direction*5.;points[5]=socket_y+3.;
