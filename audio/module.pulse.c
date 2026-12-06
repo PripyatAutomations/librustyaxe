@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <fnmatch.h>
 #include <time.h>
 #include <unistd.h>
 typedef struct {
@@ -297,6 +298,75 @@ static bool pulse_resolve_index(uint32_t index,
    pa_mainloop_free(loop);
    return found;
 }
+/* dev=<glob> searches endpoint names AND descriptions. Unlike a numeric
+ * selector, glob lookup must see the complete source/sink list so that an
+ * ambiguous match cannot silently connect to an arbitrary device. */
+typedef struct {
+   const char *pattern;
+   unsigned matches;
+   bool done;
+   char name[256];
+} pulse_glob_result_t;
+static void pulse_glob_consider(pulse_glob_result_t *r,
+                                 const char *name,const char *description) {
+   if(!name || !*name)return;
+   if(fnmatch(r->pattern,name,0) &&
+      (!description || fnmatch(r->pattern,description,0)))return;
+   r->matches++;
+   if(r->matches==1)
+      snprintf(r->name,sizeof(r->name),"%s",name);
+}
+static void pulse_glob_sink(pa_context *ctx,const pa_sink_info *info,
+                            int eol,void *user) {
+   (void)ctx;
+   pulse_glob_result_t *r=user;
+   if(eol) {r->done=eol>0;return;}
+   if(info)pulse_glob_consider(r,info->name,info->description);
+}
+static void pulse_glob_source(pa_context *ctx,const pa_source_info *info,
+                              int eol,void *user) {
+   (void)ctx;
+   pulse_glob_result_t *r=user;
+   if(eol) {r->done=eol>0;return;}
+   if(info && info->monitor_of_sink==PA_INVALID_INDEX)
+      pulse_glob_consider(r,info->name,info->description);
+}
+static bool pulse_resolve_glob(const char *pattern,
+                               rr_audio_host_direction_t direction,
+                               char *name,size_t size) {
+   if(!pattern || !*pattern || !name || !size)return false;
+   name[0]=0;
+   pa_mainloop *loop=pa_mainloop_new();
+   if(!loop)return false;
+   pa_context *ctx=pa_context_new(pa_mainloop_get_api(loop),
+                                  "RustyAxe Pulse device wildcard lookup");
+   bool found=false;
+   if(ctx && pulse_connected(loop,ctx)) {
+      pulse_glob_result_t result={.pattern=pattern};
+      pa_operation *op=direction==RR_AUDIO_HOST_CAPTURE?
+         pa_context_get_source_info_list(ctx,pulse_glob_source,&result):
+         pa_context_get_sink_info_list(ctx,pulse_glob_sink,&result);
+      if(op) {
+         pa_operation_unref(op);
+         long long deadline=milliseconds()+1200;
+         while(!result.done && milliseconds()<deadline) {
+            if(pa_mainloop_iterate(loop,0,NULL)<0)break;
+            if(pa_context_get_state(ctx)!=PA_CONTEXT_READY)break;
+            usleep(10000);
+         }
+         if(result.done && result.matches==1 &&
+            strlen(result.name)<size) {
+            strcpy(name,result.name);
+            found=true;
+         }
+         /* 0 matches, multiple matches, or incomplete enumeration all
+          * fail instead of selecting Pulse's system default. */
+      }
+   }
+   if(ctx){pa_context_disconnect(ctx);pa_context_unref(ctx);}
+   pa_mainloop_free(loop);
+   return found;
+}
 typedef struct {
    pa_simple *stream;
    unsigned channels;
@@ -339,7 +409,11 @@ static void *pulse_open(const char *device,rr_audio_host_direction_t direction,
    char resolved_name[256];
    /* A bare decimal selector is a Pulse sink index for playback and a
     * Pulse source index for capture. Other strings remain opaque names. */
-   if(pulse_parse_index(device,&index)) {
+   if(device && !strncmp(device,"dev=",4)) {
+      if(!pulse_resolve_glob(device+4,direction,resolved_name,
+                              sizeof(resolved_name)))return NULL;
+      device=resolved_name;
+   } else if(pulse_parse_index(device,&index)) {
       if(!pulse_resolve_index(index,direction,resolved_name,
                               sizeof(resolved_name)))return NULL;
       device=resolved_name;
