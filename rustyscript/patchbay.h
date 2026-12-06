@@ -88,6 +88,8 @@ bool rrs_patch_trunk_add(rrs_patch_graph_t *graph,
                          const char *a,double ax,double ay,
                          const char *b,double bx,double by);
 const char *rrs_patch_trunk_peer(const rrs_patch_graph_t *graph,const char *id);
+/* True only for the first-created endpoint (A), independent of its name. */
+bool rrs_patch_trunk_is_a(const rrs_patch_graph_t *graph,const char *id);
 /* UI label for an assigned channel, e.g. "A>B" or "B>A".
  * A and B refer to creation order, not physical position or page.
  * A spare is labelled "SPARE". Caller provides at least 6 bytes.
