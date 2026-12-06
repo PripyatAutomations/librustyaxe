@@ -108,11 +108,21 @@ static inline void rrui_patch_chevron_points(
  * the colored tab bounds, hitbox, and wire mating coordinate. The outer
  * stroke protrudes 1/3 of the 8.6-unit glyph beyond the socket edge. */
 #define RRUI_PATCH_CONNECTOR_GLYPH_WIDTH 8.6
-static inline void rrui_patch_connector_chevron_points(
-   double socket_x,double socket_y,bool output,unsigned index,
-   double points[6])
+/* Direction comes from the signal flow through the socket:
+ * inputs face into the block, outputs away from it. A left-edge input
+ * and a right-edge output both point right; a right-edge input and
+ * a left-edge output point left. Never infer direction from side alone. */
+static inline int rrui_patch_socket_flow_direction(bool output,
+                                                    bool right_edge)
 {
-   double direction=output?1.:-1.;
+   return (output==right_edge)?1:-1;
+}
+static inline void rrui_patch_connector_chevron_points(
+   double socket_x,double socket_y,bool output,bool right_edge,
+   unsigned index,double points[6])
+{
+   double direction=(double)rrui_patch_socket_flow_direction(
+      output,right_edge);
    double tip=socket_x+direction*
       (RRUI_PATCH_CONNECTOR_GLYPH_WIDTH/3.-(double)index*2.8);
    points[0]=tip-direction*3.;points[1]=socket_y-3.5;
@@ -123,10 +133,12 @@ static inline void rrui_patch_connector_chevron_points(
  * beside the connector body so the two symbols do not collide. The
  * direction describes the direction of approach to the destination. */
 static inline void rrui_patch_wire_endpoint_points(
-   double socket_x,double socket_y,bool approach_from_left,
+   double socket_x,double socket_y,bool receiving_on_right_edge,
    double points[6])
 {
-   double direction=approach_from_left?1.:-1.;
+   /* The wire enters the destination, regardless of its source position.
+    * From the left wall it flows right, from the right wall it flows left. */
+   double direction=receiving_on_right_edge?-1.:1.;
    double tip=socket_x-direction*5.;
    points[0]=tip-direction*5.;points[1]=socket_y-3.;
    points[2]=tip;points[3]=socket_y;
