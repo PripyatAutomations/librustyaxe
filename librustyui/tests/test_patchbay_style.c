@@ -51,6 +51,21 @@ int main(void) {
    assert(input.label_x>input.chevron_x);
    assert(output.label_x<output.chevron_x);
    assert(input.signal_color.g==output.signal_color.g);
+   rrui_patch_port_layout_t face=rrui_patch_face_port_layout(
+      10.,50.,40.,RRUI_PATCH_NUMBER,false,true);
+   assert(face.bounds.x==10. && face.bounds.w==102.);
+   face=rrui_patch_face_port_layout(
+      170.,50.,40.,RRUI_PATCH_NUMBER,true,false);
+   assert(face.bounds.x==76. && face.bounds.w==94.);
+   rrui_patch_connector_chevron_points(10.,50.,false,0,pts);
+   assert(pts[2]<10. && pts[0]>pts[2]);
+   rrui_patch_connector_chevron_points(170.,50.,true,0,pts);
+   assert(pts[2]>170. && pts[0]<pts[2]);
+   rrui_patch_wire_endpoint_points(10.,50.,true,pts);
+   assert(pts[2]==5. && pts[0]==0.);
+   rrui_patch_wire_endpoint_points(10.,50.,false,pts);
+   assert(pts[2]==15. && pts[0]==20.);
+
    assert(RRUI_PATCH_SHAPE_LEGEND_COUNT>=4);
    assert(RRUI_PATCH_SIGNAL_LEGEND_COUNT>=7);
    return 0;
