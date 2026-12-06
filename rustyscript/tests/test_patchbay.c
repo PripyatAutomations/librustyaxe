@@ -105,6 +105,48 @@ static void test_trunk(void) {
    assert(rrs_patch_link_count(g)==0);
    rrs_patch_graph_free(g);
 }
+static void test_atomic_page_move(void) {
+   rrs_patch_graph_t *g=rrs_patch_graph_new();
+   assert(g);
+   uint32_t page=0;
+   assert(rrs_patch_page_add(g,"Next","",&page));
+   assert(rrs_patch_node_add(g,"src",0,0));
+   assert(rrs_patch_node_add(g,"fx",10,0));
+   assert(rrs_patch_node_add(g,"sink",20,0));
+   assert(rrs_patch_port_add(g,"src","out",RR_SIGNAL_PCM,RRS_PATCH_OUTPUT));
+   assert(rrs_patch_port_add(g,"fx","in",RR_SIGNAL_PCM,RRS_PATCH_INPUT));
+   assert(rrs_patch_port_add(g,"fx","out",RR_SIGNAL_PCM,RRS_PATCH_OUTPUT));
+   assert(rrs_patch_port_add(g,"sink","in",RR_SIGNAL_PCM,RRS_PATCH_INPUT));
+   assert(rrs_patch_connect(g,"src","out","fx","in"));
+   assert(rrs_patch_connect(g,"fx","out","sink","in"));
+   const char *blocked=NULL;
+   const char *partial[]={"src","fx"};
+   uint64_t revision=rrs_patch_revision(g);
+   assert(!rrs_patch_nodes_set_page_many(g,partial,2,page,&blocked));
+   assert(blocked && !strcmp(blocked,"sink"));
+   assert(rrs_patch_revision(g)==revision);
+   assert(rrs_patch_node_find(g,"src")->page_id==1);
+   assert(rrs_patch_node_find(g,"fx")->page_id==1);
+   const char *complete[]={"src","fx","sink"};
+   assert(rrs_patch_nodes_set_page_many(g,complete,3,page,&blocked));
+   assert(rrs_patch_revision(g)==revision+1);
+   assert(rrs_patch_link_count(g)==2);
+   assert(rrs_patch_node_find(g,"src")->page_id==page);
+   assert(rrs_patch_node_find(g,"fx")->page_id==page);
+   assert(rrs_patch_node_find(g,"sink")->page_id==page);
+   /* Coordinates and ordinary dragging remain independent of page moves. */
+   assert(rrs_patch_node_move(g,"fx",210,99));
+   assert(rrs_patch_node_find(g,"fx")->x==210);
+   /* The B end can stay on the old page even when the A end joins
+    * the moved component, because its internal peer is not a wire. */
+   assert(rrs_patch_trunk_add(g,"A",0,0,"B",10,0));
+   assert(rrs_patch_connect(g,"sink","in","A","P1")==false);
+   assert(rrs_patch_node_set_page(g,"A",page));
+   assert(rrs_patch_node_find(g,"B")->page_id==1);
+   assert(!rrs_patch_nodes_set_page_many(g,complete,3,999,&blocked));
+   assert(rrs_patch_nodes_set_page_many(g,complete,3,page,&blocked));
+   rrs_patch_graph_free(g);
+}
 static void test_trunk_b_first_move(void) {
    rrs_patch_graph_t *g=rrs_patch_graph_new();
    assert(g);
@@ -224,6 +266,7 @@ int main(void) {
    test_interpage_trunks();
    test_inspect_undo_mute();
    test_trunk();
+   test_atomic_page_move();
    test_trunk_b_first_move();
    test_trunk_ptt_role();
    test_trunk_capacity();
