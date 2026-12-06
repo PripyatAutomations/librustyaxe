@@ -191,6 +191,16 @@ static inline void rrui_patch_wire_source_points(double socket_x, double socket_
    points[4] = tip - direction * 5.;
    points[5] = socket_y + 3.;
 }
+/* Inactive resource visibility is a VIEW policy shared by every
+ * patchbay host (GTK client, remote editor, TUI, and embedders).
+ * Filtering must never delete the underlying nodes or disconnect wires.
+ * A caller can classify "remembered offline" as stale and explicit
+ * runtime failures as failed, but both use the same setting. */
+#define RRUI_PATCH_SHOW_INACTIVE_LABEL "Show inactive blocks?"
+#define RRUI_PATCH_SHOW_INACTIVE_HELP "Show remembered offline/failed blocks with red borders and dashed cables; hiding affects only this view"
+static inline bool rrui_patch_block_visible(bool show_inactive, bool stale, bool failed) {
+   return show_inactive || (!stale && !failed);
+}
 /* Shared faceplate tab widths. Inset utility pins need shorter labels
  * and are clipped to their shaped node; standard ports stay at the
  * actual outer wall. Pango supplies text measurement, not placement. */
