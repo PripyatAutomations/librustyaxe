@@ -66,8 +66,11 @@ int main(void) {
    assert(rrui_patch_socket_flow_direction(false,true)==-1);
    rrui_patch_connector_chevron_points(10.,50.,false,false,0,pts);
    assert(pts[2]>10. && pts[0]<pts[2]);
+   rrui_patch_connector_chevron_points(10.,50.,false,false,2,pts);
+   assert(fabs(pts[0]-(10.-RRUI_PATCH_CONNECTOR_GLYPH_WIDTH/3.))<.1);
    rrui_patch_connector_chevron_points(170.,50.,true,true,0,pts);
    assert(pts[2]>170. && pts[0]<pts[2]);
+   assert(fabs(pts[2]-(170.+RRUI_PATCH_CONNECTOR_GLYPH_WIDTH/3.))<.1);
    rrui_patch_connector_chevron_points(10.,50.,true,false,0,pts);
    assert(pts[2]<10. && pts[0]>pts[2]);
    rrui_patch_connector_chevron_points(170.,50.,false,true,0,pts);
@@ -78,6 +81,11 @@ int main(void) {
    assert(pts[2]==5. && pts[0]==0.);
    rrui_patch_wire_endpoint_points(10.,50.,true,pts);
    assert(pts[2]==15. && pts[0]==20.);
+
+   rrui_patch_wire_source_points(170.,50.,true,pts);
+   assert(pts[2]==180. && pts[0]==175.);
+   rrui_patch_wire_source_points(10.,50.,false,pts);
+   assert(pts[2]==0. && pts[0]==5.);
 
    assert(RRUI_PATCH_SHAPE_LEGEND_COUNT>=4);
    assert(RRUI_PATCH_SIGNAL_LEGEND_COUNT>=7);
