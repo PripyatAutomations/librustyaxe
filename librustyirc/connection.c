@@ -163,9 +163,10 @@ void rustyirc_connection_autojoin_ready(irc_conn_t *c) {
 }
 
 void rustyirc_connection_poll(irc_conn_t *c) {
-   if(!c || c->closing || !c->registered || !c->autojoin_active)return;
-   uint64_t now=mono_ms();
-   if(now<c->autojoin_due_ms)return;
+   if(!c || !c->registered || !c->autojoin_active ||
+      !rustyirc_connection_hold(c))return;
+   const uint64_t now=mono_ms();
+   if(now<c->autojoin_due_ms)goto done;
    const char *list=c->autojoin;
    size_t next=c->autojoin_next;
    while(list[next] && (list[next]==',' ||
@@ -173,19 +174,23 @@ void rustyirc_connection_poll(irc_conn_t *c) {
    if(!list[next]) {
       c->autojoin_next=next;
       c->autojoin_active=false;
-      return;
+      goto done;
    }
    size_t begin=next;
    while(list[next] && list[next]!=',' &&
          (unsigned char)list[next]>' ')next++;
    const size_t length=next-begin;
-   /* Never turn a malformed configuration token into an IRC command. */
+   /* Never turn a malformed configuration token into an IRC command.
+    * An outgoing send callback may synchronously close the connection;
+    * retain a reference until this poll exits and do not access freed state. */
    if(length>0 && length<=200 &&
       strchr("#&+!",list[begin])) {
       if(!rustyirc_send(c,"JOIN %.*s",(int)length,list+begin)) {
-         c->autojoin_due_ms=now+RUSTYIRC_AUTOJOIN_INTERVAL_MS;
-         return; /* Retry this channel after transport backpressure. */
+         if(!c->closing)
+            c->autojoin_due_ms=now+RUSTYIRC_AUTOJOIN_INTERVAL_MS;
+         goto done; /* Retry same channel after transport backpressure. */
       }
+      if(c->closing)goto done;
    } else {
       Log(LOG_WARN,"irc.autojoin",
          "Skipping invalid IRC auto-join channel (length %zu)",length);
@@ -196,6 +201,8 @@ void rustyirc_connection_poll(irc_conn_t *c) {
    while(list[next] && (list[next]==',' ||
          (unsigned char)list[next]<=' '))next++;
    if(!list[next])c->autojoin_active=false;
+done:
+   rustyirc_connection_release(c);
 }
 
 bool rustyirc_send(irc_conn_t *c, const char *fmt, ...) {
