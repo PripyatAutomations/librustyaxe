@@ -83,6 +83,15 @@ typedef void (*rr_audio_host_pcm_visit_fn)(const int16_t *pcm,size_t frames,void
 rr_audio_host_endpoint_t *rr_audio_host_endpoint_new(const char *backend,
    const char *device,rr_audio_host_direction_t direction,
    const rr_audio_host_pcm_format_t *format);
+/* Optional human-readable DSP identity for Pulse/PipeWire stream listings.
+ * This is per endpoint/worker; existing callers keep the old API. */
+rr_audio_host_endpoint_t *rr_audio_host_endpoint_new_named(const char *backend,
+   const char *device,rr_audio_host_direction_t direction,
+   const rr_audio_host_pcm_format_t *format,const char *client_name);
+/* Thread-local identity read by an optional audio module during open().
+ * The host owns its storage; modules must not keep the returned pointer. */
+void rr_audio_host_stream_client_name_set(const char *name);
+const char *rr_audio_host_stream_client_name_get(void);
 bool rr_audio_host_endpoint_ready(const rr_audio_host_endpoint_t *endpoint);
 bool rr_audio_host_endpoint_submit(rr_audio_host_endpoint_t *endpoint,
    const int16_t *pcm,size_t frames);
