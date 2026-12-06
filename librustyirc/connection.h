@@ -30,4 +30,9 @@ bool rustyirc_connection_register(irc_conn_t *, const char *ident, const char *a
 void rustyirc_connection_set_fd(irc_conn_t *, int fd);
 int rustyirc_connection_fd(const irc_conn_t *);
 void rustyirc_connection_set_sasl(irc_conn_t *, const char *user, const char *pass, const char *mechanism);
+/* Configure comma/whitespace-separated channels, before IRC numeric 001.
+ * First JOIN is eligible immediately on registration; remaining JOINs are
+ * sent 2500 ms apart by poll(), without sleeping or blocking transport. */
+bool rustyirc_connection_set_autojoin(irc_conn_t *, const char *channels);
+void rustyirc_connection_poll(irc_conn_t *);
 #endif
