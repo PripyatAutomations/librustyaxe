@@ -64,16 +64,25 @@ static void test_trunk(void) {
    assert(!strcmp(rrs_patch_trunk_peer(g,"B"),"A"));
    assert(rrs_patch_node_find(g,"A")->port_count==1);
    assert(rrs_patch_node_find(g,"B")->ports[0].direction==RRS_PATCH_UNBOUND);
+   char pin_label[6];
+   assert(rrs_patch_trunk_pin_label(g,"A","P1",pin_label));
+   assert(!strcmp(pin_label,"SPARE"));
    assert(rrs_patch_connect(g,"src","out","A","P1"));
    assert(rrs_patch_node_find(g,"A")->port_count==2);
    assert(rrs_patch_node_find(g,"B")->ports[0].type==1);
    assert(rrs_patch_node_find(g,"B")->ports[0].direction==RRS_PATCH_OUTPUT);
+   assert(rrs_patch_trunk_pin_label(g,"A","P1",pin_label));
+   assert(!strcmp(pin_label,"A>B"));
+   assert(rrs_patch_trunk_pin_label(g,"B","P1",pin_label));
+   assert(!strcmp(pin_label,"A>B"));
    assert(rrs_patch_connect(g,"B","P1","dst","in"));
    assert(rrs_patch_connect(g,"B","P1","monitor","in"));
    /* Start a different circuit from the destination side. */
    assert(rrs_patch_connect(g,"A","P2","src","return"));
    assert(rrs_patch_node_find(g,"A")->port_count==3);
    assert(rrs_patch_node_find(g,"B")->ports[1].direction==RRS_PATCH_INPUT);
+   assert(rrs_patch_trunk_pin_label(g,"B","P2",pin_label));
+   assert(!strcmp(pin_label,"B>A"));
    /* A return path through two ordinary processors is a real cycle. */
    assert(!rrs_patch_connect(g,"dst","out","B","P2"));
    assert(rrs_patch_node_find(g,"B")->ports[1].type==2);
