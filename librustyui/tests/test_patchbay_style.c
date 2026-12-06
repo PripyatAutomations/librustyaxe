@@ -5,6 +5,14 @@
 #include <assert.h>
 #include <math.h>
 int main(void) {
+   /* Shared inactive filter applies identically in local and remote views. */
+   assert(rrui_patch_block_visible(true, true, false));
+   assert(rrui_patch_block_visible(true, false, true));
+   assert(rrui_patch_block_visible(false, false, false));
+   assert(!rrui_patch_block_visible(false, true, false));
+   assert(!rrui_patch_block_visible(false, false, true));
+   assert(!strcmp(RRUI_PATCH_SHOW_INACTIVE_LABEL, "Show inactive blocks?"));
+
    assert(!rrui_patch_auto_highlight(false, 1));
    assert(!rrui_patch_auto_highlight(true, 0));
    assert(rrui_patch_auto_highlight(true, 1));
