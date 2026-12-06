@@ -266,6 +266,10 @@ long rr_audio_host_transfer(rr_audio_host_stream_t *s,void *pcm,size_t frames) {
    if(!s || !pcm || !frames)return -1;
    return s->backend->transfer(s->driver_stream,pcm,frames,s->capture);
 }
+void rr_audio_host_interrupt(rr_audio_host_stream_t *s) {
+   if(s && s->backend->interrupt)
+      s->backend->interrupt(s->driver_stream);
+}
 void rr_audio_host_close(rr_audio_host_stream_t *s) {
    if(!s)return;
    s->backend->close(s->driver_stream);
