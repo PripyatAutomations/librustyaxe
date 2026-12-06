@@ -200,7 +200,7 @@ typedef enum {
    RRUI_PATCH_AUDIO_VIRTUAL = 1
 } rrui_patch_audio_device_kind_t;
 static inline const char *rrui_patch_audio_device_label(rrui_patch_audio_device_kind_t kind) {
-   return kind == RRUI_PATCH_AUDIO_VIRTUAL ? "Virtual Sound Device" : "Physical Sound Device";
+   return kind == RRUI_PATCH_AUDIO_VIRTUAL ? "Virtual Device" : "Physical Device";
 }
 /* Inactive resource visibility is a VIEW policy shared by every
  * patchbay host (GTK client, remote editor, TUI, and embedders).
