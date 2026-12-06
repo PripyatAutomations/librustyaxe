@@ -237,10 +237,31 @@ static void *pulse_open(const char *device,rr_audio_host_direction_t direction,
    if(!ready)return NULL;
    pa_sample_spec spec={.format=PA_SAMPLE_S16LE,
                        .rate=fmt->sample_rate,.channels=fmt->channels};
+   /* Label the Pulse/PipeWire stream after its actual DSP block, not a
+    * generic "RustyRig host". The host sets the name on this endpoint's
+    * own worker thread, so opening several sound cards is race-free. */
+   const char *identity=rr_audio_host_stream_client_name_get();
+   char fallback[32]="rustyaxe-dsp0";
+#ifdef __linux__
+   if(!identity || !*identity) {
+      char binary[256]={0};
+      ssize_t n=readlink("/proc/self/exe",binary,sizeof(binary)-1);
+      if(n>0) {
+         binary[n]=0;
+         const char *base=strrchr(binary,'/');
+         base=base?base+1:binary;
+         if(!strcmp(base,"rrclient"))strcpy(fallback,"rrclient-dsp0");
+         else if(!strcmp(base,"rrserver"))strcpy(fallback,"rrserver-dsp0");
+      }
+   }
+#endif
+   const char *client_name=identity && *identity?identity:fallback;
    int error=0;
-   pa_simple *pcm=pa_simple_new(NULL,"RustyRig",direction==RR_AUDIO_HOST_CAPTURE?
+   pa_simple *pcm=pa_simple_new(NULL,client_name,
+         direction==RR_AUDIO_HOST_CAPTURE?
          PA_STREAM_RECORD:PA_STREAM_PLAYBACK,
-         device && *device?device:NULL,"RustyRig host PCM",&spec,
+         device && *device?device:NULL,
+         direction==RR_AUDIO_HOST_CAPTURE?"Capture":"Playback",&spec,
          NULL,NULL,&error);
    if(!pcm)return NULL;
    pulse_pcm_t *s=calloc(1,sizeof(*s));
