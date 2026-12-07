@@ -89,6 +89,8 @@ rr_audio_host_endpoint_t *rr_audio_host_endpoint_new_named(const char *backend, 
 void rr_audio_host_stream_client_name_set(const char *name);
 const char *rr_audio_host_stream_client_name_get(void);
 bool rr_audio_host_endpoint_ready(const rr_audio_host_endpoint_t *endpoint);
+/* True after a physical open or transfer failure, until the worker recovers. */
+bool rr_audio_host_endpoint_failed(const rr_audio_host_endpoint_t *endpoint);
 bool rr_audio_host_endpoint_submit(rr_audio_host_endpoint_t *endpoint, const int16_t *pcm, size_t frames);
 size_t rr_audio_host_endpoint_drain(rr_audio_host_endpoint_t *endpoint, rr_audio_host_pcm_visit_fn callback, void *user, size_t max_blocks);
 void rr_audio_host_endpoint_close(rr_audio_host_endpoint_t *endpoint);
