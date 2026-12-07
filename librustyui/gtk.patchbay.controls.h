@@ -258,6 +258,66 @@ static inline GtkWidget *rrui_gtk_patch_legend_new(void) {
    return grid;
 }
 
+/* Shared Block Movement preferences. Local/remote adapters read and persist
+ * settings; this widget only owns the common form and input callbacks. */
+typedef struct {
+   GtkWidget *button, *snap, *obstacles, *pressure;
+} rrui_gtk_patch_movement_controls_t;
+static inline rrui_gtk_patch_movement_controls_t
+rrui_gtk_patch_movement_settings(GtkWidget *parent, gboolean snap_enabled,
+                                 unsigned obstacle_mode, double push_threshold,
+                                 GCallback on_snap, GCallback on_obstacle,
+                                 GCallback on_push, gpointer user) {
+   rrui_gtk_patch_movement_controls_t c = {0};
+   c.button = gtk_menu_button_new();
+   gtk_button_set_label(GTK_BUTTON(c.button),"Block Movement ▸");
+   gtk_widget_set_tooltip_text(c.button,
+      "Snap to grid, obstacle avoidance, shove mode and push resistance");
+   GtkWidget *popover = gtk_popover_new(c.button);
+   GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
+   gtk_container_set_border_width(GTK_CONTAINER(box),8);
+   c.snap = gtk_check_button_new_with_label("Snap to grid");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c.snap),snap_enabled);
+   gtk_widget_set_tooltip_text(c.snap,
+      "20px grid; hold Shift while dragging for precise placement");
+   if (on_snap) g_signal_connect(c.snap,"toggled",on_snap,user);
+   gtk_box_pack_start(GTK_BOX(box),c.snap,FALSE,FALSE,0);
+   GtkWidget *obstacle_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   GtkWidget *obstacle_label = gtk_label_new("Block obstacles");
+   c.obstacles = gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c.obstacles),
+      "glide","Glide past (gravity)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c.obstacles),
+      "shove","Shove neighbors");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c.obstacles),
+      "hybrid","Avoid, then shove (default)");
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(c.obstacles),
+      obstacle_mode == 0 ? "glide" : obstacle_mode == 1 ? "shove" : "hybrid");
+   if (on_obstacle) g_signal_connect(c.obstacles,"changed",on_obstacle,user);
+   gtk_box_pack_start(GTK_BOX(obstacle_row),obstacle_label,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(obstacle_row),c.obstacles,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(box),obstacle_row,FALSE,FALSE,3);
+   GtkWidget *pressure_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   GtkWidget *pressure_label = gtk_label_new("Push resistance (px)");
+   c.pressure = gtk_spin_button_new_with_range(8.,96.,4.);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(c.pressure),push_threshold);
+   if (on_push) g_signal_connect(c.pressure,"value-changed",on_push,user);
+   gtk_box_pack_start(GTK_BOX(pressure_row),pressure_label,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(pressure_row),c.pressure,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(box),pressure_row,FALSE,FALSE,3);
+   GtkWidget *help = gtk_label_new(
+      "Hybrid glides around obstacles before shoving under pressure.\n"
+      "Avoid never moves neighbors; Shove pushes after brief resistance.\n"
+      "Edge scrolling is controlled in View Navigation.");
+   gtk_label_set_xalign(GTK_LABEL(help),0.);
+   gtk_box_pack_start(GTK_BOX(box),help,FALSE,FALSE,3);
+   gtk_container_add(GTK_CONTAINER(popover),box);
+   gtk_widget_show_all(box);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(c.button),popover);
+   gtk_box_pack_start(GTK_BOX(parent),c.button,FALSE,FALSE,0);
+   return c;
+}
+
 /* Same compact footer for both hosts. The parent chooses placement, but
  * all widget creation and event wiring stays in RustyUI. */
 typedef struct {
