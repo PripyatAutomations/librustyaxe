@@ -11,7 +11,7 @@ VERSION ?= $(strip $(shell cat $(REPO_ROOT)/.version))
 SOVERSION ?= 1
 AXE_BUILD_DIR ?= $(REPO_ROOT)/build
 CFLAGS += -std=gnu2x -Wall -Wextra -Werror -pedantic
-SOURCES := rrscript.c runtime.c audio.logic.c control.graph.c patchbay.c script.block.c
+SOURCES := rrscript.c runtime.c audio.logic.c control.graph.c patchbay.c script.block.c script.block.patch.c
 OBJECTS := $(addprefix $(BUILD_DIR)/,$(SOURCES:.c=.o))
 REAL_LIB := $(BUILD_DIR)/librustyscript.so.$(SOVERSION).$(VERSION)
 SONAME := librustyscript.so.$(SOVERSION)
@@ -43,8 +43,8 @@ $(BUILD_DIR)/test_control_graph: control.graph.c audio.logic.c tests/test_contro
 	$(CC) $(CPPFLAGS) $(CFLAGS) control.graph.c audio.logic.c tests/test_control_graph.c -o $@
 $(BUILD_DIR)/test_patchbay: patchbay.c tests/test_patchbay.c patchbay.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) patchbay.c tests/test_patchbay.c -o $@
-$(BUILD_DIR)/test_script_block: script.block.c runtime.c rrscript.c tests/test_script_block.c script.block.h runtime.h rrscript.h | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) script.block.c runtime.c rrscript.c tests/test_script_block.c -o $@
+$(BUILD_DIR)/test_script_block: script.block.c script.block.patch.c patchbay.c runtime.c rrscript.c tests/test_script_block.c script.block.h runtime.h rrscript.h patchbay.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) script.block.c script.block.patch.c patchbay.c runtime.c rrscript.c tests/test_script_block.c -lm -o $@
 $(BUILD_DIR)/test_signal_gate: tests/test_signal_gate.c signal.gate.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_signal_gate.c -lm -o $@
 test: $(BUILD_DIR)/test_syntax $(BUILD_DIR)/test_runtime $(BUILD_DIR)/test_audio_logic $(BUILD_DIR)/test_control_graph $(BUILD_DIR)/test_patchbay $(BUILD_DIR)/test_script_block $(BUILD_DIR)/test_signal_gate
