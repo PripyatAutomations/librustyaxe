@@ -161,12 +161,15 @@ bool rrs_script_block_input(rrs_script_block_t *b,const char *name,const rrs_val
    if(!snapshot)return false;
    rrs_value_t *event=rrs_dictionary();
    rrs_value_t *pinname=rrs_string(name);
+   rrs_value_t *instance=rrs_string(b->id);
    rrs_value_t *previous=pin->value ? rrs_value_copy(pin->value):rrs_null();
-   bool ok=event && pinname && previous &&
+   bool ok=event && pinname && instance && previous &&
+      rrs_dict_put(event,"instance",instance) &&
       rrs_dict_put(event,"pin",pinname) &&
       rrs_dict_put(event,"value",snapshot) &&
       rrs_dict_put(event,"previous",previous);
    rrs_value_free(pinname);
+   rrs_value_free(instance);
    rrs_value_free(previous);
    if(!ok){rrs_value_free(event);rrs_value_free(snapshot);return false;}
    /* The handler observes the new pin value through block.get() too. */
