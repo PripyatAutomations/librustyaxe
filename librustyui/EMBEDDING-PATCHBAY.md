@@ -122,6 +122,30 @@ the visual layer. RustyScript should attach to the host's typed control signal
 dispatcher through stable block-instance IDs. Audio and IQ signals are **not**
 sent through script VMs.
 
+## One editor, separate authorities
+
+**Routing is the reference for patchbay appearance and interactions.**
+SrvRouting is not a separate canvas product: it is the same RustyUI
+editor connected to a remote graph authority. The server-specific toolbar
+may provide server selection, device discovery, revision/conflict status,
+live apply, and authorization feedback. It must not implement its own
+block geometry, drag physics, selection, page presentation, menus, or
+drawing rules.
+
+The shared `patchbay.group.h` controller owns frozen drag snapshots,
+rigid multi-block movement, grid snapping (including grid origin),
+bounded per-frame motion, obstacle avoidance, sustained-pressure shove,
+and restoration of displaced neighbors. The same algorithm is now used
+by both RustyRig Routing and SrvRouting; GTK's `rr_gtk_graph_shove`
+compatibility function delegates to this toolkit-independent engine.
+Hosts only apply the resulting positions to their authoritative graph
+or local layout and are responsible for validation, undo and persistence.
+
+Do not introduce `routing_*` and `server_routing_*` copies of the same
+canvas behavior. New shared gestures should land in RustyUI with tests,
+then be consumed by both adapters. If a difference is genuinely
+server-only, make it a capability or callback instead.
+
 ## Current migration status
 
 This is a reusable **embedding/API foundation**, not yet feature-parity with
@@ -135,11 +159,14 @@ own undo/redo, or expose every RustyRig menu, page-management action,
 annotation tool and multi-block editing feature. Existing
 `gtk.audio-routing.c` and `gtk.server-routing.c` have not yet been replaced
 by instances of this new widget: they still contain substantial duplicated
-code. The **renderer migration is now complete**: `rustyrig-fw/rrclient/gtk/gtk.graph.c`
+code. The **renderer migration is complete**: `rustyrig-fw/rrclient/gtk/gtk.graph.c`
 and its header are thin compatibility wrappers around the RustyUI
-implementation. The next phase is to replace the two host-specific canvas
-controllers with one instance of the embedded editor each, moving their
-remaining gestures, flow/pages, context actions and editing/undo into RustyUI.
+implementation. **The grouped movement engine, marquee geometry and
+autopan math are now shared** and used in the RustyRig host canvases.
+The full widget migration is not finished: replace the two host-specific
+canvas controllers with embedded-editor instances and migrate flow/page
+controllers, context actions and undo/redo into RustyUI before claiming
+full parity.
 
 Do not tell downstream embedders that renderer or scripting are automatically
 provided until those remaining pieces are migrated. Native GTK compile tests
