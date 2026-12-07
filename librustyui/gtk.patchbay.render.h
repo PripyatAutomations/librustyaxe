@@ -9,6 +9,7 @@
 #ifndef RRUI_GTK_PATCHBAY_RENDER_H
 #define RRUI_GTK_PATCHBAY_RENDER_H
 #include <gtk/gtk.h>
+#include <math.h>
 #include <librustyui/patchbay.trunk.h>
 /* Aesthetic cable droop in logical canvas units, not part of DSP routing. */
 void rr_gtk_graph_set_wire_sag(double sag);
@@ -136,6 +137,13 @@ typedef struct {
 } rr_gtk_graph_edge_t;
 /* Enlarged Hybrid faceplate. All topology and pointer consumers share these
  * logical dimensions; the drawn wire still ends at the actual socket. */
+/* Rackbay modules occupy integral 40px rack units; a 5U faceplate
+ * leaves 1U between the repeating 6U mounting rails. */
+#define RRUI_GTK_RACK_UNIT_H 40.
+#define RRUI_GTK_RACK_ROW_H (6. * RRUI_GTK_RACK_UNIT_H)
+static inline double rrui_gtk_rack_snap_y(double y, double origin) {
+   return origin + round((y - origin) / RRUI_GTK_RACK_UNIT_H) * RRUI_GTK_RACK_UNIT_H;
+}
 #define RR_GTK_GRAPH_NODE_W 216
 /* Taller common faceplate: LV2 bottom parameter captions sit BELOW the
  * lower R-channel socket strip instead of intersecting it. This is the
@@ -164,6 +172,9 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
       if (y > 0. && y < 2048. && y + 23. > height)
          height = y + 23.;
    }
+   /* Height must agree between drawing, hit testing and wire geometry. */
+   if (rr_gtk_graph_rackbay_style())
+      height = ceil(height / RRUI_GTK_RACK_UNIT_H) * RRUI_GTK_RACK_UNIT_H;
    return height;
 }
 #define RR_GTK_GRAPH_PIN_L_Y 80.
