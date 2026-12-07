@@ -40,15 +40,6 @@ static inline void rrui_gtk_patch_owner_components(
             }
          }
       }
-      /* Propagate merged roots along paths even when members are not
-       * directly adjacent. */
-      for (guint i = 0; i < count; i++)
-         if (components[i])
-            for (guint j = 0; j < count; j++)
-               if (owners[i] == owners[j] && components[j] &&
-                   components[i] == components[j]) {
-                  /* The pairwise merge loop above reaches fixed point. */
-               }
    } while (changed);
 }
 static inline gboolean rrui_gtk_patch_owner_bounds(
