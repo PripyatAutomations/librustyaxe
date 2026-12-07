@@ -2040,6 +2040,28 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                graph_node_caption(cr, n->detail, n->x + 10, n->y + ((n->ports && n->port_count) ? 88. : 52.), n->x);
             }
 
+            /* Runtime readback LED, shared by Routing and SrvRouting.
+             * An absent observation draws no lamp; graph connectivity is
+             * never interpreted as proof that a worker is running. */
+            if (n->runtime_led) {
+               double red = .40, green = .43, blue = .48;
+               if (n->runtime_led == 1) { red = .23; green = .88; blue = .42; }
+               else if (n->runtime_led == 2) { red = .98; green = .72; blue = .20; }
+               else if (n->runtime_led == 3) { red = .98; green = .28; blue = .27; }
+               const double cx = n->x + RR_GTK_GRAPH_NODE_W - 15., cy = n->y + 17.;
+               cairo_save(cr);
+               cairo_set_source_rgba(cr, red, green, blue, .19);
+               cairo_arc(cr, cx, cy, 9., 0., 2. * G_PI);
+               cairo_fill(cr);
+               cairo_set_source_rgb(cr, red, green, blue);
+               cairo_arc(cr, cx, cy, 4.8, 0., 2. * G_PI);
+               cairo_fill_preserve(cr);
+               cairo_set_source_rgba(cr, .02, .05, .08, .85);
+               cairo_set_line_width(cr, 1.);
+               cairo_stroke(cr);
+               cairo_restore(cr);
+            }
+
             cairo_restore(cr);
          }
          if (n->title && !strncmp(n->title, "osc.", 4)) {
