@@ -7,6 +7,7 @@ on:
       - 'librustyui/gtk.patchbay.editor.h'
       - 'librustyui/patchbay.group.h'
       - 'librustyui/core/patchbay.group.c'
+      - 'librustyui/tests/test_patchbay_group.c'
       - 'librustyui/gtk.patchbay.render-impl.h'
       - 'librustyui/patchbay.wire.h'
       - 'librustyui/gtk/**'
@@ -61,3 +62,11 @@ jobs:
              $(pkg-config --libs gtk+-3.0 pangocairo) -lm \
              -o /tmp/rrui-gtk-render-test
           /tmp/rrui-gtk-render-test
+      - name: Validate shared group movement and atomic shove
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cc -std=gnu2x -O1 -Wall -Wextra -I. \
+             librustyui/tests/test_patchbay_group.c \
+             librustyui/core/patchbay.group.c -lm -o /tmp/rrui-group-test
+          /tmp/rrui-group-test
