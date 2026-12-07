@@ -60,21 +60,39 @@ static inline gboolean rrui_gtk_patch_owner_bounds(
    out->height=bottom+22.-out->y;
    return TRUE;
 }
+/* Bounds for one spatial island of an owner. This leaves distant cards
+ * outside the group box instead of stretching a frame across the canvas. */
+static inline gboolean rrui_gtk_patch_owner_component_bounds(
+   const rr_gtk_graph_node_t *nodes, const guint *components, guint count,
+   guint component, rrui_gtk_patch_owner_frame_t *out) {
+   if (!nodes || !components || !out || !component) return FALSE;
+   double left=G_MAXDOUBLE, top=G_MAXDOUBLE, right=-G_MAXDOUBLE, bottom=-G_MAXDOUBLE;
+   for (guint i=0;i<count;i++) {
+      if (components[i]!=component || nodes[i].hidden) continue;
+      left=MIN(left,nodes[i].x);
+      top=MIN(top,nodes[i].y);
+      right=MAX(right,nodes[i].x+RR_GTK_GRAPH_NODE_W);
+      bottom=MAX(bottom,nodes[i].y+rr_gtk_graph_node_height(&nodes[i]));
+   }
+   if (right<left || bottom<top) return FALSE;
+   out->x=MAX(0.,left-22.);
+   out->y=MAX(0.,top-38.);
+   out->width=right+22.-out->x;
+   out->height=bottom+22.-out->y;
+   return TRUE;
+}
 static inline gboolean rrui_gtk_patch_owner_header_hit(
    const rrui_gtk_patch_owner_frame_t *frame, double x, double y) {
-   return frame && x>=frame->x &&
-          x<=frame->x+MIN(frame->width,MAX(125.,frame->width*.43)) &&
-          y>=frame->y && y<=frame->y+29.;
+   if (!frame) return FALSE;
+   const double w=MIN(frame->width-12.,MAX(125.,frame->width*.43));
+   return w>0. && x>=frame->x+6. && x<=frame->x+6.+w &&
+          y>=frame->y+6. && y<=frame->y+32.;
 }
 static inline GdkRGBA rrui_gtk_patch_owner_accent(const char *stable_id) {
-   /* Muted accents are based on the immutable UUID, not mutable rig order. */
-   static const char *const colors[]={
-      "#4e9dca","#b294df","#69b2a6","#d2a363","#cd8296","#8faacb"
-   };
-   GdkRGBA color={0};
-   gdk_rgba_parse(&color,colors[g_str_hash(stable_id ? stable_id : "") %
-                                  G_N_ELEMENTS(colors)]);
-   return color;
+   (void)stable_id;
+   /* Rig ownership uses a consistent green, never the inactive-block red.
+    * UUIDs still identify ownership but do not change its visual meaning. */
+   return (GdkRGBA){.red=.22,.green=.66,.blue=.36,.alpha=1.};
 }
 static inline void rrui_gtk_patch_owner_draw(cairo_t *cr,
    const rrui_gtk_patch_owner_frame_t *frame, const char *stable_id,
@@ -93,22 +111,27 @@ static inline void rrui_gtk_patch_owner_draw(cairo_t *cr,
       cairo_set_line_width(cr,selected?1.8:1.2);
       cairo_stroke(cr);
    } else {
-      const double w=MIN(frame->width,MAX(125.,frame->width*.43));
-      cairo_rectangle(cr,frame->x,frame->y,w,28.);
-      cairo_set_source_rgba(cr,accent.red,accent.green,accent.blue,selected?.53:.34);
-      cairo_fill(cr);
-      PangoLayout *layout=pango_cairo_create_layout(cr);
-      PangoFontDescription *font=pango_font_description_from_string("Sans Bold 11");
-      pango_layout_set_font_description(layout,font);
-      pango_layout_set_width(layout,(int)MAX(1.,w-18.)*PANGO_SCALE);
-      pango_layout_set_ellipsize(layout,PANGO_ELLIPSIZE_END);
-      pango_layout_set_single_paragraph_mode(layout,TRUE);
-      pango_layout_set_text(layout,label && *label?label:"Rig",-1);
-      cairo_set_source_rgba(cr,.96,.97,1.,.96);
-      cairo_move_to(cr,frame->x+9.,frame->y+5.);
-      pango_cairo_show_layout(cr,layout);
-      pango_font_description_free(font);
-      g_object_unref(layout);
+      /* An inset title strip belongs to the group box, not a rig node.
+       * Keep it entirely inside the top edge and above member faceplates. */
+      const double w=MIN(frame->width-12.,MAX(125.,frame->width*.43));
+      if (w>0.) {
+         cairo_rectangle(cr,frame->x+6.,frame->y+6.,w,26.);
+         cairo_set_source_rgba(cr,accent.red*.58,accent.green*.58,accent.blue*.58,
+                               selected?.96:.86);
+         cairo_fill(cr);
+         PangoLayout *layout=pango_cairo_create_layout(cr);
+         PangoFontDescription *font=pango_font_description_from_string("Sans Bold 11");
+         pango_layout_set_font_description(layout,font);
+         pango_layout_set_width(layout,(int)MAX(1.,w-16.)*PANGO_SCALE);
+         pango_layout_set_ellipsize(layout,PANGO_ELLIPSIZE_END);
+         pango_layout_set_single_paragraph_mode(layout,TRUE);
+         pango_layout_set_text(layout,label && *label?label:"Rig",-1);
+         cairo_set_source_rgba(cr,.98,1.,.97,.98);
+         cairo_move_to(cr,frame->x+14.,frame->y+9.);
+         pango_cairo_show_layout(cr,layout);
+         pango_font_description_free(font);
+         g_object_unref(layout);
+      }
    }
    cairo_restore(cr);
 }
