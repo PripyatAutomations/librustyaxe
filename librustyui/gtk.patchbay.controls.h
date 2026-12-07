@@ -258,6 +258,31 @@ static inline GtkWidget *rrui_gtk_patch_legend_new(void) {
    return grid;
 }
 
+/* Uniform keyboard gesture decoding. The host applies the command to
+ * its own graph or annotation history; RustyUI decides the shortcut. */
+typedef enum {
+   RRUI_GTK_PATCH_KEY_NONE = 0,
+   RRUI_GTK_PATCH_KEY_SELECT_ALL,
+   RRUI_GTK_PATCH_KEY_CANCEL,
+   RRUI_GTK_PATCH_KEY_UNDO,
+   RRUI_GTK_PATCH_KEY_REDO
+} rrui_gtk_patch_key_action_t;
+static inline rrui_gtk_patch_key_action_t
+rrui_gtk_patch_key_action(const GdkEventKey *event) {
+   if (!event) return RRUI_GTK_PATCH_KEY_NONE;
+   if (event->keyval == GDK_KEY_Escape) return RRUI_GTK_PATCH_KEY_CANCEL;
+   if (!(event->state & GDK_CONTROL_MASK)) return RRUI_GTK_PATCH_KEY_NONE;
+   if ((event->state & GDK_SHIFT_MASK) &&
+       (event->keyval == GDK_KEY_a || event->keyval == GDK_KEY_A))
+      return RRUI_GTK_PATCH_KEY_SELECT_ALL;
+   if (event->keyval == GDK_KEY_y || event->keyval == GDK_KEY_Y)
+      return RRUI_GTK_PATCH_KEY_REDO;
+   if (event->keyval == GDK_KEY_z || event->keyval == GDK_KEY_Z)
+      return event->state & GDK_SHIFT_MASK ?
+         RRUI_GTK_PATCH_KEY_REDO : RRUI_GTK_PATCH_KEY_UNDO;
+   return RRUI_GTK_PATCH_KEY_NONE;
+}
+
 /* Shared Block Movement preferences. Local/remote adapters read and persist
  * settings; this widget only owns the common form and input callbacks. */
 typedef struct {
