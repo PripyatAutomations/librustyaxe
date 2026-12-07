@@ -147,7 +147,8 @@ struct rrui_patch_group {
    double press_x, press_y, anchor_x, anchor_y;
    double last_dx, last_dy, push_pressure, push_target_x, push_target_y;
    int glide_side;
-   int64_t blocked_since_us;
+   int64_t blocked_since_us, last_pointer_us;
+   double last_pointer_x, last_pointer_y;
    bool moved;
 };
 static double clampd(double v, double lo, double hi) {
@@ -208,6 +209,42 @@ static bool clear_offset(const rrui_patch_group_t *g,double dx,double dy) {
    }
    return true;
 }
+/* Find the first clear position beyond an obstacle in the travel direction.
+ * The selected group remains rigid; neighbors never move. This differs from
+ * merely allowing overlaps, which could save an unusable stacked layout. */
+static bool jump_clear_offset(const rrui_patch_group_t *g,
+                              double *dx, double *dy, double vx, double vy,
+                              double minx, double miny, double maxx, double maxy) {
+   if (fabs(vx) < .001 && fabs(vy) < .001) return false;
+   const bool horizontal = fabs(vx) >= fabs(vy);
+   const double sign = (horizontal ? vx : vy) >= 0. ? 1. : -1.;
+   double x = *dx, y = *dy;
+   for (size_t attempt = 0; attempt <= g->count; attempt++) {
+      bool blocked = false;
+      double next = horizontal ? x : y;
+      for (size_t i = 0; i < g->count; i++) {
+         if (!g->origin[i].selected || g->origin[i].hidden) continue;
+         rrui_patch_box_t a = g->origin[i];
+         a.x += x; a.y += y;
+         for (size_t j = 0; j < g->count; j++) {
+            if (g->origin[j].selected || g->origin[j].hidden ||
+                !overlap(&a, &g->current[j])) continue;
+            const rrui_patch_box_t b = g->current[j];
+            const double clearance = horizontal ?
+               (sign > 0. ? b.x + b.w - g->origin[i].x + 1. :
+                             b.x - g->origin[i].w - g->origin[i].x - 1.) :
+               (sign > 0. ? b.y + b.h - g->origin[i].y + 1. :
+                             b.y - g->origin[i].h - g->origin[i].y - 1.);
+            next = sign > 0. ? fmax(next, clearance) : fmin(next, clearance);
+            blocked = true;
+         }
+      }
+      if (!blocked) { *dx = x; *dy = y; return true; }
+      if (horizontal) x = next; else y = next;
+      if (x < minx || x > maxx || y < miny || y > maxy) return false;
+   }
+   return false;
+}
 bool rrui_patch_group_motion(rrui_patch_group_t *g, double px, double py,
                              bool disable_snap, int64_t now,
                              const rrui_patch_group_policy_t *p) {
@@ -215,6 +252,14 @@ bool rrui_patch_group_motion(rrui_patch_group_t *g, double px, double py,
        !isfinite(p->limit_x) || !isfinite(p->limit_y) ||
        p->limit_x <= 0. || p->limit_y <= 0.) return false;
    if (!g->moved && hypot(px - g->press_x, py - g->press_y) <= 3.) return true;
+   const double moved_px = hypot(px - g->last_pointer_x, py - g->last_pointer_y);
+   const int64_t elapsed_us = now - g->last_pointer_us;
+   const bool fast = g->last_pointer_us > 0 && elapsed_us > 0 && elapsed_us <= 150000 &&
+      moved_px * fmax(.1, p->zoom) * 1000000. / elapsed_us >=
+         (p->jump_speed_px_s > 0. ? p->jump_speed_px_s : 900.);
+   g->last_pointer_us = now;
+   g->last_pointer_x = px;
+   g->last_pointer_y = py;
    double dx = px - g->press_x, dy = py - g->press_y;
    if (p->snap && !disable_snap && p->grid > 0. && isfinite(p->grid)) {
       dx = round((g->anchor_x + dx - p->snap_origin) / p->grid) * p->grid + p->snap_origin - g->anchor_x;
@@ -238,6 +283,20 @@ bool rrui_patch_group_motion(rrui_patch_group_t *g, double px, double py,
    dx = g->last_dx + clampd(dx - g->last_dx, -step, step);
    dy = g->last_dy + clampd(dy - g->last_dy, -step, step);
    bool shoved = false;
+   const bool jump = p->jump_over ||
+      (p->obstacles == RRUI_PATCH_HYBRID && fast);
+   /* A jump must cover the whole obstruction in one motion. The usual
+    * step-limiter would otherwise stall at the near edge forever. */
+   if (jump && !clear_offset(g, dx, dy)) {
+      double jx = target_dx, jy = target_dy;
+      if (jump_clear_offset(g, &jx, &jy,
+                            target_dx - g->last_dx, target_dy - g->last_dy,
+                            minx, miny, maxx, maxy)) {
+         dx = jx; dy = jy;
+         g->push_pressure = 0.;
+         g->blocked_since_us = 0;
+      }
+   }
    if (!clear_offset(g, dx, dy)) {
       if (!g->blocked_since_us) g->blocked_since_us = now ? now : 1;
       double sx = dx - g->last_dx, sy = dy - g->last_dy;
