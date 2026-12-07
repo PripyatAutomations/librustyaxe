@@ -36,3 +36,13 @@ jobs:
           cc -std=gnu2x -Wall -Wextra -Wno-unused-parameter \
              -I. $(pkg-config --cflags gtk+-3.0 pangocairo) \
              -fsyntax-only librustyui/gtk/renderer.c
+      - name: Link and draw a block without a RustyRig runtime
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cc -std=gnu2x -O1 -Wall -Wextra -Wno-unused-parameter \
+             -I. $(pkg-config --cflags gtk+-3.0 pangocairo) \
+             librustyui/gtk/test_renderer.c librustyui/core/shape.c \
+             $(pkg-config --libs gtk+-3.0 pangocairo) -lm \
+             -o /tmp/rrui-gtk-render-test
+          /tmp/rrui-gtk-render-test
