@@ -16,7 +16,7 @@ int main(void) {
       " block.output(\"count\",\"int\")\n"
       "}\n"
       "event block.pin {\n"
-      " if (event.pin == \"trigger\" && event.value) {\n"
+      " if (event.value) {\n"
       "  block.set(\"count\", 1)\n"
       " }\n"
       "}\n";
