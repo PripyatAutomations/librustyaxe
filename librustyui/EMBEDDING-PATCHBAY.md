@@ -107,9 +107,9 @@ rather than reading another application's configuration singleton. The
 header-only implementation is an alternative to linking `librustyui-gtk`;
 **do not use both**, or you will get duplicate symbols.
 
-The renderer sources were moved with their existing **GPL-2.0-only**
-licensing; the GTK-free RustyUI core retains its own licensing. Embedders
-must respect the renderer's license separately.
+The project-owned GTK renderer and toolkit-neutral RustyUI core are both
+**MIT-licensed**. The author has approved relicensing the reusable renderer;
+embedding applications retain their own license and graph-runtime responsibilities.
 
 The GTK adapter uses the common `librustyui/patchbay.h` gesture/view
 engine and `librustyui/gtk.patchbay.page.h` menu/page-color controls.
