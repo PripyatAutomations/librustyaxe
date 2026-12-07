@@ -5,6 +5,7 @@ on:
     paths:
       - 'librustyui/gtk.patchbay.render.h'
       - 'librustyui/gtk.patchbay.editor.h'
+      - 'librustyui/gtk.patchbay.page.h'
       - 'librustyui/patchbay.group.h'
       - 'librustyui/core/patchbay.group.c'
       - 'librustyui/tests/test_patchbay_group.c'
