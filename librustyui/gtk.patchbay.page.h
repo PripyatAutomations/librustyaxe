@@ -174,6 +174,29 @@ static inline void rrui_gtk_patch_page_edit_result_clear(
    g_clear_pointer(&r->background,g_free);
 }
 
+/* Compact, consistent history controls in both routing toolbars.
+ * Callers own history, disabled state and undo/redo callbacks. */
+typedef struct {
+   GtkWidget *undo, *redo;
+} rrui_gtk_patch_history_controls_t;
+static inline rrui_gtk_patch_history_controls_t rrui_gtk_patch_history_controls(
+   GtkFlowBox *toolbar, GCallback undo_action, GCallback redo_action, gpointer user) {
+   rrui_gtk_patch_history_controls_t controls = {
+      .undo = gtk_button_new_from_icon_name("edit-undo-symbolic", GTK_ICON_SIZE_BUTTON),
+      .redo = gtk_button_new_from_icon_name("edit-redo-symbolic", GTK_ICON_SIZE_BUTTON)
+   };
+   gtk_widget_set_tooltip_text(controls.undo, "Undo (Ctrl+Z)");
+   gtk_widget_set_tooltip_text(controls.redo, "Redo (Ctrl+Shift+Z)");
+   gtk_widget_set_sensitive(controls.undo, FALSE);
+   gtk_widget_set_sensitive(controls.redo, FALSE);
+   gtk_button_set_relief(GTK_BUTTON(controls.undo), GTK_RELIEF_NONE);
+   gtk_button_set_relief(GTK_BUTTON(controls.redo), GTK_RELIEF_NONE);
+   if (undo_action) g_signal_connect(controls.undo, "clicked", undo_action, user);
+   if (redo_action) g_signal_connect(controls.redo, "clicked", redo_action, user);
+   gtk_flow_box_insert(toolbar, controls.undo, -1);
+   gtk_flow_box_insert(toolbar, controls.redo, -1);
+   return controls;
+}
 /* A single page picker appearance for Routing, SrvRouting and embedders.
  * Host adapters own their page models and perform navigation/persistence. */
 typedef struct {
