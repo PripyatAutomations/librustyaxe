@@ -43,8 +43,12 @@ $(PC_FILE): GNUmakefile
 	  'Libs: -L$${libdir} -lrustyui-gtk' \
 	  'Cflags: -I$${includedir}' > $@
 
-check: $(BUILD_DIR)/renderer.o
-	@echo "RustyUI GTK renderer compiled independently of RustyRig"
+$(BUILD_DIR)/test_editor.o: test_editor.c ../gtk.patchbay.editor.h ../patchbay.h ../patchbay.group.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(GTK_CFLAGS) $(CFLAGS) -fPIC -c $< -o $@
+
+check: $(BUILD_DIR)/renderer.o $(BUILD_DIR)/test_editor.o
+	@echo "RustyUI GTK renderer and embeddable editor compile independently of RustyRig"
 
 install: all
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
