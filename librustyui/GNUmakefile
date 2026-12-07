@@ -23,7 +23,7 @@ ifeq ($(shell $(PKG_CONFIG) --exists $(DEPS) && echo yes),)
 $(error RustyUI TUI requires development packages: $(DEPS))
 endif
 endif
-CORE_SOURCES := core/groups.c core/tree.c core/layout.c core/shape.c core/patchbay.c core/patchbay.group.c core/patchbay.blocks.c core/patchbay.trunk.c core/canvas.c core/form.c core/workspace.c core/theme.c core/confirm.c
+CORE_SOURCES := core/groups.c core/tree.c core/layout.c core/shape.c core/patchbay.c core/patchbay.history.c core/patchbay.group.c core/patchbay.blocks.c core/patchbay.trunk.c core/canvas.c core/form.c core/workspace.c core/theme.c core/confirm.c
 CURSES_SOURCES := tui/theme.palette.c tui/backend.curses.c tui/form.c tui/canvas.c tui/tui.c tui/tui.completion.c tui/tui.keys.c tui/tui.theme.c tui/tui.window.c vendor/libtermkey/termkey.c vendor/libtermkey/driver-csi.c vendor/libtermkey/driver-ti.c
 OBJECTS := $(addprefix $(BUILD_DIR)/,$(CORE_SOURCES:.c=.o))
 CURSES_OBJECTS := $(addprefix $(BUILD_DIR)/,$(CURSES_SOURCES:.c=.o))
