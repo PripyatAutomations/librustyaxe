@@ -177,6 +177,11 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
 /* Adapt the shared librustyui trunk snapshot to normal GTK graph nodes.
  * Caller retains both snapshot and ports through the draw/hit pass. */
 gboolean rr_gtk_graph_trunk_node(const rrui_trunk_block_t *trunk, rr_gtk_graph_node_t *node, rr_gtk_graph_port_t *ports, guint capacity);
+/* One reusable GTK properties dialog for either end of a paired trunk.
+ * Host owns persistence and handles the resulting value through its graph
+ * model; no RustyRig-specific code lives in the dialog. */
+gboolean rr_gtk_graph_trunk_label_edit(GtkWindow *parent, const char *label,
+                                       char output[RRS_PATCH_TRUNK_LABEL_MAX]);
 /* Draw a shape-independent block silhouette and reusable typed pins.
  * Shape helpers do not infer wiring or mutate processing/control state. */
 void rr_gtk_graph_shape_path(cairo_t *cr, rr_gtk_graph_shape_t shape, double x, double y, double width, double height);
