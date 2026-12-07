@@ -17,7 +17,7 @@ typedef enum {
    RRUI_PATCH_HYBRID = 2
 } rrui_patch_obstacle_t;
 typedef struct {
-   double grid, zoom, limit_x, limit_y, max_step_px;
+   double grid, snap_origin, zoom, limit_x, limit_y, max_step_px;
    double push_threshold;
    bool snap;
    rrui_patch_obstacle_t obstacles;
