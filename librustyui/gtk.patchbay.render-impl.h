@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-License-Identifier: MIT */
 /* RustyUI GTK3 patchbay renderer implementation. Include from EXACTLY ONE
  * translation unit per binary; declarations are in gtk.patchbay.render.h.
  *
