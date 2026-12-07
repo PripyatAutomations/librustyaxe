@@ -1,0 +1,38 @@
+name: GTK patchbay renderer portability
+
+on:
+  push:
+    paths:
+      - 'librustyui/gtk.patchbay.render.h'
+      - 'librustyui/gtk.patchbay.render-impl.h'
+      - 'librustyui/patchbay.wire.h'
+      - 'librustyui/gtk/**'
+      - 'librustyui/shape.h'
+      - 'librustyui/patchbay.style.h'
+      - '.github/workflows/gtk-patchbay-renderer.yml'
+  pull_request:
+    paths:
+      - 'librustyui/gtk.patchbay.render.h'
+      - 'librustyui/gtk.patchbay.render-impl.h'
+      - 'librustyui/patchbay.wire.h'
+      - 'librustyui/gtk/**'
+      - '.github/workflows/gtk-patchbay-renderer.yml'
+  workflow_dispatch:
+
+jobs:
+  standalone-gtk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GTK3 development headers
+        run: sudo apt-get update -qq && sudo apt-get install -y libgtk-3-dev
+      - name: Compile renderer without any RustyRig headers
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cc -std=gnu2x -Wall -Wextra -Wno-unused-parameter \
+             -I. $(pkg-config --cflags gtk+-3.0 pangocairo) \
+             -fsyntax-only librustyui/gtk/test_renderer.c
+          cc -std=gnu2x -Wall -Wextra -Wno-unused-parameter \
+             -I. $(pkg-config --cflags gtk+-3.0 pangocairo) \
+             -fsyntax-only librustyui/gtk/renderer.c
