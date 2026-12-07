@@ -86,12 +86,13 @@ static inline void rrui_gtk_patch_view_menu(GtkWidget *menu,
  * host owns the page model, permission checks, persistence and navigation. */
 typedef struct {
    char *name, *description, *background;
+   gboolean delete_requested; /* Confirmed deletion, never inferred from Cancel. */
 } rrui_gtk_patch_page_edit_result_t;
 static inline gboolean rrui_gtk_patch_page_edit_dialog(
       GtkWidget *owner, gboolean create,
       const char *current_name, const char *current_description,
       const char *saved_background,
-      guint maximum_name, guint maximum_description,
+      guint maximum_name, guint maximum_description, gboolean allow_delete,
       rrui_gtk_patch_page_edit_result_t *result) {
    if (!result) return FALSE;
    *result = (rrui_gtk_patch_page_edit_result_t){0};
@@ -101,6 +102,8 @@ static inline gboolean rrui_gtk_patch_page_edit_dialog(
       GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
       GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
       "_Cancel",GTK_RESPONSE_CANCEL,"_Save",GTK_RESPONSE_ACCEPT,NULL);
+   if (!create && allow_delete)
+      gtk_dialog_add_button(GTK_DIALOG(dialog), "_Delete Page", GTK_RESPONSE_REJECT);
    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
    gtk_container_set_border_width(GTK_CONTAINER(box),12);
    GtkWidget *name = gtk_entry_new();
@@ -123,9 +126,24 @@ static inline gboolean rrui_gtk_patch_page_edit_dialog(
    gtk_container_add(GTK_CONTAINER(
       gtk_dialog_get_content_area(GTK_DIALOG(dialog))),box);
    gtk_widget_show_all(dialog);
-   const gboolean accepted = gtk_dialog_run(GTK_DIALOG(dialog)) ==
-                             GTK_RESPONSE_ACCEPT;
-   if (accepted) {
+   const gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+   gboolean accepted = response == GTK_RESPONSE_ACCEPT;
+   if (response == GTK_RESPONSE_REJECT && !create && allow_delete) {
+      GtkWidget *confirm = gtk_message_dialog_new(
+         GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
+         GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE,
+         "Delete this patchbay page?");
+      gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(confirm),
+         "Its blocks will move to Page 1. Existing audio/control wires "
+         "and trunk pairs will be kept. If rehoming would break a connection, "
+         "deletion will be refused.");
+      gtk_dialog_add_buttons(GTK_DIALOG(confirm), "_Cancel", GTK_RESPONSE_CANCEL,
+                             "_Delete Page", GTK_RESPONSE_ACCEPT, NULL);
+      accepted = gtk_dialog_run(GTK_DIALOG(confirm)) == GTK_RESPONSE_ACCEPT;
+      result->delete_requested = accepted;
+      gtk_widget_destroy(confirm);
+   }
+   if (accepted && !result->delete_requested) {
       result->name = g_strdup(gtk_entry_get_text(GTK_ENTRY(name)));
       result->description = g_strdup(gtk_entry_get_text(GTK_ENTRY(description)));
       result->background = rrui_gtk_page_background_value(&background);
