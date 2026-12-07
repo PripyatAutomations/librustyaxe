@@ -54,7 +54,7 @@ bool rrui_patch_move_offset(const rrui_patch_view_t *view, double anchor_x, doub
 /* Selected graph positions are sampled at drag start; unselected nodes must
  * not constrain the group's translation. Each member moves by ONE delta. */
 typedef struct {
-   double x, y;
+   double x, y, width, height;
    bool selected;
 } rrui_patch_move_member_t;
 /* Clamp a proposed translation to workspace bounds without distorting the
