@@ -568,6 +568,10 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
       cairo_save(cr);
       cairo_set_source_rgba(cr, .52, .56, .61, .9);
       cairo_set_line_width(cr, 1.6);
+      /* cairo_arc() implicitly connects to the previous current point.
+       * A caption can leave that point near the top-left of a trunk,
+       * causing a spurious diagonal line into the SPARE jack. */
+      cairo_new_sub_path(cr);
       cairo_arc(cr, ox + p->x, oy + p->y, 6., 0., 2. * G_PI);
       cairo_stroke(cr);
       cairo_restore(cr);
