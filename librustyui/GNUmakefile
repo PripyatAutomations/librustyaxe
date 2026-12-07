@@ -111,6 +111,19 @@ uninstall:
 clean:
 	rm -rf "$(BUILD_DIR)"
 
+# Optional GTK3 renderer, deliberately separate from the GTK-free core.
+# `make -C librustyui gtk` builds librustyui-gtk without changing the
+# default core/TUI dependency graph. Install base headers first, then GTK.
+.PHONY: gtk gtk-install gtk-check
+gtk: $(REAL_LIB)
+	$(MAKE) -C gtk PREFIX="$(PREFIX)" LIBDIR="$(LIBDIR)" INCLUDEDIR="$(INCLUDEDIR)" VERSION="$(VERSION)" SOVERSION="$(SOVERSION)" all
+
+gtk-install: gtk
+	$(MAKE) -C gtk PREFIX="$(PREFIX)" LIBDIR="$(LIBDIR)" INCLUDEDIR="$(INCLUDEDIR)" VERSION="$(VERSION)" SOVERSION="$(SOVERSION)" DESTDIR="$(DESTDIR)" install
+
+gtk-check: $(REAL_LIB)
+	$(MAKE) -C gtk PREFIX="$(PREFIX)" LIBDIR="$(LIBDIR)" INCLUDEDIR="$(INCLUDEDIR)" VERSION="$(VERSION)" SOVERSION="$(SOVERSION)" check
+
 # Optional interactive backend feasibility probe; not part of normal tests.
 .PHONY: test-ncurses-rgb
 test-ncurses-rgb:
