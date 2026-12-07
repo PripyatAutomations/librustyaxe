@@ -166,12 +166,14 @@ bool rrui_patch_group_clamp(const rrui_patch_move_member_t *members, size_t coun
    bool any = false;
    for (size_t i = 0; i < count; i++) {
       if (!members[i].selected) continue;
-      if (!isfinite(members[i].x) || !isfinite(members[i].y)) return false;
+      if (!isfinite(members[i].x) || !isfinite(members[i].y) ||
+          !isfinite(members[i].width) || !isfinite(members[i].height) ||
+          members[i].width < 0. || members[i].height < 0.) return false;
       any = true;
       min_dx = fmax(min_dx, left - members[i].x);
       min_dy = fmax(min_dy, top - members[i].y);
-      max_dx = fmin(max_dx, right - members[i].x);
-      max_dy = fmin(max_dy, bottom - members[i].y);
+      max_dx = fmin(max_dx, right - (members[i].x + members[i].width));
+      max_dy = fmin(max_dy, bottom - (members[i].y + members[i].height));
    }
    if (!any || min_dx > max_dx || min_dy > max_dy) return false;
    *dx = fmax(min_dx, fmin(max_dx, *dx));
