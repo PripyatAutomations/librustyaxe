@@ -16,6 +16,7 @@
 #include <librustyui/patchbay.h>
 #include <librustyui/patchbay.group.h>
 #include <librustyui/gtk.patchbay.page.h>
+#include <librustyui/gtk.patchbay.controls.h>
 
 typedef struct rrui_gtk_patch_editor rrui_gtk_patch_editor_t;
 typedef enum {
@@ -238,16 +239,18 @@ static inline gboolean rrui_gtk_patch_editor_key(GtkWidget *canvas,
                                                   GdkEventKey *event,gpointer data) {
    (void)canvas;
    rrui_gtk_patch_editor_t *e=data;
-   if(event->keyval==GDK_KEY_Escape) {
-      e->marquee_active=FALSE;
-      rrui_patch_cancel(&e->drag);
-      rrui_gtk_patch_editor_drag_clear(e);
-      rrui_patch_selection_clear(&e->selection);
-   } else if((event->state&(GDK_CONTROL_MASK|GDK_SHIFT_MASK)) ==
-              (GDK_CONTROL_MASK|GDK_SHIFT_MASK) &&
-             (event->keyval==GDK_KEY_a || event->keyval==GDK_KEY_A)) {
-      rrui_gtk_patch_editor_select(e,RRUI_PATCH_SELECT_ALL);
-   } else return FALSE;
+   switch(rrui_gtk_patch_key_action(event)) {
+      case RRUI_GTK_PATCH_KEY_CANCEL:
+         e->marquee_active=FALSE;
+         rrui_patch_cancel(&e->drag);
+         rrui_gtk_patch_editor_drag_clear(e);
+         rrui_patch_selection_clear(&e->selection);
+         break;
+      case RRUI_GTK_PATCH_KEY_SELECT_ALL:
+         rrui_gtk_patch_editor_select(e,RRUI_PATCH_SELECT_ALL);
+         break;
+      default: return FALSE;
+   }
    rrui_gtk_patch_editor_redraw(e);
    return TRUE;
 }
