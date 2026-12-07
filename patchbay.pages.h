@@ -27,6 +27,8 @@ size_t rr_pages_count(const rr_pages_t *pages);
 bool rr_pages_at(const rr_pages_t *pages, size_t position, rr_page_info_t *out);
 /* Removing a page migrates any placements to page 1. */
 bool rr_pages_remove(rr_pages_t *pages, uint32_t id);
+/* Empty means no assigned nodes; do not confuse this with a hidden page. */
+bool rr_pages_page_empty(const rr_pages_t *pages, uint32_t id);
 /* Node IDs are opaque graph-owned stable IDs; all unassigned nodes live on 1. */
 bool rr_pages_move(rr_pages_t *pages, const char *node_id, uint32_t page_id);
 uint32_t rr_pages_node(const rr_pages_t *pages, const char *node_id);
