@@ -1,0 +1,220 @@
+/* SPDX-License-Identifier: MIT */
+#ifndef RRUI_GTK_PATCHBAY_CONTROLS_H
+#define RRUI_GTK_PATCHBAY_CONTROLS_H
+/* Shared patchbay GTK3 controls. Routing defines the interaction policy;
+ * an embedding program supplies callbacks for its graph authority. */
+#include <gtk/gtk.h>
+#include <math.h>
+#include <librustyui/patchbay.arrange.h>
+
+/* Discrete wheel zooms (as in Routing); smooth wheel pans. Shift pans
+ * horizontally, and Ctrl explicitly zooms for either input device. */
+typedef enum {
+   RRUI_GTK_PATCH_SCROLL_IGNORE = 0,
+   RRUI_GTK_PATCH_SCROLL_PAN,
+   RRUI_GTK_PATCH_SCROLL_ZOOM
+} rrui_gtk_patch_scroll_mode_t;
+typedef struct {
+   rrui_gtk_patch_scroll_mode_t mode;
+   double dx, dy, factor;
+} rrui_gtk_patch_scroll_t;
+static inline rrui_gtk_patch_scroll_t
+rrui_gtk_patch_scroll_parse(const GdkEventScroll *event) {
+   rrui_gtk_patch_scroll_t s = {0};
+   if (!event) return s;
+   switch (event->direction) {
+      case GDK_SCROLL_UP: s.dy = -1.; break;
+      case GDK_SCROLL_DOWN: s.dy = 1.; break;
+      case GDK_SCROLL_LEFT: s.dx = -1.; break;
+      case GDK_SCROLL_RIGHT: s.dx = 1.; break;
+      case GDK_SCROLL_SMOOTH:
+         s.dx = event->delta_x; s.dy = event->delta_y; break;
+      default: return s;
+   }
+   if (!isfinite(s.dx) || !isfinite(s.dy)) {
+      s.dx = s.dy = 0.;
+      return s;
+   }
+   if (!(event->state & GDK_CONTROL_MASK) &&
+       (event->direction == GDK_SCROLL_SMOOTH ||
+        (event->state & GDK_SHIFT_MASK) || s.dx != 0.)) {
+      s.mode = RRUI_GTK_PATCH_SCROLL_PAN;
+      if (event->state & GDK_SHIFT_MASK) {
+         s.dx += s.dy;
+         s.dy = 0.;
+      }
+   } else {
+      double step = s.dy ? -s.dy : -s.dx;
+      if (step) {
+         s.mode = RRUI_GTK_PATCH_SCROLL_ZOOM;
+         s.factor = pow(1.12, step);
+      }
+   }
+   return s;
+}
+static inline double rrui_gtk_patch_zoom_clamp(double value) {
+   return isfinite(value) ? fmax(.10, fmin(6., value)) : 1.;
+}
+static inline double rrui_gtk_patch_zoom_step(double current, int direction) {
+   return rrui_gtk_patch_zoom_clamp(current *
+      (direction > 0 ? 1.25 : direction < 0 ? 1. / 1.25 : 1.));
+}
+
+/* One menu hierarchy, captions and action IDs for both graph authorities.
+ * The action callback receives "rr-arrange-action" as an enum integer. */
+static inline void rrui_gtk_patch_arrange_menu(GtkWidget *menu,
+                                                GCallback action, gpointer user) {
+   static const struct {
+      const char *label;
+      rrui_patch_arrange_action_t value;
+   } entries[] = {
+      {"Left",RRUI_PATCH_ALIGN_LEFT},
+      {"Right",RRUI_PATCH_ALIGN_RIGHT},
+      {"Top",RRUI_PATCH_ALIGN_TOP},
+      {"Bottom",RRUI_PATCH_ALIGN_BOTTOM},
+      {"Horizontal Centers",RRUI_PATCH_ALIGN_HCENTER},
+      {"Vertical Centers",RRUI_PATCH_ALIGN_VCENTER},
+      {"Horizontally",RRUI_PATCH_DISTRIBUTE_HORIZONTAL},
+      {"Vertically",RRUI_PATCH_DISTRIBUTE_VERTICAL},
+      {"Compact Horizontally",RRUI_PATCH_PACK_HORIZONTAL},
+      {"Compact Vertically",RRUI_PATCH_PACK_VERTICAL}
+   };
+   static const char *sections[] = {"Align","Distribute","Arrange"};
+   static const guint cutoffs[] = {0,6,8,10};
+   for (guint section = 0; section < G_N_ELEMENTS(sections); section++) {
+      GtkWidget *parent = gtk_menu_item_new_with_label(sections[section]);
+      GtkWidget *sub = gtk_menu_new();
+      gtk_menu_item_set_submenu(GTK_MENU_ITEM(parent),sub);
+      for (guint i = cutoffs[section]; i < cutoffs[section+1]; i++) {
+         GtkWidget *entry = gtk_menu_item_new_with_label(entries[i].label);
+         g_object_set_data(G_OBJECT(entry),"rr-arrange-action",
+                           GINT_TO_POINTER(entries[i].value));
+         if (action) g_signal_connect(entry,"activate",action,user);
+         gtk_menu_shell_append(GTK_MENU_SHELL(sub),entry);
+      }
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),parent);
+   }
+}
+
+/* Routing's pin-color legend is the canonical one, including COS/serial.
+ * Never imply a COS detection is a transmit/PTT assertion. */
+static inline gboolean rrui_gtk_patch_legend_sample(GtkWidget *sample,
+                                                      cairo_t *cr, gpointer user) {
+   const guint index = GPOINTER_TO_UINT(user);
+   static const char *colors[] = {
+      "#57c7ed","#bb7aff","#f53333","#f5a645",
+      "#3dd661","#101214","#ffdf21"
+   };
+   if (index >= G_N_ELEMENTS(colors)) return FALSE;
+   double w = gtk_widget_get_allocated_width(sample);
+   double h = gtk_widget_get_allocated_height(sample);
+   GtkStyleContext *style = gtk_widget_get_style_context(sample);
+   gtk_render_background(style,cr,0,0,w,h);
+   GdkRGBA tint = {0};
+   if (!gdk_rgba_parse(&tint,colors[index])) return TRUE;
+   cairo_set_source_rgba(cr,tint.red,tint.green,tint.blue,1.);
+   if (index == 5) {
+      GdkRGBA ink = {0};
+      gtk_style_context_get_color(style,GTK_STATE_FLAG_NORMAL,&ink);
+      cairo_set_source_rgba(cr,ink.red,ink.green,ink.blue,.65);
+      cairo_set_line_width(cr,4.);
+      cairo_move_to(cr,7,h/2.); cairo_line_to(cr,w-7,h/2.);
+      cairo_stroke(cr);
+      cairo_set_source_rgba(cr,tint.red,tint.green,tint.blue,1.);
+   }
+   cairo_set_line_width(cr,3.);
+   cairo_move_to(cr,7,h/2.); cairo_line_to(cr,w-7,h/2.);
+   cairo_stroke(cr);
+   return TRUE;
+}
+static inline GtkWidget *rrui_gtk_patch_legend_new(void) {
+   static const char *names[] = {
+      "Blue · mono / left-channel PCM",
+      "Purple · right-channel PCM",
+      "Red · PTT control signal",
+      "Orange dashed · bypass / fallback",
+      "Green · effect / parameter control",
+      "Black dashed · local CAT / GPS serial binding",
+      "Yellow · COS (carrier or sync detected)"
+   };
+   GtkWidget *grid = gtk_grid_new();
+   gtk_container_set_border_width(GTK_CONTAINER(grid),14);
+   gtk_grid_set_row_spacing(GTK_GRID(grid),9);
+   gtk_grid_set_column_spacing(GTK_GRID(grid),12);
+   for (guint i = 0; i < G_N_ELEMENTS(names); i++) {
+      GtkWidget *sample = gtk_drawing_area_new();
+      gtk_widget_set_size_request(sample,46,22);
+      g_signal_connect(sample,"draw",
+                       G_CALLBACK(rrui_gtk_patch_legend_sample),GUINT_TO_POINTER(i));
+      gtk_widget_set_halign(sample,GTK_ALIGN_START);
+      GtkWidget *label = gtk_label_new(names[i]);
+      gtk_label_set_xalign(GTK_LABEL(label),0.);
+      gtk_grid_attach(GTK_GRID(grid),sample,0,i,1,1);
+      gtk_grid_attach(GTK_GRID(grid),label,1,i,1,1);
+   }
+   GtkWidget *hint = gtk_label_new(
+      "Chevron arrows show signal direction: inputs point into blocks, outputs point out.\n"
+      "COS is a logical receive detector, not PTT or TX state.\n"
+      "AM/FM and synchronized modes expose COS only when detection is available.");
+   gtk_label_set_xalign(GTK_LABEL(hint),0.);
+   gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
+   gtk_grid_attach(GTK_GRID(grid),hint,0,G_N_ELEMENTS(names),2,1);
+   return grid;
+}
+
+/* Same compact footer for both hosts. The parent chooses placement, but
+ * all widget creation and event wiring stays in RustyUI. */
+typedef struct {
+   GtkWidget *bar, *slider, *colors, *zoom_out, *zoom_in, *zoom_popup, *zoom_reset;
+} rrui_gtk_patch_zoom_bar_t;
+static inline rrui_gtk_patch_zoom_bar_t rrui_gtk_patch_zoom_bar_new(
+      double initial_zoom, GCallback step, GCallback reset,
+      GCallback changed, gpointer user) {
+   rrui_gtk_patch_zoom_bar_t z = {0};
+   z.bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL,3);
+   gtk_widget_set_halign(z.bar,GTK_ALIGN_END);
+   z.colors = gtk_menu_button_new();
+   gtk_button_set_label(GTK_BUTTON(z.colors),"Pin colors");
+   gtk_widget_set_tooltip_text(z.colors,
+      "Patchbay pin and wire color legend, including COS");
+   GtkWidget *colors_popover = gtk_popover_new(z.colors);
+   GtkWidget *legend = rrui_gtk_patch_legend_new();
+   gtk_container_add(GTK_CONTAINER(colors_popover),legend);
+   gtk_widget_show_all(legend);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(z.colors),colors_popover);
+   gtk_widget_set_size_request(z.colors,80,30);
+   gtk_box_pack_start(GTK_BOX(z.bar),z.colors,FALSE,FALSE,0);
+
+   z.zoom_out = gtk_button_new_from_icon_name("zoom-out-symbolic",GTK_ICON_SIZE_BUTTON);
+   z.zoom_in = gtk_button_new_from_icon_name("zoom-in-symbolic",GTK_ICON_SIZE_BUTTON);
+   z.zoom_popup = gtk_menu_button_new();
+   gtk_button_set_label(GTK_BUTTON(z.zoom_popup),"Zoom");
+   z.zoom_reset = gtk_button_new_with_label("100%");
+   GtkWidget *zoom_popover = gtk_popover_new(z.zoom_popup);
+   GtkWidget *pop_box = gtk_box_new(GTK_ORIENTATION_VERTICAL,8);
+   gtk_container_set_border_width(GTK_CONTAINER(pop_box),12);
+   z.slider = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL,.10,6.,.05);
+   gtk_widget_set_size_request(z.slider,230,44);
+   gtk_scale_set_draw_value(GTK_SCALE(z.slider),TRUE);
+   gtk_range_set_value(GTK_RANGE(z.slider),
+                       rrui_gtk_patch_zoom_clamp(initial_zoom));
+   gtk_box_pack_start(GTK_BOX(pop_box),z.slider,FALSE,FALSE,0);
+   gtk_container_add(GTK_CONTAINER(zoom_popover),pop_box);
+   gtk_widget_show_all(pop_box);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(z.zoom_popup),zoom_popover);
+
+   GtkWidget *buttons[] = {z.zoom_out,z.zoom_popup,z.zoom_in,z.zoom_reset};
+   for (guint i = 0; i < G_N_ELEMENTS(buttons); i++) {
+      gtk_widget_set_size_request(buttons[i],40,30);
+      gtk_box_pack_start(GTK_BOX(z.bar),buttons[i],FALSE,FALSE,0);
+   }
+   if (step) {
+      g_signal_connect(z.zoom_out,"clicked",step,GINT_TO_POINTER(-1));
+      g_signal_connect(z.zoom_in,"clicked",step,GINT_TO_POINTER(1));
+   }
+   if (reset) g_signal_connect(z.zoom_reset,"clicked",reset,user);
+   if (changed) g_signal_connect(z.slider,"value-changed",changed,user);
+   gtk_widget_set_tooltip_text(z.zoom_reset,"Reset zoom without moving blocks");
+   return z;
+}
+#endif
