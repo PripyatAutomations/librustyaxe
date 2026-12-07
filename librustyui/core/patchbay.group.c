@@ -1,0 +1,302 @@
+/* SPDX-License-Identifier: MIT */
+#include <librustyui/patchbay.group.h>
+#include <glib.h>
+#include <math.h>
+#include <string.h>
+/* Transactional collision propagation shared by all frontends. */
+bool rrui_patch_shove(rrui_patch_box_t *boxes, size_t count, double dx, double dy, double gap, double limit_x, double limit_y) {
+   if (!boxes || !count || count > 4096 || !isfinite(dx) || !isfinite(dy) || !isfinite(gap) || gap < 0. || !isfinite(limit_x) || !isfinite(limit_y) ||
+       limit_x <= 0. || limit_y <= 0.) {
+      return FALSE;
+   }
+   rrui_patch_box_t *work = g_memdup2(boxes, sizeof(*boxes) * count);
+   uint8_t *pending = g_new0(uint8_t, count);
+   size_t *queue = g_new(size_t, count * count);
+   size_t head = 0, tail = 0;
+   bool valid = TRUE;
+   /* Chosen dominant direction remains stable throughout a drag. This
+    * prevents alternating pushes and makes chained boxes move predictably. */
+   bool horizontal = fabs(dx) >= fabs(dy);
+   double sign = horizontal ? (dx < 0. ? -1. : 1.) : (dy < 0. ? -1. : 1.);
+   for (size_t i = 0; i < count; i++) {
+      if (work[i].hidden) {
+         continue;
+      }
+      if (!isfinite(work[i].x) || !isfinite(work[i].y) || !isfinite(work[i].w) || !isfinite(work[i].h) || work[i].w <= 0. || work[i].h <= 0.) {
+         valid = FALSE;
+         break;
+      }
+      if (work[i].selected) {
+         work[i].x += dx;
+         work[i].y += dy;
+         queue[tail++] = i;
+         pending[i] = 1;
+      }
+   }
+   size_t steps = 0;
+   while (valid && head < tail) {
+      if (++steps > count * count) {
+         valid = FALSE;
+         break;
+      }
+      size_t i = queue[head++];
+      pending[i] = 0;
+      const rrui_patch_box_t a = work[i];
+      if (a.x < 0. || a.y < 0. || a.x + a.w > limit_x || a.y + a.h > limit_y) {
+         valid = FALSE;
+         break;
+      }
+      for (size_t j = 0; j < count; j++) {
+         rrui_patch_box_t *b = &work[j];
+         if (i == j || b->hidden) {
+            continue;
+         }
+         /* A selected group is rigid; selected-to-selected overlap is
+          * preexisting geometry, not a reason to move either member. */
+         if (a.selected && b->selected) {
+            continue;
+         }
+         if (a.x >= b->x + b->w || a.x + a.w <= b->x || a.y >= b->y + b->h || a.y + a.h <= b->y) {
+            continue;
+         }
+         if (b->selected) {
+            valid = FALSE;
+            break;
+         }
+         /* Move every obstructing neighbor by the same incremental
+          * displacement, preserving the space between consecutive blocks.
+          * Never teleport a neighbor to the far side of the dragged one. */
+         double coord = horizontal ? b->x + dx : b->y + dy;
+         const double clear = horizontal ? (sign > 0. ? a.x + a.w + gap : a.x - b->w - gap) : (sign > 0. ? a.y + a.h + gap : a.y - b->h - gap);
+         if (horizontal) {
+            if (sign > 0.) {
+               coord = MAX(coord, clear);
+            } else {
+               coord = MIN(coord, clear);
+            }
+            if (sign > 0. && coord <= b->x) {
+               continue;
+            }
+            if (sign < 0. && coord >= b->x) {
+               continue;
+            }
+            b->x = coord;
+         } else {
+            if (sign > 0.) {
+               coord = MAX(coord, clear);
+            } else {
+               coord = MIN(coord, clear);
+            }
+            if (sign > 0. && coord <= b->y) {
+               continue;
+            }
+            if (sign < 0. && coord >= b->y) {
+               continue;
+            }
+            b->y = coord;
+         }
+         /* A node can be queued more than once as another branch of a
+          * shove reaches it; keep queue bounded with a pending set. */
+         if (!pending[j]) {
+            if (tail >= count * count) {
+               valid = FALSE;
+               break;
+            }
+            queue[tail++] = j;
+            pending[j] = 1;
+         }
+      }
+   }
+   if (valid) {
+      for (size_t i = 0; i < count; i++) {
+         const rrui_patch_box_t *b = &work[i];
+         if (!b->hidden && (b->x < 0. || b->y < 0. || b->x + b->w > limit_x || b->y + b->h > limit_y)) {
+            valid = FALSE;
+            break;
+         }
+      }
+   }
+   if (valid) {
+      memcpy(boxes, work, sizeof(*boxes) * count);
+   }
+   g_free(work);
+   g_free(pending);
+   g_free(queue);
+   return valid;
+}
+
+struct rrui_patch_group {
+   rrui_patch_box_t *origin, *current;
+   size_t count;
+   double press_x, press_y, anchor_x, anchor_y;
+   double last_dx, last_dy, push_pressure, push_target_x, push_target_y;
+   int glide_side;
+   int64_t blocked_since_us;
+   bool moved;
+};
+static double clampd(double v, double lo, double hi) {
+   return fmin(fmax(v, lo), hi);
+}
+static bool overlap(const rrui_patch_box_t *a, const rrui_patch_box_t *b) {
+   return a->x < b->x + b->w && a->x + a->w > b->x &&
+          a->y < b->y + b->h && a->y + a->h > b->y;
+}
+rrui_patch_group_t *rrui_patch_group_begin(const rrui_patch_box_t *boxes,
+                                            size_t count, size_t anchor,
+                                            double px, double py) {
+   if (!boxes || !count || count > 4096 || anchor >= count ||
+       !boxes[anchor].selected || !isfinite(px) || !isfinite(py)) return NULL;
+   rrui_patch_group_t *g = g_new0(rrui_patch_group_t, 1);
+   g->origin = g_memdup2(boxes, count * sizeof(*boxes));
+   g->current = g_memdup2(boxes, count * sizeof(*boxes));
+   g->count = count;
+   g->anchor_x = boxes[anchor].x;
+   g->anchor_y = boxes[anchor].y;
+   g->press_x = px;
+   g->press_y = py;
+   return g;
+}
+void rrui_patch_group_free(rrui_patch_group_t *g) {
+   if (!g) return;
+   g_free(g->origin);
+   g_free(g->current);
+   g_free(g);
+}
+size_t rrui_patch_group_count(const rrui_patch_group_t *g) {
+   return g ? g->count : 0;
+}
+bool rrui_patch_group_moved(const rrui_patch_group_t *g) {
+   return g && g->moved;
+}
+bool rrui_patch_group_position(const rrui_patch_group_t *g, size_t i,
+                               double *x, double *y, bool *changed) {
+   if (!g || i >= g->count) return false;
+   if (x) *x = g->current[i].x;
+   if (y) *y = g->current[i].y;
+   if (changed) *changed =
+      g->current[i].x != g->origin[i].x || g->current[i].y != g->origin[i].y;
+   return true;
+}
+static bool clear_offset(const rrui_patch_group_t *g,double dx,double dy) {
+   for (size_t i = 0; i < g->count; i++) {
+      if (!g->origin[i].selected || g->origin[i].hidden) continue;
+      rrui_patch_box_t a = g->origin[i];
+      a.x += dx; a.y += dy;
+      for (size_t j = 0; j < g->count; j++) {
+         if (j == i || g->origin[j].selected || g->origin[j].hidden) continue;
+         if (overlap(&a, &g->current[j]) &&
+             !overlap(&g->current[i], &g->current[j])) return false;
+      }
+   }
+   return true;
+}
+bool rrui_patch_group_motion(rrui_patch_group_t *g, double px, double py,
+                             bool disable_snap, int64_t now,
+                             const rrui_patch_group_policy_t *p) {
+   if (!g || !p || !isfinite(px) || !isfinite(py) ||
+       !isfinite(p->limit_x) || !isfinite(p->limit_y) ||
+       p->limit_x <= 0. || p->limit_y <= 0.) return false;
+   if (!g->moved && hypot(px - g->press_x, py - g->press_y) <= 3.) return true;
+   double dx = px - g->press_x, dy = py - g->press_y;
+   if (p->snap && !disable_snap && p->grid > 0. && isfinite(p->grid)) {
+      dx = round((g->anchor_x + dx) / p->grid) * p->grid - g->anchor_x;
+      dy = round((g->anchor_y + dy) / p->grid) * p->grid - g->anchor_y;
+   }
+   double minx = -G_MAXDOUBLE, miny = -G_MAXDOUBLE;
+   double maxx = G_MAXDOUBLE, maxy = G_MAXDOUBLE;
+   for (size_t i = 0; i < g->count; i++) {
+      rrui_patch_box_t b = g->origin[i];
+      if (!b.selected || b.hidden) continue;
+      minx = fmax(minx, -b.x); miny = fmax(miny, -b.y);
+      maxx = fmin(maxx, p->limit_x - b.x - b.w);
+      maxy = fmin(maxy, p->limit_y - b.y - b.h);
+   }
+   if (minx > maxx || miny > maxy) return false;
+   dx = clampd(dx, minx, maxx);
+   dy = clampd(dy, miny, maxy);
+   double step = (p->max_step_px > 0. ? p->max_step_px : 24.) /
+                 fmax(.5, p->zoom > 0. ? p->zoom : 1.);
+   double target_dx = dx, target_dy = dy;
+   dx = g->last_dx + clampd(dx - g->last_dx, -step, step);
+   dy = g->last_dy + clampd(dy - g->last_dy, -step, step);
+   bool shoved = false;
+   if (!clear_offset(g, dx, dy)) {
+      if (!g->blocked_since_us) g->blocked_since_us = now ? now : 1;
+      double sx = dx - g->last_dx, sy = dy - g->last_dy;
+      double tx = target_dx - g->push_target_x;
+      double ty = target_dy - g->push_target_y;
+      double forward = fmax(0., fabs(sx) >= fabs(sy) ?
+         tx * sx / (fabs(sx) + .001) : ty * sy / (fabs(sy) + .001));
+      g->push_target_x = target_dx;
+      g->push_target_y = target_dy;
+      if (p->obstacles != RRUI_PATCH_AVOID) g->push_pressure += fmin(8., forward);
+      bool push = (p->obstacles == RRUI_PATCH_SHOVE && g->push_pressure >= 12.) ||
+         (p->obstacles == RRUI_PATCH_HYBRID &&
+          g->push_pressure >= (p->push_threshold > 0. ? p->push_threshold : 28.) &&
+          now - g->blocked_since_us >= (p->hybrid_delay_us > 0 ? p->hybrid_delay_us : 500000));
+      if (push) {
+         rrui_patch_box_t *work = g_memdup2(g->current, g->count * sizeof(*work));
+         shoved = rrui_patch_shove(work, g->count, dx - g->last_dx,
+                                   dy - g->last_dy, 0., p->limit_x, p->limit_y);
+         if (shoved) {
+            for (size_t i = 0; i < g->count; i++) {
+               if (!g->origin[i].selected) g->current[i] = work[i];
+            }
+         } else {
+            dx = g->last_dx; dy = g->last_dy;
+         }
+         g_free(work);
+      } else if (fabs(sx) > .5 && clear_offset(g, dx, g->last_dy)) {
+         dy = g->last_dy;
+      } else if (fabs(sy) > .5 &&
+                 (!g->glide_side || sy * g->glide_side >= 0.) &&
+                 clear_offset(g, g->last_dx, dy)) {
+         dx = g->last_dx;
+      } else {
+         int side = g->glide_side;
+         if (!side) side = g->glide_side = target_dy < g->last_dy ? -1 : 1;
+         double nudge = fmin(step, fmax(8., fabs(sx) + fabs(sy)));
+         if (clear_offset(g, g->last_dx, g->last_dy + side * nudge)) {
+            dx = g->last_dx; dy = g->last_dy + side * nudge;
+         } else if (clear_offset(g, g->last_dx + side * nudge, g->last_dy)) {
+            dx = g->last_dx + side * nudge; dy = g->last_dy;
+         } else if (clear_offset(g, g->last_dx, g->last_dy - side * nudge)) {
+            dx = g->last_dx; dy = g->last_dy - side * nudge; g->glide_side = -side;
+         } else {
+            dx = g->last_dx; dy = g->last_dy;
+         }
+      }
+   } else {
+      g->push_pressure = 0.;
+      g->blocked_since_us = 0;
+      g->push_target_x = target_dx;
+      g->push_target_y = target_dy;
+      if (fabs(target_dx - dx) < step && fabs(target_dy - dy) < step)
+         g->glide_side = 0;
+   }
+   if (!shoved && !clear_offset(g, dx, dy)) {
+      dx = g->last_dx; dy = g->last_dy;
+   }
+   dx = clampd(dx, minx, maxx); dy = clampd(dy, miny, maxy);
+   g->last_dx = dx; g->last_dy = dy;
+   for (size_t i = 0; i < g->count; i++) {
+      if (!g->origin[i].selected) continue;
+      g->current[i].x = g->origin[i].x + dx;
+      g->current[i].y = g->origin[i].y + dy;
+   }
+   /* Restore displaced neighbors when the drag clears their original home. */
+   for (size_t i = 0; i < g->count; i++) {
+      if (g->origin[i].selected || g->origin[i].hidden ||
+          (g->current[i].x == g->origin[i].x &&
+           g->current[i].y == g->origin[i].y)) continue;
+      rrui_patch_box_t candidate = g->origin[i];
+      bool clear = true;
+      for (size_t j = 0; j < g->count; j++) {
+         if (i != j && !g->current[j].hidden &&
+             overlap(&candidate, &g->current[j])) { clear = false; break; }
+      }
+      if (clear) g->current[i] = g->origin[i];
+   }
+   g->moved = true;
+   return true;
+}
