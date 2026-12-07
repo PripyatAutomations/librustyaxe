@@ -22,7 +22,8 @@ bool rrs_script_block_attach(rrs_patch_graph_t *graph,const char *id,
 }
 bool rrs_script_block_receive(rrs_script_block_t *block,
                               const rrs_patch_link_t *link,rrs_patch_value_t value) {
-   if(!block||!link||!value.valid||!value.data)return false;
+   if(!block||!link||!value.valid||!value.data ||
+      strcmp(link->to,rrs_script_block_id(block)))return false;
    rrs_script_pin_t pin={0};
    bool found=false;
    for(size_t i=0;i<rrs_script_block_pin_count(block);i++){
