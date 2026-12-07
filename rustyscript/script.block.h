@@ -22,6 +22,7 @@ typedef void (*rrs_script_block_output_fn)(const char *instance, const char *pin
 rrs_script_block_t *rrs_script_block_new(const char *instance, const char *source,
                                        rrs_script_block_output_fn output, void *user);
 void rrs_script_block_free(rrs_script_block_t *block);
+const char *rrs_script_block_id(const rrs_script_block_t *block);
 size_t rrs_script_block_pin_count(const rrs_script_block_t *block);
 bool rrs_script_block_pin(const rrs_script_block_t *block, size_t index, rrs_script_pin_t *pin);
 bool rrs_script_block_input(rrs_script_block_t *block, const char *pin, const rrs_value_t *value);
