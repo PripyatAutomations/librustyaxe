@@ -34,6 +34,43 @@ viewport state. `rrui_gtk_patch_editor_resize(...)` updates content bounds
 and `rrui_gtk_patch_editor_redraw(...)` schedules refresh after backend
 changes.
 
+## Shared GTK graph renderer
+
+The real GTK graph renderer now **lives in RustyUI**, not in the RustyRig
+client repository:
+
+- `gtk.patchbay.render.h` — shared graph node/port/edge types, painter,
+  hit-testing, rackbay faces, typed pin labels, cable highlights, layout and
+  shove API
+- `gtk.patchbay.render-impl.h` — the implementation, compilable in one
+  translation unit of any GTK3 application (no RustyRig header or config
+  dependency)
+- `patchbay.wire.h` — wire curves, sag, endpoints and hit-testing geometry
+- `gtk/renderer.c` and `gtk/GNUmakefile` — optional shared
+  `librustyui-gtk.so` build so applications need not compile the renderer
+
+Build the optional renderer with:
+
+```sh
+make -C librustyui WITH_CURSES=false all
+make -C librustyui gtk
+# after installing the core and headers: make -C librustyui gtk-install
+# consuming app: pkg-config --cflags --libs librustyui-gtk
+```
+
+A host's draw callback can call
+`rr_gtk_graph_draw(cr, nodes, count, edges, edge_count)` on its translated
+canvas. Shapes, sockets and wire endpoints are the same on local and remote
+hosts; app-specific blocks must construct the common view structures.
+Appearance is set explicitly with `rr_gtk_graph_set_appearance(style, detail)`
+rather than reading another application's configuration singleton. The
+header-only implementation is an alternative to linking `librustyui-gtk`;
+**do not use both**, or you will get duplicate symbols.
+
+The renderer sources were moved with their existing **GPL-2.0-only**
+licensing; the GTK-free RustyUI core retains its own licensing. Embedders
+must respect the renderer's license separately.
+
 The GTK adapter uses the common `librustyui/patchbay.h` gesture/view
 engine and `librustyui/gtk.patchbay.page.h` menu/page-color controls.
 Selection filter semantics and page appearance are shared between client and
@@ -48,14 +85,17 @@ sent through script VMs.
 This is a reusable **embedding/API foundation**, not yet feature-parity with
 RustyRig's large, established GTK editors. The generic controller supports
 canvas rendering callbacks, viewport, zoom/scroll, selection filters, block
-drag dispatch, right-click and long-press menus. It does **not yet** render
-all port/wire types itself, serialize pages, own undo/redo, or expose every
+drag dispatch, right-click and long-press menus. It has the shared graph renderer available to host draw callbacks but does
+**not yet** automatically assemble typed graph snapshots, serialize pages,
+own undo/redo, or expose every
 RustyRig menu and multi-block editing feature. Existing
 `gtk.audio-routing.c` and `gtk.server-routing.c` have not yet been replaced
 by instances of this new widget: they still contain substantial duplicated
-code. The next migration is to move the common renderer and hit-test
-implementation out of `rustyrig-fw/rrclient/gtk/gtk.graph.c` into RustyUI,
-then replace both host canvas controllers with one instantiation each.
+code. The **renderer migration is now complete**: `rustyrig-fw/rrclient/gtk/gtk.graph.c`
+and its header are thin compatibility wrappers around the RustyUI
+implementation. The next phase is to replace the two host-specific canvas
+controllers with one instance of the embedded editor each, moving their
+remaining gestures, flow/pages, context actions and editing/undo into RustyUI.
 
 Do not tell downstream embedders that renderer or scripting are automatically
 provided until those remaining pieces are migrated. Native GTK compile tests
