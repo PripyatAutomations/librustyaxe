@@ -12,6 +12,7 @@
 #include <librustyui/patchbay.wire.h>
 #include <librustyui/patchbay.style.h>
 #include <librustyui/shape.h>
+#include <librustyui/patchbay.group.h>
 #include <pango/pangocairo.h>
 #include <math.h>
 #include <string.h>
@@ -2209,125 +2210,28 @@ void rr_gtk_graph_auto_layout(rr_gtk_graph_node_t *nodes, guint count, const rr_
 /* Geometric shove, without touching graph wiring or persistent positions.
  * Candidate boxes are private until all collisions and bounds are solved.
  * Propagation is directional: only unselected neighbors move. */
-gboolean rr_gtk_graph_shove(rr_gtk_graph_shove_box_t *boxes, guint count, double dx, double dy, double gap, double limit_x, double limit_y) {
-   if (!boxes || !count || count > 4096 || !isfinite(dx) || !isfinite(dy) || !isfinite(gap) || gap < 0. || !isfinite(limit_x) || !isfinite(limit_y) ||
-       limit_x <= 0. || limit_y <= 0.) {
-      return FALSE;
-   }
-   rr_gtk_graph_shove_box_t *work = g_memdup2(boxes, sizeof(*boxes) * count);
-   guint8 *pending = g_new0(guint8, count);
-   guint *queue = g_new(guint, count * count);
-   guint head = 0, tail = 0;
-   gboolean valid = TRUE;
-   /* Chosen dominant direction remains stable throughout a drag. This
-    * prevents alternating pushes and makes chained boxes move predictably. */
-   gboolean horizontal = fabs(dx) >= fabs(dy);
-   double sign = horizontal ? (dx < 0. ? -1. : 1.) : (dy < 0. ? -1. : 1.);
+gboolean rr_gtk_graph_shove(rr_gtk_graph_shove_box_t *boxes, guint count,
+                            double dx, double dy, double gap,
+                            double limit_x, double limit_y) {
+   if (!boxes || !count || count > 4096) return FALSE;
+   rrui_patch_box_t *copy = g_new(rrui_patch_box_t, count);
    for (guint i = 0; i < count; i++) {
-      if (work[i].hidden) {
-         continue;
-      }
-      if (!isfinite(work[i].x) || !isfinite(work[i].y) || !isfinite(work[i].w) || !isfinite(work[i].h) || work[i].w <= 0. || work[i].h <= 0.) {
-         valid = FALSE;
-         break;
-      }
-      if (work[i].selected) {
-         work[i].x += dx;
-         work[i].y += dy;
-         queue[tail++] = i;
-         pending[i] = 1;
-      }
+      copy[i] = (rrui_patch_box_t) {
+         .x = boxes[i].x, .y = boxes[i].y,
+         .w = boxes[i].w, .h = boxes[i].h,
+         .selected = boxes[i].selected, .hidden = boxes[i].hidden
+      };
    }
-   guint steps = 0;
-   while (valid && head < tail) {
-      if (++steps > count * count) {
-         valid = FALSE;
-         break;
-      }
-      guint i = queue[head++];
-      pending[i] = 0;
-      const rr_gtk_graph_shove_box_t a = work[i];
-      if (a.x < 0. || a.y < 0. || a.x + a.w > limit_x || a.y + a.h > limit_y) {
-         valid = FALSE;
-         break;
-      }
-      for (guint j = 0; j < count; j++) {
-         rr_gtk_graph_shove_box_t *b = &work[j];
-         if (i == j || b->hidden) {
-            continue;
-         }
-         /* A selected group is rigid; selected-to-selected overlap is
-          * preexisting geometry, not a reason to move either member. */
-         if (a.selected && b->selected) {
-            continue;
-         }
-         if (a.x >= b->x + b->w || a.x + a.w <= b->x || a.y >= b->y + b->h || a.y + a.h <= b->y) {
-            continue;
-         }
-         if (b->selected) {
-            valid = FALSE;
-            break;
-         }
-         /* Move every obstructing neighbor by the same incremental
-          * displacement, preserving the space between consecutive blocks.
-          * Never teleport a neighbor to the far side of the dragged one. */
-         double coord = horizontal ? b->x + dx : b->y + dy;
-         const double clear = horizontal ? (sign > 0. ? a.x + a.w + gap : a.x - b->w - gap) : (sign > 0. ? a.y + a.h + gap : a.y - b->h - gap);
-         if (horizontal) {
-            if (sign > 0.) {
-               coord = MAX(coord, clear);
-            } else {
-               coord = MIN(coord, clear);
-            }
-            if (sign > 0. && coord <= b->x) {
-               continue;
-            }
-            if (sign < 0. && coord >= b->x) {
-               continue;
-            }
-            b->x = coord;
-         } else {
-            if (sign > 0.) {
-               coord = MAX(coord, clear);
-            } else {
-               coord = MIN(coord, clear);
-            }
-            if (sign > 0. && coord <= b->y) {
-               continue;
-            }
-            if (sign < 0. && coord >= b->y) {
-               continue;
-            }
-            b->y = coord;
-         }
-         /* A node can be queued more than once as another branch of a
-          * shove reaches it; keep queue bounded with a pending set. */
-         if (!pending[j]) {
-            if (tail >= count * count) {
-               valid = FALSE;
-               break;
-            }
-            queue[tail++] = j;
-            pending[j] = 1;
-         }
-      }
-   }
-   if (valid) {
+   const gboolean ok = rrui_patch_shove(copy, count, dx, dy, gap,
+                                        limit_x, limit_y);
+   if (ok) {
       for (guint i = 0; i < count; i++) {
-         const rr_gtk_graph_shove_box_t *b = &work[i];
-         if (!b->hidden && (b->x < 0. || b->y < 0. || b->x + b->w > limit_x || b->y + b->h > limit_y)) {
-            valid = FALSE;
-            break;
-         }
+         boxes[i].x = copy[i].x;
+         boxes[i].y = copy[i].y;
       }
    }
-   if (valid) {
-      memcpy(boxes, work, sizeof(*boxes) * count);
-   }
-   g_free(work);
-   g_free(pending);
-   g_free(queue);
-   return valid;
+   g_free(copy);
+   return ok;
 }
 
 #endif /* RRUI_GTK_PATCHBAY_RENDER_IMPL_H */
