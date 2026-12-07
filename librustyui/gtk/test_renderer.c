@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-License-Identifier: MIT */
 /* Compile this as a standalone TU with GTK3 headers but no RustyRig headers.
  * A separate GTK program should be able to use exactly this API. */
 #include <librustyui/gtk.patchbay.render-impl.h>
