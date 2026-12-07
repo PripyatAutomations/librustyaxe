@@ -54,6 +54,20 @@ bool rrui_patch_move_offset(const rrui_patch_view_t *view, double anchor_x, doub
 /* Return a compatible directed cable pair without changing topology.
  * Application graph validation (including feedback) is still mandatory. */
 bool rrui_patch_wire_compatible(unsigned source_type, bool source_output, unsigned target_type, bool target_output);
+/* Common canvas Select submenu semantics. A host snapshots all visible and
+ * inactive nodes, and passes a previous selection state before applying
+ * the returned selection in a single batch. */
+typedef enum {
+   RRUI_PATCH_SELECT_ALL,
+   RRUI_PATCH_SELECT_NONE,
+   RRUI_PATCH_SELECT_INVERT,
+   RRUI_PATCH_SELECT_DISCONNECTED,
+   RRUI_PATCH_SELECT_INACTIVE
+} rrui_patch_select_mode_t;
+typedef struct {
+   bool visible, selected, connected, inactive;
+} rrui_patch_select_item_t;
+bool rrui_patch_select_match(rrui_patch_select_mode_t mode, rrui_patch_select_item_t item);
 void rrui_patch_selection_clear(rrui_patch_selection_t *selection);
 bool rrui_patch_selection_has(const rrui_patch_selection_t *selection, const char *id);
 bool rrui_patch_selection_set(rrui_patch_selection_t *selection, const char *id, bool selected);
