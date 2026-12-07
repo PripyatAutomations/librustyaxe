@@ -51,7 +51,9 @@ static bool same_value(rrs_type_t type,const rrs_value_t *a,const rrs_value_t *b
    if (!a || !b) return a==b;
    if(type==RRS_BOOL)return rrs_value_bool(a)==rrs_value_bool(b);
    if(type==RRS_INT)return rrs_value_int(a)==rrs_value_int(b);
-   return rrs_value_float(a)==rrs_value_float(b);
+   double x=rrs_value_type(a)==RRS_INT?(double)rrs_value_int(a):rrs_value_float(a);
+   double y=rrs_value_type(b)==RRS_INT?(double)rrs_value_int(b):rrs_value_float(b);
+   return x==y;
 }
 static rrs_value_t *pin_declare(rrs_vm_t *vm,int argc,const rrs_value_t *const argv[],void *user) {
    rrs_script_block_t *b=user;
@@ -105,7 +107,8 @@ static rrs_value_t *pin_write(rrs_vm_t *vm,int argc,const rrs_value_t *const arg
    if (++b->budget > 256) {
       rrs_vm_raise(vm,"Script block output budget exceeded");return NULL;
    }
-   rrs_value_t *next=rrs_value_copy(argv[1]);
+   rrs_value_t *next=pin->type==RRS_FLOAT && rrs_value_type(argv[1])==RRS_INT
+      ? rrs_floating((double)rrs_value_int(argv[1])) : rrs_value_copy(argv[1]);
    if (!next){rrs_vm_raise(vm,"Script block allocation failed");return NULL;}
    rrs_value_free(pin->value);pin->value=next;
    if (b->output) b->output(b->id,pin->name,pin->value,b->user);
@@ -138,6 +141,7 @@ void rrs_script_block_free(rrs_script_block_t *b) {
    for(size_t i=0;i<b->count;i++)rrs_value_free(b->pins[i].value);
    free(b);
 }
+const char *rrs_script_block_id(const rrs_script_block_t *b){return b?b->id:NULL;}
 size_t rrs_script_block_pin_count(const rrs_script_block_t *b){return b?b->count:0;}
 bool rrs_script_block_pin(const rrs_script_block_t *b,size_t index,rrs_script_pin_t *out){
    if(!b||!out||index>=b->count)return false;
@@ -157,7 +161,8 @@ bool rrs_script_block_input(rrs_script_block_t *b,const char *name,const rrs_val
    if(!pin || pin->direction!=RRS_SCRIPT_PIN_INPUT || !type_matches(pin->type,value) ||
       b->dispatching)return false;
    if(same_value(pin->type,pin->value,value))return true;
-   rrs_value_t *snapshot=rrs_value_copy(value);
+   rrs_value_t *snapshot=pin->type==RRS_FLOAT && rrs_value_type(value)==RRS_INT
+      ? rrs_floating((double)rrs_value_int(value)) : rrs_value_copy(value);
    if(!snapshot)return false;
    rrs_value_t *event=rrs_dictionary();
    rrs_value_t *pinname=rrs_string(name);
