@@ -84,9 +84,12 @@ client repository:
 - `gtk.patchbay.render-impl.h` — the implementation, compilable in one
   translation unit of any GTK3 application (no RustyRig header or config
   dependency)
-- `gtk.patchbay.controls.h` — one GTK3 Arrange/Distribute menu, one
-  styled pin legend and zoom footer, and Routing's wheel/trackpad
-  policy for both local and server canvases
+- `gtk.patchbay.controls.h` — one GTK3 Arrange/Distribute menu,
+  styled pin legend and zoom footer, Routing's wheel/trackpad policy,
+  Wires/Highlight/Duplicate and Send to Page menus, movement settings,
+  and keyboard shortcut decoding for local, remote and embedded editors
+- `gtk.patchbay.page.h` — shared page selector and properties dialog
+  with optional name, description and background color
 - `patchbay.group.h` — GTK-independent grouped drag, obstacle avoidance,
   hybrid/shove movement and transactional collision propagation. Routing is
   the behavioral baseline; both RustyRig editors now call this same engine
@@ -167,9 +170,13 @@ and its header are thin compatibility wrappers around the RustyUI
 implementation. **The grouped movement engine, marquee geometry and
 autopan math are now shared** and used in the RustyRig host canvases.
 The full widget migration is not finished: replace the two host-specific
-canvas controllers with embedded-editor instances and migrate flow/page
-controllers, context actions and undo/redo into RustyUI before claiming
-full parity.
+canvas event controllers with embedded-editor instances and migrate flow
+controllers, graph-specific property actions, annotation event handling
+and undo/redo into RustyUI before claiming full parity. The page and wire
+context menus, Arrange menus, movement settings, page properties form,
+zoom footer, pin legend, pointer-wheel behavior and keyboard shortcut
+decoding already share GTK builders. Only graph authority adapters should
+own permissions, typed graph edits, server revisions and persistence.
 
 Do not tell downstream embedders that renderer or scripting are automatically
 provided until those remaining pieces are migrated. Native GTK compile tests
