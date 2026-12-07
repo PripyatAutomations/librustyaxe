@@ -15,7 +15,9 @@ int main(void) {
    assert(rr_pages_add(p, &transmit) && transmit == 3);
    assert(rr_pages_update(p, effects, "DSP", "Resamplers and digital modems"));
    assert(rr_pages_update(p, transmit, "TX", "Transmit signal chain"));
+   assert(rr_pages_page_empty(p, effects));
    assert(rr_pages_move(p, "proc.utility.1", effects));
+   assert(!rr_pages_page_empty(p, effects));
    assert(rr_pages_move(p, "trunk.1.A", effects));
    assert(rr_pages_move(p, "trunk.1.B", transmit));
    assert(rr_pages_wire_allowed(p, "proc.utility.1", "trunk.1.A"));
@@ -32,6 +34,7 @@ int main(void) {
    assert(!rr_pages_wire_allowed(q, "proc.utility.1", "trunk.1.B"));
    assert(rr_pages_get(q, transmit, &info) && !strcmp(info.description, "Transmit signal chain"));
    rr_pages_free(p);
+   assert(!rr_pages_page_empty(q, effects));
    assert(rr_pages_remove(q, effects));
    assert(rr_pages_node(q, "proc.utility.1") == 1);
    assert(!rr_pages_remove(q, 1));
