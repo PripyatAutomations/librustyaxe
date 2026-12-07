@@ -122,6 +122,27 @@ bool rrs_patch_trunk_is_a(const rrs_patch_graph_t *g, const char *id) {
    size_t i = node_index(g, id);
    return i != SIZE_MAX && peer_index(g, i) != SIZE_MAX && i < peer_index(g, i);
 }
+/* Pair metadata lives in both endpoint snapshots, never on the physical
+ * inter-page cable; editing either end updates both and bumps revision. */
+const char *rrs_patch_trunk_label(const rrs_patch_graph_t *g, const char *id) {
+   size_t i = node_index(g, id);
+   return i != SIZE_MAX && peer_index(g, i) != SIZE_MAX ? g->node[i].trunk_label : NULL;
+}
+bool rrs_patch_trunk_set_label(rrs_patch_graph_t *g, const char *id, const char *label) {
+   size_t i = node_index(g, id);
+   if (i == SIZE_MAX || !label) return false;
+   size_t j = peer_index(g, i);
+   if (j == SIZE_MAX) return false;
+   size_t len = strlen(label);
+   if (len >= RRS_PATCH_TRUNK_LABEL_MAX) return false;
+   for (size_t k = 0; k < len; k++)
+      if ((unsigned char)label[k] < 32 || (unsigned char)label[k] == 127) return false;
+   if (!strcmp(g->node[i].trunk_label, label) && !strcmp(g->node[j].trunk_label, label)) return true;
+   strcpy(g->node[i].trunk_label, label);
+   strcpy(g->node[j].trunk_label, label);
+   g->revision++;
+   return true;
+}
 bool rrs_patch_trunk_pin_label(const rrs_patch_graph_t *g, const char *id, const char *pin, char label[6]) {
    size_t i = node_index(g, id);
    if (!label || i == SIZE_MAX || !pin || peer_index(g, i) == SIZE_MAX) {
