@@ -76,8 +76,24 @@ static void jump(void) {
    assert(rrui_patch_group_position(g,0,&x,NULL,NULL) && x<45.);
    rrui_patch_group_free(g);
 }
+static void pointer_locked_and_rack_grid(void) {
+   rrui_patch_box_t blocks[] = {{20., 64., 20., 20., true, false}};
+   rrui_patch_group_policy_t p = {
+      .grid = 20., .grid_y = 40., .snap_origin_y = 64.,
+      .snap = true, .zoom = .25, .max_step_px = 1000000.,
+      .limit_x = 2000., .limit_y = 2000.,
+      .obstacles = RRUI_PATCH_AVOID
+   };
+   rrui_patch_group_t *g = rrui_patch_group_begin(blocks, 1, 0, 25., 70.);
+   assert(g);
+   assert(rrui_patch_group_motion(g, 230., 204., false, 1000000, &p));
+   double x, y;
+   assert(rrui_patch_group_position(g, 0, &x, &y, NULL));
+   assert(x == 220. && y == 184.);
+   rrui_patch_group_free(g);
+}
 int main(void) {
-   shove(); long_chain(); group(); jump();
+   shove(); long_chain(); group(); jump(); pointer_locked_and_rack_grid();
    puts("PASS: shared patchbay grouped drag and transactional shove");
    return 0;
 }
