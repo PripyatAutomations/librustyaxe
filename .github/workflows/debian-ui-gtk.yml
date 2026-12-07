@@ -1,0 +1,39 @@
+name: Debian optional RustyUI GTK packaging
+on:
+  push:
+    paths:
+      - 'debian/control'
+      - 'debian/rules'
+      - 'debian/librustyui-gtk*.install'
+      - 'GNUmakefile'
+      - 'librustyui/GNUmakefile'
+      - 'librustyui/gtk/**'
+      - '.github/workflows/debian-ui-gtk.yml'
+  workflow_dispatch:
+jobs:
+  gtk-debs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install package toolchain and GTK3 dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential devscripts debhelper pkg-config libglib2.0-dev \
+            libbsd-dev libcrypt-dev libssl-dev libwslay-dev libgtk-3-dev
+      - name: Build GTK packages while disabling unrelated optional backends
+        shell: bash
+        env:
+          DEB_BUILD_PROFILES: "pkg.librustyaxe.nocurses pkg.librustyaxe.no-pulse pkg.librustyaxe.no-alsa"
+          DEB_BUILD_OPTIONS: parallel=2
+        run: |
+          set -euxo pipefail
+          dpkg-buildpackage -b -us -uc
+          runtime=(../librustyui-gtk1_*.deb)
+          sdk=(../librustyui-gtk-dev_*.deb)
+          test -f "${runtime[0]}" && test -f "${sdk[0]}"
+          dpkg-deb --contents "${runtime[0]}" | grep 'librustyui-gtk.so.1'
+          dpkg-deb --contents "${sdk[0]}" | grep 'librustyui-gtk.pc'
+          dpkg-deb --field "${runtime[0]}" Depends | grep -E 'libgtk-3-0|libgtk-3-0t64'
+          dpkg-deb --field "${sdk[0]}" Depends | grep -F 'libgtk-3-dev'
+          ! dpkg-deb --field ../librustyui1_*.deb Depends | grep -E 'libgtk-3-0|libgtk-3-0t64'
