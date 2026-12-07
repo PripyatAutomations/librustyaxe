@@ -7,6 +7,7 @@
 #include <math.h>
 #include <librustyui/patchbay.arrange.h>
 #include <librustyui/patchbay.menu.h>
+#include <librustyui/gtk.patchbay.page.h>
 
 /* Discrete wheel zooms (as in Routing); smooth wheel pans. Shift pans
  * horizontally, and Ctrl explicitly zooms for either input device. */
@@ -95,6 +96,44 @@ static inline void rrui_gtk_patch_arrange_menu(GtkWidget *menu,
       }
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),parent);
    }
+}
+
+/* One Send to Page submenu. Stable selections remain GTK-owned until the
+ * menu closes, even if either host refreshes its graph while it is open. */
+static inline GtkWidget *rrui_gtk_patch_send_to_page_menu(
+      GtkWidget *menu, const rrui_gtk_patch_page_item_t *pages,
+      size_t count, unsigned current_page, const char *target_id,
+      GPtrArray *selected_ids, GCallback activate, gpointer user) {
+   if (!GTK_IS_MENU_SHELL(menu)) return NULL;
+   GtkWidget *root = gtk_menu_item_new_with_label("Send to Page");
+   GtkWidget *sub = gtk_menu_new();
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(root),sub);
+   gboolean has_target = (target_id && *target_id) ||
+                         (selected_ids && selected_ids->len);
+   gtk_widget_set_sensitive(root,has_target && count > 1);
+   for (size_t i = 0; pages && i < count; i++) {
+      if (!pages[i].id) continue;
+      char *label = pages[i].name && *pages[i].name ?
+         g_strdup_printf("Page %u: %s",pages[i].id,pages[i].name) :
+         g_strdup_printf("Page %u",pages[i].id);
+      GtkWidget *option = gtk_menu_item_new_with_label(label);
+      g_free(label);
+      gtk_widget_set_sensitive(option,has_target && pages[i].id != current_page);
+      if (pages[i].description && *pages[i].description)
+         gtk_widget_set_tooltip_text(option,pages[i].description);
+      g_object_set_data(G_OBJECT(option),"rrui-page",
+                        GUINT_TO_POINTER(pages[i].id));
+      if (target_id && *target_id)
+         g_object_set_data_full(G_OBJECT(option),"rrui-page-target",
+                                g_strdup(target_id),g_free);
+      if (selected_ids)
+         g_object_set_data_full(G_OBJECT(option),"rrui-page-selection",
+               g_ptr_array_ref(selected_ids),(GDestroyNotify)g_ptr_array_unref);
+      if (activate) g_signal_connect(option,"activate",activate,user);
+      gtk_menu_shell_append(GTK_MENU_SHELL(sub),option);
+   }
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),root);
+   return root;
 }
 
 /* Common wire-menu UI: the graph adapter supplies selected IDs, authority
