@@ -473,25 +473,25 @@ gboolean rr_gtk_graph_trunk_node(const rrui_trunk_block_t *trunk, rr_gtk_graph_n
       const rrui_trunk_pin_t *p = &trunk->pins[i];
       rr_gtk_graph_signal_t signal = RR_GTK_GRAPH_SIGNAL_NUMBER;
       switch (p->type) {
-         case RR_SIGNAL_PCM:
+         case RRUI_GTK_SIGNAL_PCM:
             signal = RR_GTK_GRAPH_SIGNAL_AUDIO;
             break;
-         case RR_SIGNAL_BOOL:
+         case RRUI_GTK_SIGNAL_BOOL:
             signal = RR_GTK_GRAPH_SIGNAL_BOOLEAN;
             break;
-         case RR_SIGNAL_NUMBER:
+         case RRUI_GTK_SIGNAL_NUMBER:
             signal = RR_GTK_GRAPH_SIGNAL_NUMBER;
             break;
-         case RR_SIGNAL_SERIAL:
+         case RRUI_GTK_SIGNAL_SERIAL:
             signal = RR_GTK_GRAPH_SIGNAL_SERIAL;
             break;
-         case RR_SIGNAL_SPECTRUM:
+         case RRUI_GTK_SIGNAL_SPECTRUM:
             signal = RR_GTK_GRAPH_SIGNAL_SPECTRUM;
             break;
-         case RR_SIGNAL_STRING:
+         case RRUI_GTK_SIGNAL_STRING:
             signal = RR_GTK_GRAPH_SIGNAL_TEXT;
             break;
-         case RR_SIGNAL_IQ:
+         case RRUI_GTK_SIGNAL_IQ:
             signal = RR_GTK_GRAPH_SIGNAL_IQ;
             break;
          default:
