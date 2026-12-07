@@ -199,8 +199,8 @@ bool rrui_patch_marquee_contains(double x0, double y0, double x1, double y1,
           box_x + width <= fmax(x0, x1) &&
           box_y + height <= fmax(y0, y1);
 }
-static double rrui_patch_autopan_axis(double position, double extent, double zone) {
-   if (extent < 2. * zone + 32.) return 0.;
+double rrui_patch_autopan_axis(double position, double extent, double zone) {
+   if (!isfinite(position) || !isfinite(extent) || !isfinite(zone) || zone <= 0. || extent < 2. * zone + 32.) return 0.;
    if (position < zone) return -fmax(0., fmin(1., (zone - position) / zone));
    if (position > extent - zone) return fmax(0., fmin(1., (position - (extent - zone)) / zone));
    return 0.;
