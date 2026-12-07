@@ -18,7 +18,7 @@
  * Editors must use the same graph for actual signal delivery; these helpers
  * never synthesize a cable or grant PTT permissions. */
 #define RRUI_TRUNK_BLOCK_WIDTH 216.
-#define RRUI_TRUNK_HEADER_HEIGHT 43.
+#define RRUI_TRUNK_HEADER_HEIGHT 78.
 #define RRUI_TRUNK_ROW_HEIGHT 34.
 #define RRUI_TRUNK_FOOTER_HEIGHT 13.
 typedef struct {
@@ -31,6 +31,7 @@ typedef struct {
 } rrui_trunk_pin_t;
 typedef struct {
    char id[RRS_PATCH_NAME_MAX], peer[RRS_PATCH_NAME_MAX];
+   char label[RRS_PATCH_TRUNK_LABEL_MAX]; /* Pair-wide, script-editable. */
    bool is_a;
    uint32_t page_id, peer_page_id;
    double x, y, width, height;
@@ -58,4 +59,6 @@ bool rrui_trunk_detach_terminal(rrs_patch_graph_t *graph, const char *trunk_id, 
 /* A snapshot ready for a GTK, curses, or other renderer. Pin direction
  * determines left/right placement, never whether the end is A or B. */
 bool rrui_trunk_block(const rrs_patch_graph_t *graph, const char *id, rrui_trunk_block_t *out);
+/* Reusable validation for labels on client and server trunk pairs. */
+bool rrui_trunk_label_valid(const char *label);
 #endif
