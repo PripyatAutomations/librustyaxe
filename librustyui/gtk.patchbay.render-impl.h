@@ -361,10 +361,15 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count) {
                                                 {"THRESHOLD", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 108., FALSE},
                                                 {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE},
                                                 {"COS", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 108., FALSE}},
-                                    autonotch[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
-                                                   {"REDUCE dB", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 108., FALSE},
-                                                   {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE},
-                                                   {"NOTCH ACTIVE", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 108., FALSE}},
+                                    /* Beep Buster has a rectangular face, unlike the
+                                     * sloped utility modules. Its socket centers must
+                                     * sit on the outer walls (also used by hit tests
+                                     * and cable endpoints). Move the upper row down
+                                     * to reserve three readable header lines. */
+                                    autonotch[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, 0., 75., FALSE},
+                                                   {"REDUCE dB", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, 0., 110., FALSE},
+                                                   {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, RR_GTK_GRAPH_NODE_W, 75., FALSE},
+                                                   {"NOTCH ACTIVE", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, RR_GTK_GRAPH_NODE_W, 110., FALSE}},
                                     simple[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
                                                 {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE}},
                                     noise[] = {{"ENABLE", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 108., FALSE},
@@ -1771,6 +1776,17 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             if (graph_rackbay_enabled) {
                if (n->notch_status) graph_rackbay_notch_title(cr, n->x, n->y);
                else graph_rackbay_title(cr, n->x, n->y, title);
+            } else if (n->notch_status && newline) {
+               /* Only Beep Buster uses a rectangular status face. Pango's
+                * single-paragraph caption otherwise renders the embedded
+                * newline as a visible symbol and clips the combined title.
+                * Reserve separate lines above its first socket row. */
+               char *name = g_strndup(title, (gsize)(newline - title));
+               graph_node_caption(cr, name, n->x + 10., n->y + 20., n->x);
+               cairo_set_font_size(cr, 10.);
+               graph_node_caption(cr, newline + 1, n->x + 10., n->y + 36., n->x);
+               cairo_set_font_size(cr, 12.);
+               g_free(name);
             } else if (n->shape != RR_GTK_GRAPH_SHAPE_RECT && newline) {
                /* Status and percentage get independent non-port rows. The
                 * upper ports span roughly y=44..71 and lower ports y=94..123:
@@ -1836,7 +1852,9 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                   cairo_set_font_size(cr, 8.5);
                   graph_node_caption(cr, n->subtitle, n->x + 21, n->y + 36, n->x);
                } else {
-                  graph_node_caption(cr, n->subtitle, n->x + 10, n->y + (n->title && g_str_has_prefix(n->title, "proc.lv2.") ? 65. : 39.), n->x);
+                  graph_node_caption(cr, n->subtitle, n->x + 10,
+                                     n->y + (n->notch_status ? 51. :
+                                             n->title && g_str_has_prefix(n->title, "proc.lv2.") ? 65. : 39.), n->x);
                }
             }
 
