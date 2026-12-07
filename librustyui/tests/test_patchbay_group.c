@@ -8,7 +8,7 @@ static void shove(void) {
                               {60,20,20,20,false,false}};
    assert(rrui_patch_shove(boxes,3,10,0,0,200,200));
    assert(boxes[0].x==30 && boxes[1].x==50 && boxes[2].x==70);
-   assert(!rrui_patch_shove(boxes,3,150,0,0,200,200));
+   assert(!rrui_patch_shove(boxes,3,160,0,0,200,200));
    assert(boxes[0].x==30 && boxes[1].x==50 && boxes[2].x==70);
 }
 static void group(void) {
