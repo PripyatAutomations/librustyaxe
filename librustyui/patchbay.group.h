@@ -22,6 +22,10 @@ typedef struct {
    bool snap;
    rrui_patch_obstacle_t obstacles;
    int64_t hybrid_delay_us;
+   /* Pass selected blocks across occupied slots without moving neighbors.
+    * Force via host modifier, or trigger with fast pointer movement in hybrid. */
+   bool jump_over;
+   double jump_speed_px_s; /* Screen pixels/second; 0 uses 900. */
 } rrui_patch_group_policy_t;
 typedef struct rrui_patch_group rrui_patch_group_t;
 /* All-or-nothing directional shove. No graph mutation on rejection. */
