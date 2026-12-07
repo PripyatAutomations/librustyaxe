@@ -103,6 +103,12 @@ bool rr_pages_at(const rr_pages_t *p, size_t index, rr_page_info_t *out) {
    *out = g_array_index(p->pages, rr_page_info_t, index);
    return true;
 }
+bool rr_pages_page_empty(const rr_pages_t *p, uint32_t id) {
+   if (!p || page_idx(p, id) < 0) return false;
+   for (guint i = 0; i < p->nodes->len; i++)
+      if (g_array_index(p->nodes, placement_t, i).page == id) return false;
+   return true;
+}
 bool rr_pages_remove(rr_pages_t *p, uint32_t id) {
    int i = page_idx(p, id);
    if (i < 0 || id == 1) {
