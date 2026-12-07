@@ -263,7 +263,9 @@ bool rrui_patch_group_motion(rrui_patch_group_t *g, double px, double py,
    double dx = px - g->press_x, dy = py - g->press_y;
    if (p->snap && !disable_snap && p->grid > 0. && isfinite(p->grid)) {
       dx = round((g->anchor_x + dx - p->snap_origin) / p->grid) * p->grid + p->snap_origin - g->anchor_x;
-      dy = round((g->anchor_y + dy - p->snap_origin) / p->grid) * p->grid + p->snap_origin - g->anchor_y;
+      const double y_grid = p->grid_y > 0. ? p->grid_y : p->grid;
+      const double y_origin = p->grid_y > 0. ? p->snap_origin_y : p->snap_origin;
+      dy = round((g->anchor_y + dy - y_origin) / y_grid) * y_grid + y_origin - g->anchor_y;
    }
    double minx = -DBL_MAX, miny = -DBL_MAX;
    double maxx = DBL_MAX, maxy = DBL_MAX;
