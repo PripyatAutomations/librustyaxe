@@ -2,6 +2,17 @@
 #include <librustyui/patchbay.h>
 #include <math.h>
 #include <string.h>
+bool rrui_patch_select_match(rrui_patch_select_mode_t mode, rrui_patch_select_item_t item) {
+   if (mode == RRUI_PATCH_SELECT_NONE) return false;
+   if (mode == RRUI_PATCH_SELECT_INACTIVE) return item.inactive;
+   if (!item.visible) return false;
+   switch (mode) {
+      case RRUI_PATCH_SELECT_ALL: return true;
+      case RRUI_PATCH_SELECT_INVERT: return !item.selected;
+      case RRUI_PATCH_SELECT_DISCONNECTED: return !item.connected;
+      default: return false;
+   }
+}
 static double bounded(double value, double fallback) {
    return isfinite(value) ? value : fallback;
 }
