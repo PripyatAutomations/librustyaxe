@@ -87,6 +87,7 @@ static inline void rrui_gtk_patch_view_menu(GtkWidget *menu,
 typedef struct {
    char *name, *description, *background;
    gboolean delete_requested; /* Confirmed deletion, never inferred from Cancel. */
+   gboolean delete_blocks; /* Explicit opt-in; caller must validate removability. */
 } rrui_gtk_patch_page_edit_result_t;
 static inline gboolean rrui_gtk_patch_page_edit_dialog(
       GtkWidget *owner, gboolean create,
@@ -122,6 +123,16 @@ static inline gboolean rrui_gtk_patch_page_edit_dialog(
    gtk_box_pack_start(GTK_BOX(box),description,FALSE,FALSE,0);
    rrui_gtk_page_background_t background =
       rrui_gtk_page_background_add(box,create ? NULL : saved_background);
+   GtkWidget *delete_blocks = NULL;
+   if (!create && allow_delete) {
+      delete_blocks = gtk_check_button_new_with_label(
+         "Delete blocks on this page too (including their connections)");
+      gtk_widget_set_tooltip_text(delete_blocks,
+         "Unchecked: only an empty page can be removed. Checked: remove "
+         "deletable blocks and their connections. Hardware, rig-owned and "
+         "cross-page resources may require removal separately.");
+      gtk_box_pack_start(GTK_BOX(box), delete_blocks, FALSE, FALSE, 8);
+   }
    gtk_widget_set_size_request(box,420,-1);
    gtk_container_add(GTK_CONTAINER(
       gtk_dialog_get_content_area(GTK_DIALOG(dialog))),box);
@@ -133,10 +144,14 @@ static inline gboolean rrui_gtk_patch_page_edit_dialog(
          GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
          GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE,
          "Delete this patchbay page?");
+      result->delete_blocks = delete_blocks &&
+         gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(delete_blocks));
       gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(confirm),
-         "Its blocks will move to Page 1. Existing audio/control wires "
-         "and trunk pairs will be kept. If rehoming would break a connection, "
-         "deletion will be refused.");
+         result->delete_blocks ?
+            "Also delete the blocks and connections on this page? "
+            "Unsupported resources will prevent deletion; other pages remain unchanged." :
+            "Only empty pages can be deleted. Move or delete blocks and "
+            "trunk endpoints first, or enable the delete-blocks checkbox.");
       gtk_dialog_add_buttons(GTK_DIALOG(confirm), "_Cancel", GTK_RESPONSE_CANCEL,
                              "_Delete Page", GTK_RESPONSE_ACCEPT, NULL);
       accepted = gtk_dialog_run(GTK_DIALOG(confirm)) == GTK_RESPONSE_ACCEPT;
