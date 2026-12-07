@@ -6,6 +6,7 @@
 #include <gtk/gtk.h>
 #include <math.h>
 #include <librustyui/patchbay.arrange.h>
+#include <librustyui/patchbay.menu.h>
 
 /* Discrete wheel zooms (as in Routing); smooth wheel pans. Shift pans
  * horizontally, and Ctrl explicitly zooms for either input device. */
@@ -94,6 +95,62 @@ static inline void rrui_gtk_patch_arrange_menu(GtkWidget *menu,
       }
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),parent);
    }
+}
+
+/* Common wire-menu UI: the graph adapter supplies selected IDs, authority
+ * and callbacks. The returned items are borrowed GTK children; adapters can
+ * attach stable-ID arrays to the relevant items with g_object_set_data_full. */
+typedef struct {
+   GtkWidget *disconnect, *highlight, *duplicate;
+} rrui_gtk_patch_wire_items_t;
+static inline rrui_gtk_patch_wire_items_t rrui_gtk_patch_wires_menu(
+      GtkWidget *menu, rrui_patch_menu_state_t policy,
+      gboolean can_disconnect, gboolean all_highlighted,
+      GCallback on_disconnect, GCallback on_highlight,
+      GCallback on_duplicate, gpointer user) {
+   rrui_gtk_patch_wire_items_t out = {0};
+   GtkWidget *head = gtk_menu_item_new_with_label("Wires");
+   GtkWidget *sub = gtk_menu_new();
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(head),sub);
+   GtkWidget *automatic = gtk_menu_item_new_with_label("Auto-Connect");
+   gtk_widget_set_sensitive(automatic,
+      rrui_patch_menu_enabled(RRUI_PATCH_WIRE_AUTOCONNECT,policy));
+   gtk_widget_set_tooltip_text(automatic,
+      "Disabled until a type-safe auto-router is available.");
+   gtk_menu_shell_append(GTK_MENU_SHELL(sub),automatic);
+
+   out.disconnect = gtk_menu_item_new_with_label("Disconnect All");
+   gtk_widget_set_sensitive(out.disconnect,can_disconnect &&
+      rrui_patch_menu_enabled(RRUI_PATCH_WIRE_DISCONNECT_ALL,policy));
+   gtk_widget_set_tooltip_text(out.disconnect,
+      "Disconnect supported links to these blocks; other links remain unchanged.");
+   if (on_disconnect)
+      g_signal_connect(out.disconnect,"activate",on_disconnect,user);
+   gtk_menu_shell_append(GTK_MENU_SHELL(sub),out.disconnect);
+
+   out.highlight = gtk_check_menu_item_new_with_label("Highlight");
+   gtk_widget_set_sensitive(out.highlight,
+      rrui_patch_menu_enabled(RRUI_PATCH_WIRE_HIGHLIGHT,policy));
+   gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(out.highlight),
+                                  all_highlighted);
+   if (on_highlight)
+      g_signal_connect(out.highlight,"toggled",on_highlight,user);
+   gtk_menu_shell_append(GTK_MENU_SHELL(sub),out.highlight);
+   gtk_widget_set_sensitive(head,policy.selected_blocks>0);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),head);
+
+   out.duplicate = gtk_menu_item_new_with_label(
+      policy.selected_blocks==1 ? "Duplicate Block" : "Duplicate Selected Blocks");
+   const gboolean clonable =
+      rrui_patch_menu_enabled(RRUI_PATCH_DUPLICATE_BLOCK,policy);
+   gtk_widget_set_sensitive(out.duplicate,clonable);
+   if (!clonable)
+      gtk_widget_set_tooltip_text(out.duplicate,
+         "This block has no safe independent-instance factory.");
+   if (on_duplicate)
+      g_signal_connect(out.duplicate,"activate",on_duplicate,user);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),out.duplicate);
+   return out;
 }
 
 /* Routing's pin-color legend is the canonical one, including COS/serial.
