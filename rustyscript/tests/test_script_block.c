@@ -42,6 +42,8 @@ int main(void) {
                                .data=&signal,.bytes=sizeof(signal)};
    assert(rrs_script_block_receive(one,&wire,delivery));
    assert(a.calls==1&&b.calls==0);
+   assert(!rrs_script_block_receive(two,&wire,delivery));
+   assert(b.calls==0); /* Even matching pin names cannot cross instances. */
    signal=false;
    assert(rrs_script_block_receive(one,&wire,delivery));
    assert(a.calls==1);
