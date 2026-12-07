@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-License-Identifier: MIT */
 /* Optional GTK3 patchbay renderer (library header, no RustyRig dependencies).
  * Node/port view structures, layout and hit-testing are host-independent.
  * Graph execution, persistence, permissions and actual signal routing stay
