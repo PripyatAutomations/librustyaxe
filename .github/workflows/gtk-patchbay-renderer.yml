@@ -42,6 +42,14 @@ jobs:
           cc -std=gnu2x -Wall -Wextra -Wno-unused-parameter \
              -I. $(pkg-config --cflags gtk+-3.0 pangocairo) \
              -fsyntax-only librustyui/gtk/test_editor.c
+      - name: Exercise shared group drag, shove and rollback
+        run: |
+          set -euxo pipefail
+          cc -std=gnu2x -Wall -Wextra -Werror -I. \
+             librustyui/tests/test_patchbay_group.c \
+             librustyui/core/patchbay.group.c -lm \
+             -o /tmp/rrui-group-test
+          /tmp/rrui-group-test
       - name: Link and draw a block without a RustyRig runtime
         shell: bash
         run: |
