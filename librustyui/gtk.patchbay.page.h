@@ -123,16 +123,6 @@ static inline gboolean rrui_gtk_patch_page_edit_dialog(
    gtk_box_pack_start(GTK_BOX(box),description,FALSE,FALSE,0);
    rrui_gtk_page_background_t background =
       rrui_gtk_page_background_add(box,create ? NULL : saved_background);
-   GtkWidget *delete_blocks = NULL;
-   if (!create && allow_delete) {
-      delete_blocks = gtk_check_button_new_with_label(
-         "Delete blocks on this page too (including their connections)");
-      gtk_widget_set_tooltip_text(delete_blocks,
-         "Unchecked: only an empty page can be removed. Checked: remove "
-         "deletable blocks and their connections. Hardware, rig-owned and "
-         "cross-page resources may require removal separately.");
-      gtk_box_pack_start(GTK_BOX(box), delete_blocks, FALSE, FALSE, 8);
-   }
    gtk_widget_set_size_request(box,420,-1);
    gtk_container_add(GTK_CONTAINER(
       gtk_dialog_get_content_area(GTK_DIALOG(dialog))),box);
@@ -144,20 +134,25 @@ static inline gboolean rrui_gtk_patch_page_edit_dialog(
          GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
          GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE,
          "Delete this patchbay page?");
-      result->delete_blocks = delete_blocks &&
-         gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(delete_blocks));
       gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(confirm),
-         result->delete_blocks ?
-            "Delete the supported blocks and their connected wires on this page? "
-            "Removing sound devices can disconnect routes to other pages. "
-            "Protected blocks and cross-page trunks require separate handling. "
-            "Some live Routing changes cannot be undone." :
-            "Only empty pages can be deleted. Move or delete blocks and "
-            "trunk endpoints first, or enable the delete-blocks checkbox.");
+         "Without the option below, only an empty page can be deleted. "
+         "Deleting blocks also removes their connections; protected hardware, "
+         "rig-owned objects and cross-page trunks must be removed separately. "
+         "Some live Routing changes cannot be undone.");
+      GtkWidget *delete_blocks = gtk_check_button_new_with_label(
+         "Delete removable blocks with this page (including connections)");
+      gtk_widget_set_tooltip_text(delete_blocks,
+         "Leave unchecked to delete an empty page only. Check to delete "
+         "removable blocks and their wires along with the page.");
+      gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(confirm))),
+                         delete_blocks, FALSE, FALSE, 8);
       gtk_dialog_add_buttons(GTK_DIALOG(confirm), "_Cancel", GTK_RESPONSE_CANCEL,
                              "_Delete Page", GTK_RESPONSE_ACCEPT, NULL);
+      gtk_widget_show_all(confirm);
       accepted = gtk_dialog_run(GTK_DIALOG(confirm)) == GTK_RESPONSE_ACCEPT;
       result->delete_requested = accepted;
+      result->delete_blocks = accepted &&
+         gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(delete_blocks));
       gtk_widget_destroy(confirm);
    }
    if (accepted && !result->delete_requested) {
