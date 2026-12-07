@@ -5,6 +5,7 @@ on:
     paths:
       - 'librustyui/gtk.patchbay.render.h'
       - 'librustyui/gtk.patchbay.editor.h'
+      - 'librustyui/gtk.patchbay.controls.h'
       - 'librustyui/gtk.patchbay.page.h'
       - 'librustyui/patchbay.group.h'
       - 'librustyui/core/patchbay.group.c'
@@ -44,6 +45,18 @@ jobs:
           cc -std=gnu2x -Wall -Wextra -Wno-unused-parameter \
              -I. $(pkg-config --cflags gtk+-3.0 pangocairo) \
              -fsyntax-only librustyui/gtk/test_editor.c
+          cc -std=gnu2x -Wall -Wextra -Werror -Wno-unused-parameter \
+             -I. $(pkg-config --cflags gtk+-3.0 pangocairo) \
+             -fsyntax-only librustyui/gtk/test_controls.c
+      - name: Run canonical GTK gesture parser tests
+        run: |
+          set -euxo pipefail
+          cc -std=gnu2x -Wall -Wextra -Werror -Wno-unused-parameter \
+             -I. $(pkg-config --cflags gtk+-3.0 pangocairo) \
+             librustyui/gtk/test_controls.c \
+             $(pkg-config --libs gtk+-3.0 pangocairo) -lm \
+             -o /tmp/rrui-controls-test
+          /tmp/rrui-controls-test
       - name: Exercise shared group drag, shove and rollback
         run: |
           set -euxo pipefail
