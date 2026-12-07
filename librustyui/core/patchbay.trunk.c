@@ -4,6 +4,14 @@
 #include <string.h>
 #include <math.h>
 
+bool rrui_trunk_label_valid(const char *label) {
+   if (!label) return false;
+   size_t n = strlen(label);
+   if (n >= RRS_PATCH_TRUNK_LABEL_MAX) return false;
+   for (size_t i = 0; i < n; i++)
+      if ((unsigned char)label[i] < 32 || (unsigned char)label[i] == 127) return false;
+   return true;
+}
 static bool page_exists(const rrs_patch_graph_t *g, uint32_t page) {
    for (size_t i = 0; i < rrs_patch_page_count(g); i++) {
       const rrs_patch_page_t *p = rrs_patch_page_at(g, i);
@@ -123,6 +131,8 @@ bool rrui_trunk_block(const rrs_patch_graph_t *g, const char *id, rrui_trunk_blo
    rrui_trunk_block_t v = {0};
    strcpy(v.id, id);
    strcpy(v.peer, peer);
+   const char *label = rrs_patch_trunk_label(g, id);
+   if (label) strcpy(v.label, label);
    v.is_a = rrs_patch_trunk_is_a(g, id);
    v.page_id = n->page_id;
    v.peer_page_id = other->page_id;
@@ -142,7 +152,11 @@ bool rrui_trunk_block(const rrs_patch_graph_t *g, const char *id, rrui_trunk_blo
       dst->role = p->role;
       dst->direction = p->direction;
       dst->spare = p->direction == RRS_PATCH_UNBOUND;
-      dst->x = p->direction == RRS_PATCH_OUTPUT ? v.width : p->direction == RRS_PATCH_INPUT ? 0. : v.width * .5;
+      /* Every socket, including the unassigned spare, has an edge
+       * endpoint. Pair A parks its spare on the left, B on the right.
+       * No connection or hit target should float in the face center. */
+      dst->x = p->direction == RRS_PATCH_OUTPUT ? v.width :
+               p->direction == RRS_PATCH_INPUT ? 0. : v.is_a ? 0. : v.width;
       dst->y = RRUI_TRUNK_HEADER_HEIGHT + RRUI_TRUNK_ROW_HEIGHT * (i + .5);
    }
    *out = v;
