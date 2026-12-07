@@ -76,6 +76,25 @@ int main(void) {
    assert(rrui_patch_selection_index(large_selection, 513, 0, false, false));
    assert(large_selection[0] && !large_selection[512]);
    assert(!rrui_patch_selection_index(large_selection, 513, 513, false, false));
+
+   rrui_patch_move_member_t group[] = {{10., 20., true}, {50., 60., true},
+                                        {900., 900., false}};
+   dx = -100.; dy = -100.;
+   assert(rrui_patch_group_clamp(group, 3, 0., 0., 100., 100., &dx, &dy));
+   assert(dx == -10. && dy == -20.); /* keep group together at the edge */
+   dx = 200.; dy = 200.;
+   assert(rrui_patch_group_clamp(group, 3, 0., 0., 100., 100., &dx, &dy));
+   assert(dx == 50. && dy == 40.);
+   assert(!rrui_patch_group_clamp(group, 0, 0., 0., 100., 100., &dx, &dy));
+   rrui_patch_group_step(0., 0., 100., -100., 24., &dx, &dy);
+   assert(dx == 24. && dy == -24.);
+   assert(rrui_patch_marquee_contains(100., 100., 0., 0., 10., 10., 20., 20.));
+   assert(!rrui_patch_marquee_contains(0., 0., 25., 25., 10., 10., 20., 20.));
+   double vx = 0., vy = 0.;
+   rrui_patch_autopan_velocity(490., 150., 500., 300., 48., 480., 2.2, .016, &vx, &vy);
+   assert(vx > 0. && vy == 0.);
+   rrui_patch_autopan_velocity(10., 150., 500., 300., 48., 480., 2.2, .016, &vx, &vy);
+   assert(vx < 480. && vy == 0.);
    puts("PASS: RustyUI shared patchbay viewport, gestures and selection");
    return 0;
 }
