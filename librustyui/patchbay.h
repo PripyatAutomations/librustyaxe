@@ -51,6 +51,31 @@ size_t rrui_patch_selection_rect(rrui_patch_selection_t *selection, const rrui_p
  * The returned offset is applied uniformly to all selected blocks. */
 bool rrui_patch_move_offset(const rrui_patch_view_t *view, double anchor_x, double anchor_y, double desired_x, double desired_y, bool disable_snap, double *dx,
                             double *dy);
+/* Selected graph positions are sampled at drag start; unselected nodes must
+ * not constrain the group's translation. Each member moves by ONE delta. */
+typedef struct {
+   double x, y;
+   bool selected;
+} rrui_patch_move_member_t;
+/* Clamp a proposed translation to workspace bounds without distorting the
+ * selected group. Returns false if no selected members or invalid geometry. */
+bool rrui_patch_group_clamp(const rrui_patch_move_member_t *members, size_t count,
+                            double left, double top, double right, double bottom,
+                            double *dx, double *dy);
+/* Limit per-frame travel to avoid jumping through obstacles during a drag. */
+void rrui_patch_group_step(double previous_dx, double previous_dy,
+                           double target_dx, double target_dy, double maximum_step,
+                           double *dx, double *dy);
+/* Complete containment: Shift-drag marquee; not the intersection policy of
+ * rrui_patch_selection_rect(), which remains useful to other UI clients. */
+bool rrui_patch_marquee_contains(double x0, double y0, double x1, double y1,
+                                 double box_x, double box_y, double width, double height);
+/* Shared easing for hover/drag autopan. The host owns its frame timer and
+ * viewport scroll and passes existing velocity by pointer. */
+void rrui_patch_autopan_velocity(double cursor_x, double cursor_y,
+                                 double viewport_w, double viewport_h,
+                                 double zone, double speed, double resistance,
+                                 double elapsed_seconds, double *vx, double *vy);
 /* Return a compatible directed cable pair without changing topology.
  * Application graph validation (including feedback) is still mandatory. */
 bool rrui_patch_wire_compatible(unsigned source_type, bool source_output, unsigned target_type, bool target_output);
