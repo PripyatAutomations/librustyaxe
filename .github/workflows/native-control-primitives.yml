@@ -9,6 +9,9 @@ on:
       - 'tests/test_control_sequence.c'
       - 'tests/test_patchbay_pages.c'
       - 'tests/test_tone.c'
+      - 'librustyui/core/patchbay.blocks.c'
+      - 'librustyui/patchbay.blocks.h'
+      - 'librustyui/tests/test_patchbay_blocks.c'
       - 'rustyscript/patchbay.c'
       - 'rustyscript/patchbay.h'
       - 'rustyscript/tests/test_patchbay.c'
@@ -42,3 +45,7 @@ jobs:
             rustyscript/patchbay.c rustyscript/tests/test_patchbay.c \
             -lm -o /tmp/test-shared-patchbay
           /tmp/test-shared-patchbay
+          cc -std=gnu11 -O1 -g -Wall -Wextra -Werror -I. \
+            librustyui/core/patchbay.blocks.c librustyui/tests/test_patchbay_blocks.c \
+            -o /tmp/test-rustyui-control-palette
+          /tmp/test-rustyui-control-palette
