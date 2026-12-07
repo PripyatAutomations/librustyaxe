@@ -11,6 +11,8 @@
  * module can replace these inline methods without changing host callbacks.
  */
 #include <gtk/gtk.h>
+#include <math.h>
+#include <string.h>
 #include <librustyui/patchbay.h>
 #include <librustyui/gtk.patchbay.page.h>
 
@@ -226,8 +228,8 @@ static inline void rrui_gtk_patch_editor_long_press(GtkGestureLongPress *gesture
    rrui_gtk_patch_editor_menu(e,x,y,NULL);
 }
 static inline void rrui_gtk_patch_editor_destroy(GtkWidget *canvas,gpointer data) {
-   (void)canvas;
    rrui_gtk_patch_editor_t *e=data;
+   g_object_set_data(G_OBJECT(canvas),"rrui-patch-editor",NULL);
    g_free(e->drag_id);
    g_free(e);
 }
@@ -238,6 +240,7 @@ static inline GtkWidget *rrui_gtk_patch_editor_new(const rrui_gtk_patch_backend_
    e->backend=*backend;e->user=user;
    rrui_patch_view_init(&e->view);
    e->canvas=gtk_drawing_area_new();
+   g_object_set_data(G_OBJECT(e->canvas),"rrui-patch-editor",e);
    gtk_widget_set_can_focus(e->canvas,TRUE);
    gtk_widget_add_events(e->canvas,GDK_BUTTON_PRESS_MASK|GDK_BUTTON_RELEASE_MASK|
       GDK_POINTER_MOTION_MASK|GDK_SCROLL_MASK|GDK_SMOOTH_SCROLL_MASK);
