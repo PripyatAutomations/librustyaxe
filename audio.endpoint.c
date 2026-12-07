@@ -2,6 +2,7 @@
 /* Native, bounded PCM device boundary. No GStreamer or application routing
  * dependencies; the owning application drains capture on its core context. */
 #include <librustyaxe/audio.host.h>
+#include <librustyaxe/logger.h>
 #include <glib.h>
 #include <string.h>
 
@@ -23,6 +24,7 @@ struct rr_audio_host_endpoint {
    GMutex stream_lock;
    rr_audio_host_stream_t *active_stream;
    volatile gint stopping, ready;
+   unsigned open_failures;
 };
 static void endpoint_clear_queue(rr_audio_host_endpoint_t *ep) {
    gpointer packet;
@@ -54,6 +56,11 @@ static gpointer endpoint_worker(gpointer userdata) {
    while (!g_atomic_int_get(&ep->stopping)) {
       rr_audio_host_stream_t *stream = rr_audio_host_open(ep->backend, ep->device, ep->direction, &ep->format);
       if (stream) {
+         Log(LOG_INFO, "audio.device", "Native %s %s device '%s' opened at %u Hz / %u channels (client=%s, previous failures=%u)",
+             ep->backend, ep->direction == RR_AUDIO_HOST_CAPTURE ? "capture" : "playback",
+             *ep->device ? ep->device : "default", ep->format.sample_rate, ep->format.channels,
+             *ep->client_name ? ep->client_name : "unspecified", ep->open_failures);
+         ep->open_failures = 0;
          g_mutex_lock(&ep->stream_lock);
          ep->active_stream = stream;
          if (g_atomic_int_get(&ep->stopping)) {
@@ -66,6 +73,8 @@ static gpointer endpoint_worker(gpointer userdata) {
                rr_endpoint_packet_t *packet = g_malloc(sizeof(*packet) + samples * sizeof(int16_t));
                long n = rr_audio_host_transfer(stream, packet->pcm, frames);
                if (n < 0) {
+                  Log(LOG_WARN, "audio.device", "Native %s capture '%s' transfer failed; reopening",
+                      ep->backend, *ep->device ? ep->device : "default");
                   g_free(packet);
                   break;
                }
@@ -96,6 +105,8 @@ static gpointer endpoint_worker(gpointer userdata) {
                }
                g_free(packet);
                if (failed) {
+                  Log(LOG_WARN, "audio.device", "Native %s playback '%s' transfer failed; reopening",
+                      ep->backend, *ep->device ? ep->device : "default");
                   break;
                }
             }
@@ -106,6 +117,18 @@ static gpointer endpoint_worker(gpointer userdata) {
          ep->active_stream = NULL;
          g_mutex_unlock(&ep->stream_lock);
          rr_audio_host_close(stream);
+         if (!g_atomic_int_get(&ep->stopping))
+            Log(LOG_WARN, "audio.device", "Native %s %s device '%s' disconnected; reconnect queued",
+                ep->backend, ep->direction == RR_AUDIO_HOST_CAPTURE ? "capture" : "playback",
+                *ep->device ? ep->device : "default");
+      } else if (!g_atomic_int_get(&ep->stopping)) {
+         /* Retry at 2s intervals: first failure, then about once/minute. */
+         ep->open_failures++;
+         if (ep->open_failures == 1 || ep->open_failures % 30 == 0)
+            Log(LOG_WARN, "audio.device", "Native %s %s device '%s' open failed (attempt %u, %u Hz / %u channels, client=%s); retrying",
+                ep->backend, ep->direction == RR_AUDIO_HOST_CAPTURE ? "capture" : "playback",
+                *ep->device ? ep->device : "default", ep->open_failures, ep->format.sample_rate,
+                ep->format.channels, *ep->client_name ? ep->client_name : "unspecified");
       }
       endpoint_clear_queue(ep);
       /* A missing/unplugged device must not destroy patchbay connections.
