@@ -155,6 +155,34 @@ bool rrui_patch_move_offset(const rrui_patch_view_t *view, double anchor_x, doub
    return true;
 }
 
+static bool rrui_patch_rect_overlap(const rrui_patch_move_member_t *a,
+                                    const rrui_patch_move_member_t *b,
+                                    double dx, double dy) {
+   return a->x+dx < b->x+b->width && a->x+dx+a->width > b->x &&
+          a->y+dy < b->y+b->height && a->y+dy+a->height > b->y;
+}
+bool rrui_patch_group_collides(const rrui_patch_move_member_t *members,
+                               size_t count, double dx, double dy,
+                               bool ignore_existing) {
+   if (!members || !isfinite(dx) || !isfinite(dy)) return false;
+   for (size_t i=0;i<count;i++) {
+      const rrui_patch_move_member_t *a=&members[i];
+      if (!a->selected || a->hidden || !isfinite(a->x) || !isfinite(a->y) ||
+          !isfinite(a->width) || !isfinite(a->height) ||
+          a->width<=0. || a->height<=0.) continue;
+      for (size_t j=0;j<count;j++) {
+         const rrui_patch_move_member_t *b=&members[j];
+         if (i==j || b->hidden || b->selected ||
+             !isfinite(b->x) || !isfinite(b->y) ||
+             !isfinite(b->width) || !isfinite(b->height) ||
+             b->width<=0. || b->height<=0.) continue;
+         if (rrui_patch_rect_overlap(a,b,dx,dy) &&
+             (!ignore_existing || !rrui_patch_rect_overlap(a,b,0.,0.)))
+            return true;
+      }
+   }
+   return false;
+}
 bool rrui_patch_group_clamp(const rrui_patch_move_member_t *members, size_t count,
                             double left, double top, double right, double bottom,
                             double *dx, double *dy) {
