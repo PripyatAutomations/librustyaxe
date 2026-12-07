@@ -60,6 +60,19 @@ typedef enum {
    RR_GTK_GRAPH_SIGNAL_SPECTRUM,
    RR_GTK_GRAPH_SIGNAL_TEXT
 } rr_gtk_graph_signal_t;
+/* Graph/trunk signal catalog IDs are wire-neutral, not DSP payloads.
+ * Keep these numeric values aligned with rr_signal_type_t (checked by CI).
+ * The renderer must not include or link the RustyScript runtime. */
+typedef enum {
+   RRUI_GTK_SIGNAL_ANY = 0,
+   RRUI_GTK_SIGNAL_BOOL = 1,
+   RRUI_GTK_SIGNAL_NUMBER = 2,
+   RRUI_GTK_SIGNAL_PCM = 3,
+   RRUI_GTK_SIGNAL_SERIAL = 4,
+   RRUI_GTK_SIGNAL_SPECTRUM = 5,
+   RRUI_GTK_SIGNAL_STRING = 6,
+   RRUI_GTK_SIGNAL_IQ = 7
+} rrui_gtk_trunk_signal_t;
 /* Renderer-only semantic role values. The stable numeric IDs match the
  * control-signal schema but the painter need not include the script runtime. */
 typedef enum {
