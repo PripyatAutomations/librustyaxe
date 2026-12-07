@@ -2,6 +2,7 @@
 include /usr/share/dpkg/pkg-info.mk
 WITH_UI := $(if $(filter pkg.librustyaxe.noui,$(DEB_BUILD_PROFILES)),false,true)
 WITH_CURSES := $(if $(filter pkg.librustyaxe.nocurses,$(DEB_BUILD_PROFILES)),false,true)
+WITH_GTK := $(if $(filter pkg.librustyaxe.noui pkg.librustyaxe.nogtk,$(DEB_BUILD_PROFILES)),false,true)
 # Each optional backend can be omitted from the source build independently.
 WITH_PULSE := $(if $(filter pkg.librustyaxe.no-pulse,$(DEB_BUILD_PROFILES)),false,true)
 WITH_ALSA := $(if $(filter pkg.librustyaxe.no-alsa,$(DEB_BUILD_PROFILES)),false,true)
@@ -24,10 +25,10 @@ endif
 	dh $@
 
 override_dh_auto_build:
-	$(MAKE) -j$(DEB_BUILD_JOBS) all VERSION=$(DEB_VERSION_UPSTREAM) WITH_MONGOOSE=false WITH_UI=$(WITH_UI) WITH_CURSES=$(WITH_CURSES) WITH_PULSE=$(WITH_PULSE) WITH_ALSA=$(WITH_ALSA)
+	$(MAKE) -j$(DEB_BUILD_JOBS) all VERSION=$(DEB_VERSION_UPSTREAM) WITH_MONGOOSE=false WITH_UI=$(WITH_UI) WITH_CURSES=$(WITH_CURSES) WITH_GTK=$(WITH_GTK) WITH_PULSE=$(WITH_PULSE) WITH_ALSA=$(WITH_ALSA)
 
 override_dh_auto_install:
-	$(MAKE) install VERSION=$(DEB_VERSION_UPSTREAM) DESTDIR=$(CURDIR)/debian/tmp WITH_UI=$(WITH_UI) WITH_CURSES=$(WITH_CURSES)
+	$(MAKE) install VERSION=$(DEB_VERSION_UPSTREAM) DESTDIR=$(CURDIR)/debian/tmp WITH_UI=$(WITH_UI) WITH_CURSES=$(WITH_CURSES) WITH_GTK=$(WITH_GTK)
 
 override_dh_auto_clean:
 	$(MAKE) distclean
