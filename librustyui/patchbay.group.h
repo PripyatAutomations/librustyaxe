@@ -26,6 +26,7 @@ typedef struct {
     * Force via host modifier, or trigger with fast pointer movement in hybrid. */
    bool jump_over;
    double jump_speed_px_s; /* Screen pixels/second; 0 uses 900. */
+   double grid_y, snap_origin_y; /* Optional independent vertical rack-unit grid. */
 } rrui_patch_group_policy_t;
 typedef struct rrui_patch_group rrui_patch_group_t;
 /* All-or-nothing directional shove. No graph mutation on rejection. */
