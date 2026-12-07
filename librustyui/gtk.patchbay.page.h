@@ -148,9 +148,10 @@ static inline gboolean rrui_gtk_patch_page_edit_dialog(
          gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(delete_blocks));
       gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(confirm),
          result->delete_blocks ?
-            "Delete supported blocks and their cables on this page? "
-            "Sound-card removal may disconnect audio routes to rigs on other pages. "
-            "Rig-owned blocks and cross-page trunks cannot be deleted here." :
+            "Delete the supported blocks and their connected wires on this page? "
+            "Removing sound devices can disconnect routes to other pages. "
+            "Protected blocks and cross-page trunks require separate handling. "
+            "Some live Routing changes cannot be undone." :
             "Only empty pages can be deleted. Move or delete blocks and "
             "trunk endpoints first, or enable the delete-blocks checkbox.");
       gtk_dialog_add_buttons(GTK_DIALOG(confirm), "_Cancel", GTK_RESPONSE_CANCEL,
