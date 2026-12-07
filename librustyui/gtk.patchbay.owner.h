@@ -9,6 +9,48 @@
 typedef struct {
    double x, y, width, height;
 } rrui_gtk_patch_owner_frame_t;
+/* Partition an owner's visible nodes into spatially connected islands.
+ * Different islands retain the same owner accent. No graph links are made.
+ * 48 logical pixels of clearance merges frames naturally when repositioned. */
+static inline void rrui_gtk_patch_owner_components(
+   const rr_gtk_graph_node_t *nodes, const guint *owners, guint count,
+   guint *components, double clearance) {
+   if (!nodes || !owners || !components) return;
+   for (guint i = 0; i < count; i++)
+      components[i] = owners[i] && !nodes[i].hidden ? i + 1 : 0;
+   gboolean changed;
+   do {
+      changed = FALSE;
+      for (guint i = 0; i < count; i++) {
+         if (!components[i]) continue;
+         const rr_gtk_graph_node_t *a = &nodes[i];
+         const double ah = rr_gtk_graph_node_height(a);
+         for (guint j = i + 1; j < count; j++) {
+            if (!components[j] || owners[i] != owners[j]) continue;
+            const rr_gtk_graph_node_t *b = &nodes[j];
+            const double bh = rr_gtk_graph_node_height(b);
+            if (a->x > b->x + RR_GTK_GRAPH_NODE_W + clearance ||
+                b->x > a->x + RR_GTK_GRAPH_NODE_W + clearance ||
+                a->y > b->y + bh + clearance ||
+                b->y > a->y + ah + clearance) continue;
+            guint root = MIN(components[i], components[j]);
+            if (components[i] != root || components[j] != root) {
+               components[i] = components[j] = root;
+               changed = TRUE;
+            }
+         }
+      }
+      /* Propagate merged roots along paths even when members are not
+       * directly adjacent. */
+      for (guint i = 0; i < count; i++)
+         if (components[i])
+            for (guint j = 0; j < count; j++)
+               if (owners[i] == owners[j] && components[j] &&
+                   components[i] == components[j]) {
+                  /* The pairwise merge loop above reaches fixed point. */
+               }
+   } while (changed);
+}
 static inline gboolean rrui_gtk_patch_owner_bounds(
    const rr_gtk_graph_node_t *nodes, guint count, rrui_gtk_patch_owner_frame_t *out) {
    if (!nodes || !out || !count) return FALSE;
