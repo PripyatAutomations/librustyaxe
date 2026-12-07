@@ -139,6 +139,42 @@ void rr_gtk_graph_set_rackbay_style(gboolean enabled) {
 gboolean rr_gtk_graph_rackbay_style(void) {
    return graph_rackbay_enabled;
 }
+void rr_gtk_graph_rack_rails(cairo_t *cr, double width, double height,
+                              double first_row_y) {
+   if (!cr || width <= 0. || height <= 0.) return;
+   double x1, y1, x2, y2;
+   cairo_clip_extents(cr, &x1, &y1, &x2, &y2);
+   const double face_h = 5. * RRUI_GTK_RACK_UNIT_H;
+   const double pitch = RRUI_GTK_RACK_ROW_H;
+   cairo_save(cr);
+   for (double y = first_row_y; y < height && y < 100000.; y += pitch) {
+      if (y + pitch < y1 || y - 20. > y2) continue;
+      cairo_set_source_rgba(cr, .055, .070, .085, .62);
+      cairo_rectangle(cr, 12., y - 5., MAX(0., width - 24.), face_h + 16.);
+      cairo_fill(cr);
+      for (guint bar = 0; bar < 2; bar++) {
+         const double rail = y + (bar ? face_h + 6. : -17.);
+         cairo_pattern_t *metal = cairo_pattern_create_linear(0., rail, 0., rail + 12.);
+         cairo_pattern_add_color_stop_rgb(metal, 0., .075, .10, .13);
+         cairo_pattern_add_color_stop_rgb(metal, .35, .23, .28, .33);
+         cairo_pattern_add_color_stop_rgb(metal, 1., .07, .10, .13);
+         cairo_set_source(cr, metal);
+         cairo_rectangle(cr, 12., rail, MAX(0., width - 24.), 12.);
+         cairo_fill(cr);
+         cairo_pattern_destroy(metal);
+         cairo_set_source_rgba(cr, .75, .81, .84, .22);
+         cairo_rectangle(cr, 12., rail, MAX(0., width - 24.), 1.);
+         cairo_fill(cr);
+         for (double x = 23.; x < width - 10.; x += RR_GTK_GRAPH_NODE_W + 42.) {
+            if (x < x1 - 10. || x > x2 + 10.) continue;
+            cairo_arc(cr, x, rail + 6., 2.3, 0., 2. * G_PI);
+            cairo_set_source_rgba(cr, .86, .89, .9, .5);
+            cairo_fill(cr);
+         }
+      }
+   }
+   cairo_restore(cr);
+}
 /* Decorative equipment rails and screw heads. Never move or cover sockets:
  * the wire/port hit geometry is unchanged in Rackbay view. */
 /* Hardware-like faceplate.  Draw only: socket coordinates are owned by
