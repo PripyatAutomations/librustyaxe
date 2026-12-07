@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 /* Compile standalone: a non-RustyRig application can embed the same canvas. */
 #include <librustyui/gtk.patchbay.editor.h>
+#include <librustyui/gtk.patchbay.owner.h>
+#include <librustyui/gtk.patchbay.page.h>
 #include <librustyui/patchbay.group.h>
 static size_t nodes(void *u, const rrui_patch_block_t **p) {
    (void)u;
@@ -18,5 +20,15 @@ int main(void) {
    rrui_gtk_patch_backend_t api={
       .nodes=nodes,.draw=draw,.move_group=move_group
    };
-   return api.nodes && api.draw && api.move_group ? 0 : 1;
+   rr_gtk_graph_node_t rig_nodes[2] = {
+      {.x=50.,.y=100.}, {.x=300.,.y=150.,.hidden=TRUE}
+   };
+   rrui_gtk_patch_owner_frame_t frame;
+   if (!rrui_gtk_patch_owner_bounds(rig_nodes,2,&frame) ||
+       frame.x != 28. || frame.y != 62. ||
+       !rrui_gtk_patch_owner_header_hit(&frame,frame.x+10.,frame.y+8.) ||
+       rrui_gtk_patch_owner_header_hit(&frame,frame.x+frame.width+1.,frame.y+8.))
+      return 2;
+   if (!api.nodes || !api.draw || !api.move_group) return 1;
+   return 0;
 }
