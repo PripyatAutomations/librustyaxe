@@ -17,12 +17,12 @@ bool rrui_patch_shove(rrui_patch_box_t *boxes, size_t count, double dx, double d
    }
    rrui_patch_box_t *work = rrui_dup(boxes, sizeof(*boxes) * count);
    uint8_t *pending = calloc(count, sizeof(uint8_t));
-   size_t *queue = malloc(sizeof(size_t) * count * count);
+   size_t *queue = malloc(sizeof(size_t) * count);
    if (!work || !pending || !queue) {
       free(work); free(pending); free(queue);
       return false;
    }
-   size_t head = 0, tail = 0;
+   size_t head = 0, tail = 0, queued = 0;
    bool valid = true;
    /* Chosen dominant direction remains stable throughout a drag. This
     * prevents alternating pushes and makes chained boxes move predictably. */
@@ -39,17 +39,21 @@ bool rrui_patch_shove(rrui_patch_box_t *boxes, size_t count, double dx, double d
       if (work[i].selected) {
          work[i].x += dx;
          work[i].y += dy;
-         queue[tail++] = i;
+         queue[tail] = i;
+         tail = (tail + 1) % count;
+         queued++;
          pending[i] = 1;
       }
    }
    size_t steps = 0;
-   while (valid && head < tail) {
+   while (valid && queued) {
       if (++steps > count * count) {
          valid = false;
          break;
       }
-      size_t i = queue[head++];
+      size_t i = queue[head];
+      head = (head + 1) % count;
+      queued--;
       pending[i] = 0;
       const rrui_patch_box_t a = work[i];
       if (a.x < 0. || a.y < 0. || a.x + a.w > limit_x || a.y + a.h > limit_y) {
@@ -108,11 +112,13 @@ bool rrui_patch_shove(rrui_patch_box_t *boxes, size_t count, double dx, double d
          /* A node can be queued more than once as another branch of a
           * shove reaches it; keep queue bounded with a pending set. */
          if (!pending[j]) {
-            if (tail >= count * count) {
+            if (queued >= count) {
                valid = false;
                break;
             }
-            queue[tail++] = j;
+            queue[tail] = j;
+            tail = (tail + 1) % count;
+            queued++;
             pending[j] = 1;
          }
       }
