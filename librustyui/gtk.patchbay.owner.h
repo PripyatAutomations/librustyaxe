@@ -29,7 +29,8 @@ static inline gboolean rrui_gtk_patch_owner_bounds(
 }
 static inline gboolean rrui_gtk_patch_owner_header_hit(
    const rrui_gtk_patch_owner_frame_t *frame, double x, double y) {
-   return frame && x>=frame->x && x<=frame->x+frame->width &&
+   return frame && x>=frame->x &&
+          x<=frame->x+MIN(frame->width,MAX(125.,frame->width*.43)) &&
           y>=frame->y && y<=frame->y+29.;
 }
 static inline GdkRGBA rrui_gtk_patch_owner_accent(const char *stable_id) {
