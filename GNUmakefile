@@ -87,10 +87,26 @@ PUBLIC_HEADERS := $(filter-out termkey-internal.h tui.internal.h build_config.h,
 DEPS := glib-2.0 gio-2.0 openssl
 WITH_UI ?= true
 WITH_CURSES ?= true
+# GTK3 is an independent, opt-in renderer package. Auto-detect for ordinary
+# source builds; Debian sets true explicitly unless the nogtk build profile
+# is selected, and the GTK-free RustyUI core remains installable alone.
+WITH_GTK ?= auto
+ifeq ($(WITH_GTK),auto)
+WITH_GTK := $(if $(and $(filter true,$(WITH_UI)),$(shell $(PKG_CONFIG) --exists gtk+-3.0 pangocairo && echo yes)),true,false)
+endif
+ifeq ($(filter true false,$(WITH_GTK)),)
+$(error WITH_GTK must be true, false or auto)
+endif
+ifeq ($(WITH_UI),false)
+ifneq ($(WITH_GTK),false)
+$(error WITH_GTK=true requires WITH_UI=true)
+endif
+endif
 ifeq ($(filter true false,$(WITH_UI)),)
 $(error WITH_UI must be true or false)
 endif
 UI_MAKE = $(MAKE) -C librustyui WITH_CURSES=$(WITH_CURSES) BUILD_DIR="$(abspath $(BUILD_DIR))/ui" AXE_BUILD_DIR="$(abspath $(BUILD_DIR))" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR)
+UI_GTK_MAKE = $(MAKE) -C librustyui/gtk BUILD_DIR="$(abspath $(BUILD_DIR))/ui-gtk" UI_BUILD_DIR="$(abspath $(BUILD_DIR))/ui" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR)
 ifeq ($(filter clean distclean uninstall src-deb source-deb,$(MAKECMDGOALS)),)
 MISSING_PC_PACKAGES := $(strip $(foreach pkg,$(DEPS),$(if $(shell $(PKG_CONFIG) --exists $(pkg) 2>/dev/null && echo yes),,$(pkg))))
 ifneq ($(MISSING_PC_PACKAGES),)
@@ -110,10 +126,16 @@ PC_FILE := $(BUILD_DIR)/librustyaxe.pc
 all: $(BUILD_DIR)/generated/librustyaxe/build_config.h $(REAL_LIB) $(PC_FILE) irc-build script-build $(AUDIO_BACKEND_TARGETS)
 ifeq ($(WITH_UI),true)
 all: ui-build
+ifeq ($(WITH_GTK),true)
+all: ui-gtk-build
+endif
 endif
 .PHONY: ui-build
 ui-build: script-build
 	$(UI_MAKE) all
+.PHONY: ui-gtk-build
+ui-gtk-build: ui-build
+	$(UI_GTK_MAKE) all
 
 irc-build: $(REAL_LIB)
 	$(MAKE) -C librustyirc all BUILD_DIR="$(abspath $(BUILD_DIR))/irc" AXE_BUILD_DIR="$(abspath $(BUILD_DIR))" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR)
@@ -190,6 +212,9 @@ endif
 install: all
 ifeq ($(WITH_UI),true)
 	$(UI_MAKE) install DESTDIR=$(DESTDIR)
+ifeq ($(WITH_GTK),true)
+	$(UI_GTK_MAKE) install DESTDIR=$(DESTDIR)
+endif
 endif
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
 	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/$(SONAME)"
@@ -209,6 +234,7 @@ endif
 	$(MAKE) -C librustyirc install BUILD_DIR="$(abspath $(BUILD_DIR))/irc" AXE_BUILD_DIR="$(abspath $(BUILD_DIR))" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
 
 uninstall:
+	$(UI_GTK_MAKE) uninstall DESTDIR=$(DESTDIR)
 	$(UI_MAKE) uninstall DESTDIR=$(DESTDIR)
 	$(MAKE) -C rustyscript uninstall BUILD_DIR="$(abspath $(BUILD_DIR))/script" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
 	$(MAKE) -C librustyirc uninstall BUILD_DIR="$(abspath $(BUILD_DIR))/irc" AXE_BUILD_DIR="$(abspath $(BUILD_DIR))" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
@@ -219,6 +245,7 @@ uninstall:
 	-rmdir "$(DESTDIR)$(INCLUDEDIR)/librustyaxe"
 
 clean:
+	$(UI_GTK_MAKE) clean
 	$(UI_MAKE) clean
 	$(MAKE) -C rustyscript clean BUILD_DIR="$(abspath $(BUILD_DIR))/script"
 	$(MAKE) -C librustyirc clean BUILD_DIR="$(abspath $(BUILD_DIR))/irc" AXE_BUILD_DIR="$(abspath $(BUILD_DIR))"
@@ -233,7 +260,7 @@ deb:
 distclean: clean
 	@if command -v dh_clean >/dev/null 2>&1; then dh_clean; fi
 	rm -rf debian/tmp debian/.debhelper debian/files debian/debhelper-build-stamp
-	rm -rf debian/librustyaxe1 debian/librustyaxe-dev debian/librustyaxe-pulseaudio debian/librustyaxe-alsa debian/librustyirc1 debian/librustyirc-dev debian/librustyscript1 debian/librustyscript-dev debian/librustyui1 debian/librustyui-dev
+	rm -rf debian/librustyaxe1 debian/librustyaxe-dev debian/librustyaxe-pulseaudio debian/librustyaxe-alsa debian/librustyirc1 debian/librustyirc-dev debian/librustyscript1 debian/librustyscript-dev debian/librustyui1 debian/librustyui-dev debian/librustyui-gtk1 debian/librustyui-gtk-dev
 
 # Debian source packages are optional outputs, separate from normal builds.
 # dpkg-source's quilt format needs an upstream orig tarball. Create it from
