@@ -95,6 +95,15 @@ static inline gboolean rrui_gtk_patch_owner_background_hit(
    return frame && x>=frame->x && y>=frame->y &&
           x<=frame->x+frame->width && y<=frame->y+frame->height;
 }
+/* A generous hit area on the green outline; avoid stealing double-clicks
+ * on ordinary wires and empty space inside the grouping rectangle. */
+static inline gboolean rrui_gtk_patch_owner_border_hit(
+   const rrui_gtk_patch_owner_frame_t *frame, double x, double y) {
+   if (!rrui_gtk_patch_owner_background_hit(frame,x,y)) return FALSE;
+   const double dx=MIN(x-frame->x,frame->x+frame->width-x);
+   const double dy=MIN(y-frame->y,frame->y+frame->height-y);
+   return rrui_gtk_patch_owner_header_hit(frame,x,y) || dx<=10. || dy<=10.;
+}
 typedef struct {
    char *name, *label, *description;
 } rrui_gtk_patch_owner_properties_t;
