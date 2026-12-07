@@ -18,6 +18,10 @@ double rr_gtk_graph_wire_sag(void);
  * hit testing, signal colors and permissions as the regular patchbay. */
 void rr_gtk_graph_set_rackbay_style(gboolean enabled);
 gboolean rr_gtk_graph_rackbay_style(void);
+/* Shared six-unit row rails, with five-unit mounting area.
+ * Width and height are logical canvas dimensions. */
+void rr_gtk_graph_rack_rails(cairo_t *cr, double width, double height,
+                              double first_row_y);
 /* Caller-supplied appearance settings; RustyUI does not read a host config.
  * NULL selects the standard hybrid theme and normal decoration strength.
  * Call on the GTK owner thread before rendering, when host settings change. */
