@@ -84,6 +84,9 @@ client repository:
 - `gtk.patchbay.render-impl.h` — the implementation, compilable in one
   translation unit of any GTK3 application (no RustyRig header or config
   dependency)
+- `gtk.patchbay.controls.h` — one GTK3 Arrange/Distribute menu, one
+  styled pin legend and zoom footer, and Routing's wheel/trackpad
+  policy for both local and server canvases
 - `patchbay.group.h` — GTK-independent grouped drag, obstacle avoidance,
   hybrid/shove movement and transactional collision propagation. Routing is
   the behavioral baseline; both RustyRig editors now call this same engine
