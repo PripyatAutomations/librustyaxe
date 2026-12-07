@@ -154,6 +154,78 @@ bool rrui_patch_move_offset(const rrui_patch_view_t *view, double anchor_x, doub
    *dy = desired_y - anchor_y;
    return true;
 }
+
+bool rrui_patch_group_clamp(const rrui_patch_move_member_t *members, size_t count,
+                            double left, double top, double right, double bottom,
+                            double *dx, double *dy) {
+   if (!members || !count || !dx || !dy || !isfinite(*dx) || !isfinite(*dy) ||
+       !isfinite(left) || !isfinite(top) || !isfinite(right) ||
+       !isfinite(bottom) || right < left || bottom < top) return false;
+   double min_dx = -INFINITY, min_dy = -INFINITY;
+   double max_dx = INFINITY, max_dy = INFINITY;
+   bool any = false;
+   for (size_t i = 0; i < count; i++) {
+      if (!members[i].selected) continue;
+      if (!isfinite(members[i].x) || !isfinite(members[i].y)) return false;
+      any = true;
+      min_dx = fmax(min_dx, left - members[i].x);
+      min_dy = fmax(min_dy, top - members[i].y);
+      max_dx = fmin(max_dx, right - members[i].x);
+      max_dy = fmin(max_dy, bottom - members[i].y);
+   }
+   if (!any || min_dx > max_dx || min_dy > max_dy) return false;
+   *dx = fmax(min_dx, fmin(max_dx, *dx));
+   *dy = fmax(min_dy, fmin(max_dy, *dy));
+   return true;
+}
+void rrui_patch_group_step(double previous_dx, double previous_dy,
+                           double target_dx, double target_dy, double maximum_step,
+                           double *dx, double *dy) {
+   if (!dx || !dy) return;
+   *dx = previous_dx;
+   *dy = previous_dy;
+   if (!isfinite(previous_dx) || !isfinite(previous_dy) ||
+       !isfinite(target_dx) || !isfinite(target_dy) ||
+       !isfinite(maximum_step) || maximum_step <= 0.) return;
+   *dx = previous_dx + fmax(-maximum_step, fmin(maximum_step, target_dx - previous_dx));
+   *dy = previous_dy + fmax(-maximum_step, fmin(maximum_step, target_dy - previous_dy));
+}
+bool rrui_patch_marquee_contains(double x0, double y0, double x1, double y1,
+                                 double box_x, double box_y, double width, double height) {
+   return isfinite(x0) && isfinite(x1) && isfinite(y0) && isfinite(y1) &&
+          isfinite(box_x) && isfinite(box_y) && isfinite(width) &&
+          isfinite(height) && width > 0. && height > 0. &&
+          box_x >= fmin(x0, x1) && box_y >= fmin(y0, y1) &&
+          box_x + width <= fmax(x0, x1) &&
+          box_y + height <= fmax(y0, y1);
+}
+static double rrui_patch_autopan_axis(double position, double extent, double zone) {
+   if (extent < 2. * zone + 32.) return 0.;
+   if (position < zone) return -fmax(0., fmin(1., (zone - position) / zone));
+   if (position > extent - zone) return fmax(0., fmin(1., (position - (extent - zone)) / zone));
+   return 0.;
+}
+void rrui_patch_autopan_velocity(double cursor_x, double cursor_y,
+                                 double viewport_w, double viewport_h,
+                                 double zone, double speed, double resistance,
+                                 double elapsed_seconds, double *vx, double *vy) {
+   if (!vx || !vy || !isfinite(cursor_x) || !isfinite(cursor_y) ||
+       !isfinite(viewport_w) || !isfinite(viewport_h) ||
+       !isfinite(zone) || zone <= 0. || !isfinite(speed) || speed <= 0. ||
+       !isfinite(resistance) || resistance <= 0. ||
+       !isfinite(elapsed_seconds) || elapsed_seconds <= 0.) return;
+   double ax = rrui_patch_autopan_axis(cursor_x, viewport_w, zone);
+   double ay = rrui_patch_autopan_axis(cursor_y, viewport_h, zone);
+   double tx = copysign(pow(fabs(ax), resistance), ax) * speed;
+   double ty = copysign(pow(fabs(ay), resistance), ay) * speed;
+   double magnitude = hypot(tx, ty);
+   if (magnitude > speed) { tx *= speed / magnitude; ty *= speed / magnitude; }
+   double alpha = 1. - exp(-fmin(elapsed_seconds, .05) * 10.);
+   *vx += (tx - *vx) * alpha;
+   *vy += (ty - *vy) * alpha;
+   if (fabs(*vx) < .25) *vx = 0.;
+   if (fabs(*vy) < .25) *vy = 0.;
+}
 bool rrui_patch_wire_compatible(unsigned source_type, bool source_output, unsigned target_type, bool target_output) {
    return source_type != 0 && source_type == target_type && source_output && !target_output;
 }
