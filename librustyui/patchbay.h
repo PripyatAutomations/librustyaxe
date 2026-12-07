@@ -55,10 +55,15 @@ bool rrui_patch_move_offset(const rrui_patch_view_t *view, double anchor_x, doub
  * not constrain the group's translation. Each member moves by ONE delta. */
 typedef struct {
    double x, y, width, height;
-   bool selected;
+   bool selected, hidden;
 } rrui_patch_move_member_t;
 /* Clamp a proposed translation to workspace bounds without distorting the
  * selected group. Returns false if no selected members or invalid geometry. */
+/* Check new overlap between moving selected boxes and stationary boxes.
+ * If ignore_existing is true, a preexisting overlap is not a new obstacle. */
+bool rrui_patch_group_collides(const rrui_patch_move_member_t *members,
+                               size_t count, double dx, double dy,
+                               bool ignore_existing);
 bool rrui_patch_group_clamp(const rrui_patch_move_member_t *members, size_t count,
                             double left, double top, double right, double bottom,
                             double *dx, double *dy);
