@@ -77,14 +77,15 @@ int main(void) {
    assert(large_selection[0] && !large_selection[512]);
    assert(!rrui_patch_selection_index(large_selection, 513, 513, false, false));
 
-   rrui_patch_move_member_t group[] = {{10., 20., true}, {50., 60., true},
-                                        {900., 900., false}};
+   rrui_patch_move_member_t group[] = {{10., 20., 10., 10., true},
+                                        {50., 60., 10., 10., true},
+                                        {900., 900., 10., 10., false}};
    dx = -100.; dy = -100.;
    assert(rrui_patch_group_clamp(group, 3, 0., 0., 100., 100., &dx, &dy));
    assert(dx == -10. && dy == -20.); /* keep group together at the edge */
    dx = 200.; dy = 200.;
    assert(rrui_patch_group_clamp(group, 3, 0., 0., 100., 100., &dx, &dy));
-   assert(dx == 50. && dy == 40.);
+   assert(dx == 40. && dy == 30.);
    assert(!rrui_patch_group_clamp(group, 0, 0., 0., 100., 100., &dx, &dy));
    rrui_patch_group_step(0., 0., 100., -100., 24., &dx, &dy);
    assert(dx == 24. && dy == -24.);
