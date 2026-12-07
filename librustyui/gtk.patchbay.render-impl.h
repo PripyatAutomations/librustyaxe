@@ -173,6 +173,41 @@ static void graph_rackbay_title(cairo_t *cr, double x, double y, const char *tit
  * description cannot fit on the regular y+10 tape: the silhouette clips
  * the top and the second line. Use a compact, single-line label below
  * the crown and above the first socket strip. */
+/* Paired trunks use one conspicuous, writable label-maker strip on both
+ * endpoints. Rendering never invents or stores a per-side label. */
+static void graph_trunk_tape(cairo_t *cr, const rr_gtk_graph_node_t *n) {
+   const double left = n->x + 12., top = n->y + 47.;
+   const double width = RR_GTK_GRAPH_NODE_W - 24., height = 24.;
+   cairo_save(cr);
+   cairo_set_source_rgba(cr, .0, .0, .0, .22);
+   cairo_rectangle(cr, left + 1.5, top + 2., width, height);
+   cairo_fill(cr);
+   cairo_set_source_rgba(cr, graph_rackbay_tape.red, graph_rackbay_tape.green,
+                         graph_rackbay_tape.blue, .96);
+   cairo_rectangle(cr, left, top, width, height);
+   cairo_fill(cr);
+   cairo_set_source_rgba(cr, .4, .36, .29, .18);
+   cairo_move_to(cr, left + 3., top);
+   cairo_line_to(cr, left + 3., top + height);
+   cairo_move_to(cr, left + width - 3., top);
+   cairo_line_to(cr, left + width - 3., top + height);
+   cairo_stroke(cr);
+   PangoLayout *layout = pango_cairo_create_layout(cr);
+   PangoFontDescription *font = pango_font_description_from_string("Sans Bold 10");
+   pango_layout_set_font_description(layout, font);
+   pango_layout_set_width(layout, (int)((width - 18.) * PANGO_SCALE));
+   pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
+   pango_layout_set_single_paragraph_mode(layout, TRUE);
+   pango_layout_set_text(layout, n->detail && *n->detail ?
+                             n->detail : "Double-click to label", -1);
+   cairo_set_source_rgba(cr, graph_rackbay_ink.red, graph_rackbay_ink.green,
+                         graph_rackbay_ink.blue, n->detail && *n->detail ? 1. : .65);
+   cairo_move_to(cr, left + 9., top + 3.);
+   pango_cairo_show_layout(cr, layout);
+   pango_font_description_free(font);
+   g_object_unref(layout);
+   cairo_restore(cr);
+}
 static void graph_rackbay_notch_title(cairo_t *cr, double x, double y) {
    cairo_save(cr);
    /* Fit entirely within the flat center of the sloped top, not its angled shoulders. */
@@ -471,6 +506,7 @@ gboolean rr_gtk_graph_trunk_node(const rrui_trunk_block_t *trunk, rr_gtk_graph_n
    node->y = trunk->y;
    node->title = trunk->is_a ? "Trunk A" : "Trunk B";
    node->subtitle = trunk->peer;
+   node->detail = trunk->label;
    node->shape = RR_GTK_GRAPH_SHAPE_RECT;
    node->ports = ports;
    node->port_count = (guint)trunk->count;
@@ -507,6 +543,46 @@ gboolean rr_gtk_graph_trunk_node(const rrui_trunk_block_t *trunk, rr_gtk_graph_n
          .name = p->label, .signal = signal, .output = p->direction == RRS_PATCH_OUTPUT, .x = p->x, .y = p->y, .unbound = p->spare, .role = p->role};
    }
    return TRUE;
+}
+gboolean rr_gtk_graph_trunk_label_edit(GtkWindow *parent, const char *label,
+                                       char output[RRS_PATCH_TRUNK_LABEL_MAX]) {
+   if (!output) return FALSE;
+   GtkWidget *dialog = gtk_dialog_new_with_buttons("Trunk properties", parent, GTK_DIALOG_MODAL,
+                                    "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
+   GtkWidget *area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 7);
+   gtk_container_set_border_width(GTK_CONTAINER(box), 12);
+   gtk_box_pack_start(GTK_BOX(area), box, TRUE, TRUE, 0);
+   GtkWidget *heading = gtk_label_new("Label / description (shared by both ends):");
+   gtk_label_set_xalign(GTK_LABEL(heading), 0.);
+   gtk_box_pack_start(GTK_BOX(box), heading, FALSE, FALSE, 0);
+   GtkWidget *entry = gtk_entry_new();
+   gtk_entry_set_text(GTK_ENTRY(entry), label ? label : "");
+   gtk_entry_set_max_length(GTK_ENTRY(entry), RRS_PATCH_TRUNK_LABEL_MAX - 1);
+   gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
+   gtk_widget_set_size_request(entry, 330, -1);
+   gtk_box_pack_start(GTK_BOX(box), entry, FALSE, FALSE, 0);
+   GtkWidget *note = gtk_label_new("The label appears on Trunk A and Trunk B and is available to scripts.");
+   gtk_label_set_xalign(GTK_LABEL(note), 0.);
+   gtk_box_pack_start(GTK_BOX(box), note, FALSE, FALSE, 0);
+   GtkWidget *error = gtk_label_new("");
+   gtk_label_set_xalign(GTK_LABEL(error), 0.);
+   gtk_box_pack_start(GTK_BOX(box), error, FALSE, FALSE, 0);
+   gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
+   gtk_widget_show_all(dialog);
+   gboolean changed = FALSE;
+   while (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
+      const char *value = gtk_entry_get_text(GTK_ENTRY(entry));
+      if (!g_utf8_validate(value, -1, NULL) || !rrui_trunk_label_valid(value)) {
+         gtk_label_set_text(GTK_LABEL(error), "Use a single-line label under 96 bytes.");
+         continue;
+      }
+      g_strlcpy(output, value, RRS_PATCH_TRUNK_LABEL_MAX);
+      changed = TRUE;
+      break;
+   }
+   gtk_widget_destroy(dialog);
+   return changed;
 }
 void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y, rr_gtk_graph_signal_t signal, gboolean output) {
    if (!cr) {
@@ -1899,7 +1975,10 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                cairo_restore(cr);
             }
 
-            if (n->shape == RR_GTK_GRAPH_SHAPE_RECT && !n->notch_status && n->detail && *n->detail && !(n->title && g_str_has_prefix(n->title, "proc.lv2."))) {
+            if (n->trunk_rows)
+               graph_trunk_tape(cr, n);
+            if (n->shape == RR_GTK_GRAPH_SHAPE_RECT && !n->trunk_rows && !n->notch_status && n->detail && *n->detail &&
+                !(n->title && g_str_has_prefix(n->title, "proc.lv2."))) {
                cairo_set_font_size(cr, 9);
                /* Explicit pins use the middle of the block. Keep the description
                 * below those labels rather than painting over real connections. */
