@@ -55,7 +55,7 @@ static inline gboolean rrui_gtk_patch_owner_bounds(
    }
    if (right<left || bottom<top) return FALSE;
    out->x=MAX(0.,left-22.);
-   out->y=MAX(0.,top-78.);
+   out->y=MAX(0.,top-38.);
    out->width=right+22.-out->x;
    out->height=bottom+22.-out->y;
    return TRUE;
@@ -76,7 +76,7 @@ static inline gboolean rrui_gtk_patch_owner_component_bounds(
    }
    if (right<left || bottom<top) return FALSE;
    out->x=MAX(0.,left-22.);
-   out->y=MAX(0.,top-78.);
+   out->y=MAX(0.,top-38.);
    out->width=right+22.-out->x;
    out->height=bottom+22.-out->y;
    return TRUE;
@@ -86,7 +86,7 @@ static inline gboolean rrui_gtk_patch_owner_header_hit(
    if (!frame) return FALSE;
    const double w=MIN(frame->width-12.,MAX(125.,frame->width*.43));
    return w>0. && x>=frame->x+6. && x<=frame->x+6.+w &&
-          y>=frame->y+6. && y<=frame->y+70.;
+          y>=frame->y+3. && y<=frame->y+38.;
 }
 /* Used only after the caller has checked that no faceplate/port was hit.
  * The green region, including the border and title, belongs to the group. */
@@ -194,31 +194,31 @@ static inline void rrui_gtk_patch_owner_draw_detail(cairo_t *cr,
        * Keep it entirely inside the top edge and above member faceplates. */
       const double w=MIN(frame->width-12.,MAX(125.,frame->width*.43));
       if (w>0.) {
-         cairo_rectangle(cr,frame->x+6.,frame->y+6.,w,64.);
+         cairo_rectangle(cr,frame->x+6.,frame->y+3.,w,34.);
          cairo_set_source_rgba(cr,accent.red*.58,accent.green*.58,accent.blue*.58,
                                selected?.96:.86);
          cairo_fill(cr);
          PangoLayout *layout=pango_cairo_create_layout(cr);
-         PangoFontDescription *font=pango_font_description_from_string("Sans Bold 11");
+         PangoFontDescription *font=pango_font_description_from_string("Sans Bold 10");
          pango_layout_set_font_description(layout,font);
          pango_layout_set_width(layout,(int)MAX(1.,w-16.)*PANGO_SCALE);
          pango_layout_set_ellipsize(layout,PANGO_ELLIPSIZE_END);
          pango_layout_set_single_paragraph_mode(layout,TRUE);
          pango_layout_set_text(layout,label && *label?label:"Rig",-1);
          cairo_set_source_rgba(cr,.98,1.,.97,.98);
-         cairo_move_to(cr,frame->x+14.,frame->y+9.);
+         cairo_move_to(cr,frame->x+14.,frame->y+3.);
          pango_cairo_show_layout(cr,layout);
          if (description && *description) {
             pango_font_description_set_weight(font,PANGO_WEIGHT_NORMAL);
-            pango_font_description_set_size(font,9*PANGO_SCALE);
+            pango_font_description_set_size(font,8*PANGO_SCALE);
             pango_layout_set_font_description(layout,font);
             pango_layout_set_text(layout,description,-1);
             pango_layout_set_width(layout,(int)MAX(1.,w-16.)*PANGO_SCALE);
-            pango_layout_set_height(layout,-2); /* two visible wrapped lines */
+            pango_layout_set_height(layout,-1); /* one visible summary line */
             pango_layout_set_single_paragraph_mode(layout,FALSE);
             pango_layout_set_wrap(layout,PANGO_WRAP_WORD_CHAR);
             cairo_set_source_rgba(cr,.93,.98,.94,.94);
-            cairo_move_to(cr,frame->x+14.,frame->y+31.);
+            cairo_move_to(cr,frame->x+14.,frame->y+20.);
             pango_cairo_show_layout(cr,layout);
          }
          pango_font_description_free(font);
