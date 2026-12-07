@@ -34,19 +34,34 @@ int main(void) {
    assert(node->ports[0].type==RR_SIGNAL_BOOL && node->ports[0].direction==RRS_PATCH_INPUT);
    assert(node->ports[1].type==RR_SIGNAL_NUMBER && node->ports[1].direction==RRS_PATCH_OUTPUT);
    assert(!rrs_script_block_attach(graph,"script.1",one,10,10));
+   rrs_patch_link_t wire={0};
+   strcpy(wire.to,"script.1");
+   strcpy(wire.in,"trigger");
+   bool signal=true;
+   rrs_patch_value_t delivery={.type=RR_SIGNAL_BOOL,.valid=true,
+                               .data=&signal,.bytes=sizeof(signal)};
+   assert(rrs_script_block_receive(one,&wire,delivery));
+   assert(a.calls==1&&b.calls==0);
+   signal=false;
+   assert(rrs_script_block_receive(one,&wire,delivery));
+   assert(a.calls==1);
+   signal=true;
+   assert(!rrs_script_block_receive(two,&wire,(rrs_patch_value_t){
+      .type=RR_SIGNAL_NUMBER,.valid=true,.data=&signal,.bytes=sizeof(signal)}));
+   /* Subsequent checks start from the low state. */
 
    rrs_script_pin_t pin={0};
    assert(rrs_script_block_pin(one,0,&pin));
    assert(!strcmp(pin.name,"trigger")&&pin.direction==RRS_SCRIPT_PIN_INPUT&&pin.type==RRS_BOOL);
    rrs_value_t *on=rrs_boolean(true),*off=rrs_boolean(false);
    assert(rrs_script_block_input(one,"trigger",on));
-   assert(a.calls==1&&b.calls==0&&!strcmp(a.instance,"script.1")&&!strcmp(a.pin,"count"));
+   assert(a.calls==2&&b.calls==0&&!strcmp(a.instance,"script.1")&&!strcmp(a.pin,"count"));
    assert(rrs_script_block_input(one,"trigger",on));/* unchanged input does not retrigger */
-   assert(a.calls==1);
+   assert(a.calls==2);
    assert(rrs_script_block_input(two,"trigger",on));
-   assert(a.calls==1&&b.calls==1&&!strcmp(b.instance,"script.2"));
+   assert(a.calls==2&&b.calls==1&&!strcmp(b.instance,"script.2"));
    assert(rrs_script_block_input(one,"trigger",off));
-   assert(a.calls==1);/* falling edge handler produces no output */
+   assert(a.calls==2);/* falling edge handler produces no output */
    assert(!rrs_script_block_input(one,"count",on));
    assert(!rrs_script_block_input(one,"unknown",on));
    rrs_value_free(on);rrs_value_free(off);
