@@ -169,12 +169,15 @@ bool rrs_script_block_input(rrs_script_block_t *b,const char *name,const rrs_val
    rrs_value_free(pinname);
    rrs_value_free(previous);
    if(!ok){rrs_value_free(event);rrs_value_free(snapshot);return false;}
+   /* The handler observes the new pin value through block.get() too. */
+   rrs_value_t *old=pin->value;
+   pin->value=snapshot;
    b->dispatching=true;b->budget=0;
    /* Event delivered into this block's private VM: no global subscription. */
    ok=rrs_vm_invoke(b->vm,RRSCRIPT_EVENT,"block.pin",event);
    b->dispatching=false;
-   if(ok){rrs_value_free(pin->value);pin->value=snapshot;}
-   else rrs_value_free(snapshot);
+   if(ok)rrs_value_free(old);
+   else {rrs_value_free(pin->value);pin->value=old;}
    rrs_value_free(event);
    return ok;
 }
