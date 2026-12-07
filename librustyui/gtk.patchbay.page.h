@@ -82,6 +82,65 @@ static inline void rrui_gtk_patch_view_menu(GtkWidget *menu,
       rrui_gtk_patch_menu_item(s,selection[i],i,select,user);
    rrui_gtk_patch_menu_item(menu,"Page Properties…",0,page,user);
 }
+/* Same modal page-properties UI regardless of local/server authority. The
+ * host owns the page model, permission checks, persistence and navigation. */
+typedef struct {
+   char *name, *description, *background;
+} rrui_gtk_patch_page_edit_result_t;
+static inline gboolean rrui_gtk_patch_page_edit_dialog(
+      GtkWidget *owner, gboolean create,
+      const char *current_name, const char *current_description,
+      const char *saved_background,
+      guint maximum_name, guint maximum_description,
+      rrui_gtk_patch_page_edit_result_t *result) {
+   if (!result) return FALSE;
+   *result = (rrui_gtk_patch_page_edit_result_t){0};
+   GtkWidget *top = GTK_IS_WIDGET(owner) ? gtk_widget_get_toplevel(owner) : NULL;
+   GtkWidget *dialog = gtk_dialog_new_with_buttons(
+      create ? "New Patchbay Page" : "Page Properties",
+      GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
+      GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Save",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
+   gtk_container_set_border_width(GTK_CONTAINER(box),12);
+   GtkWidget *name = gtk_entry_new();
+   GtkWidget *description = gtk_entry_new();
+   gtk_entry_set_max_length(GTK_ENTRY(name),maximum_name);
+   gtk_entry_set_max_length(GTK_ENTRY(description),maximum_description);
+   gtk_entry_set_text(GTK_ENTRY(name),current_name ? current_name : "");
+   gtk_entry_set_text(GTK_ENTRY(description),
+                      current_description ? current_description : "");
+   gtk_entry_set_placeholder_text(GTK_ENTRY(name),"Optional page name");
+   gtk_entry_set_placeholder_text(GTK_ENTRY(description),
+                                  "What does this page do?");
+   gtk_box_pack_start(GTK_BOX(box),gtk_label_new("Name"),FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(box),name,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(box),gtk_label_new("Description"),FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(box),description,FALSE,FALSE,0);
+   rrui_gtk_page_background_t background =
+      rrui_gtk_page_background_add(box,create ? NULL : saved_background);
+   gtk_widget_set_size_request(box,420,-1);
+   gtk_container_add(GTK_CONTAINER(
+      gtk_dialog_get_content_area(GTK_DIALOG(dialog))),box);
+   gtk_widget_show_all(dialog);
+   const gboolean accepted = gtk_dialog_run(GTK_DIALOG(dialog)) ==
+                             GTK_RESPONSE_ACCEPT;
+   if (accepted) {
+      result->name = g_strdup(gtk_entry_get_text(GTK_ENTRY(name)));
+      result->description = g_strdup(gtk_entry_get_text(GTK_ENTRY(description)));
+      result->background = rrui_gtk_page_background_value(&background);
+   }
+   gtk_widget_destroy(dialog);
+   return accepted;
+}
+static inline void rrui_gtk_patch_page_edit_result_clear(
+      rrui_gtk_patch_page_edit_result_t *r) {
+   if (!r) return;
+   g_clear_pointer(&r->name,g_free);
+   g_clear_pointer(&r->description,g_free);
+   g_clear_pointer(&r->background,g_free);
+}
+
 /* A single page picker appearance for Routing, SrvRouting and embedders.
  * Host adapters own their page models and perform navigation/persistence. */
 typedef struct {
