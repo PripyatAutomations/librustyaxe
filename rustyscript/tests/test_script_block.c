@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "../script.block.h"
+#include "../signal.gate.h"
 #include <assert.h>
 #include <string.h>
 typedef struct { int calls; int64_t last; char instance[64], pin[64]; } output_t;
@@ -24,6 +25,16 @@ int main(void) {
    rrs_script_block_t *two=rrs_script_block_new("script.2",source,emitted,&b);
    assert(one&&two);
    assert(rrs_script_block_pin_count(one)==2);
+   rrs_patch_graph_t *graph=rrs_patch_graph_new();
+   assert(graph);
+   assert(rrs_script_block_attach(graph,"script.1",one,20,20));
+   assert(rrs_script_block_attach(graph,"script.2",two,120,20));
+   const rrs_patch_node_t *node=rrs_patch_node_find(graph,"script.1");
+   assert(node && node->port_count==2);
+   assert(node->ports[0].type==RR_SIGNAL_BOOL && node->ports[0].direction==RRS_PATCH_INPUT);
+   assert(node->ports[1].type==RR_SIGNAL_NUMBER && node->ports[1].direction==RRS_PATCH_OUTPUT);
+   assert(!rrs_script_block_attach(graph,"script.1",one,10,10));
+
    rrs_script_pin_t pin={0};
    assert(rrs_script_block_pin(one,0,&pin));
    assert(!strcmp(pin.name,"trigger")&&pin.direction==RRS_SCRIPT_PIN_INPUT&&pin.type==RRS_BOOL);
@@ -39,6 +50,7 @@ int main(void) {
    assert(!rrs_script_block_input(one,"count",on));
    assert(!rrs_script_block_input(one,"unknown",on));
    rrs_value_free(on);rrs_value_free(off);
+   rrs_patch_graph_free(graph);
    rrs_script_block_free(one);rrs_script_block_free(two);
    return 0;
 }
