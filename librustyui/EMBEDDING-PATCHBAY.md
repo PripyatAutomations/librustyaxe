@@ -80,11 +80,13 @@ The real GTK graph renderer now **lives in RustyUI**, not in the RustyRig
 client repository:
 
 - `gtk.patchbay.render.h` — shared graph node/port/edge types, painter,
-  hit-testing, rackbay faces, typed pin labels, cable highlights, layout and
-  shove API
+  hit-testing, rackbay faces, typed pin labels, cable highlights and layout
 - `gtk.patchbay.render-impl.h` — the implementation, compilable in one
   translation unit of any GTK3 application (no RustyRig header or config
   dependency)
+- `patchbay.group.h` — GTK-independent grouped drag, obstacle avoidance,
+  hybrid/shove movement and transactional collision propagation. Routing is
+  the behavioral baseline; both RustyRig editors now call this same engine
 - `patchbay.wire.h` — wire curves, sag, endpoints and hit-testing geometry
 - `gtk/renderer.c` and `gtk/GNUmakefile` — optional shared
   `librustyui-gtk.so` build so applications need not compile the renderer
@@ -123,12 +125,14 @@ sent through script VMs.
 ## Current migration status
 
 This is a reusable **embedding/API foundation**, not yet feature-parity with
-RustyRig's large, established GTK editors. The generic controller supports
-canvas rendering callbacks, viewport, zoom/scroll, selection filters, block
-drag dispatch, right-click and long-press menus. It has the shared graph renderer available to host draw callbacks but does
+RustyRig's large, established GTK editors. The generic controller supports canvas rendering callbacks, viewport,
+zoom/scroll, selection filters, marquee selection, grouped block dragging,
+block-property double-click, shortcut dispatch, and context menus.
+The library also owns shared move/obstacle physics used by both RustyRig
+routing editors. It has the shared graph renderer available to host draw callbacks but does
 **not yet** automatically assemble typed graph snapshots, serialize pages,
-own undo/redo, or expose every
-RustyRig menu and multi-block editing feature. Existing
+own undo/redo, or expose every RustyRig menu, page-management action,
+annotation tool and multi-block editing feature. Existing
 `gtk.audio-routing.c` and `gtk.server-routing.c` have not yet been replaced
 by instances of this new widget: they still contain substantial duplicated
 code. The **renderer migration is now complete**: `rustyrig-fw/rrclient/gtk/gtk.graph.c`
