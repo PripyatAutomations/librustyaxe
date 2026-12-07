@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: MIT */
+#include "../script.block.h"
+#include <assert.h>
+#include <string.h>
+typedef struct { int calls; int64_t last; char instance[64], pin[64]; } output_t;
+static void emitted(const char *instance,const char *pin,const rrs_value_t *v,void *user) {
+   output_t *o=user;
+   o->calls++;o->last=rrs_value_int(v);
+   strcpy(o->instance,instance);strcpy(o->pin,pin);
+}
+int main(void) {
+   const char *source=
+      "event script.init {\n"
+      " block.input(\"trigger\",\"bool\")\n"
+      " block.output(\"count\",\"int\")\n"
+      "}\n"
+      "event block.pin {\n"
+      " if (event.pin == \"trigger\" && event.value) {\n"
+      "  block.set(\"count\", 1)\n"
+      " }\n"
+      "}\n";
+   output_t a={0},b={0};
+   rrs_script_block_t *one=rrs_script_block_new("script.1",source,emitted,&a);
+   rrs_script_block_t *two=rrs_script_block_new("script.2",source,emitted,&b);
+   assert(one&&two);
+   assert(rrs_script_block_pin_count(one)==2);
+   rrs_script_pin_t pin={0};
+   assert(rrs_script_block_pin(one,0,&pin));
+   assert(!strcmp(pin.name,"trigger")&&pin.direction==RRS_SCRIPT_PIN_INPUT&&pin.type==RRS_BOOL);
+   rrs_value_t *on=rrs_boolean(true),*off=rrs_boolean(false);
+   assert(rrs_script_block_input(one,"trigger",on));
+   assert(a.calls==1&&b.calls==0&&!strcmp(a.instance,"script.1")&&!strcmp(a.pin,"count"));
+   assert(rrs_script_block_input(one,"trigger",on));/* unchanged input does not retrigger */
+   assert(a.calls==1);
+   assert(rrs_script_block_input(two,"trigger",on));
+   assert(a.calls==1&&b.calls==1&&!strcmp(b.instance,"script.2"));
+   assert(rrs_script_block_input(one,"trigger",off));
+   assert(a.calls==1);/* falling edge handler produces no output */
+   assert(!rrs_script_block_input(one,"count",on));
+   assert(!rrs_script_block_input(one,"unknown",on));
+   rrs_value_free(on);rrs_value_free(off);
+   rrs_script_block_free(one);rrs_script_block_free(two);
+   return 0;
+}
