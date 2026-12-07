@@ -23,7 +23,7 @@ struct rr_audio_host_endpoint {
    /* Protect active stream publication against concurrent close(). */
    GMutex stream_lock;
    rr_audio_host_stream_t *active_stream;
-   volatile gint stopping, ready;
+   volatile gint stopping, ready, failed;
    unsigned open_failures;
 };
 static void endpoint_clear_queue(rr_audio_host_endpoint_t *ep) {
@@ -61,6 +61,7 @@ static gpointer endpoint_worker(gpointer userdata) {
              *ep->device ? ep->device : "default", ep->format.sample_rate, ep->format.channels,
              *ep->client_name ? ep->client_name : "unspecified", ep->open_failures);
          ep->open_failures = 0;
+         g_atomic_int_set(&ep->failed, 0);
          g_mutex_lock(&ep->stream_lock);
          ep->active_stream = stream;
          if (g_atomic_int_get(&ep->stopping)) {
@@ -73,6 +74,7 @@ static gpointer endpoint_worker(gpointer userdata) {
                rr_endpoint_packet_t *packet = g_malloc(sizeof(*packet) + samples * sizeof(int16_t));
                long n = rr_audio_host_transfer(stream, packet->pcm, frames);
                if (n < 0) {
+                  g_atomic_int_set(&ep->failed, 1);
                   Log(LOG_WARN, "audio.device", "Native %s capture '%s' transfer failed; reopening",
                       ep->backend, *ep->device ? ep->device : "default");
                   g_free(packet);
@@ -105,6 +107,7 @@ static gpointer endpoint_worker(gpointer userdata) {
                }
                g_free(packet);
                if (failed) {
+                  g_atomic_int_set(&ep->failed, 1);
                   Log(LOG_WARN, "audio.device", "Native %s playback '%s' transfer failed; reopening",
                       ep->backend, *ep->device ? ep->device : "default");
                   break;
@@ -124,6 +127,7 @@ static gpointer endpoint_worker(gpointer userdata) {
       } else if (!g_atomic_int_get(&ep->stopping)) {
          /* Retry at 2s intervals: first failure, then about once/minute. */
          ep->open_failures++;
+         g_atomic_int_set(&ep->failed, 1);
          if (ep->open_failures == 1 || ep->open_failures % 30 == 0)
             Log(LOG_WARN, "audio.device", "Native %s %s device '%s' open failed (attempt %u, %u Hz / %u channels, client=%s); retrying",
                 ep->backend, ep->direction == RR_AUDIO_HOST_CAPTURE ? "capture" : "playback",
@@ -172,6 +176,9 @@ rr_audio_host_endpoint_t *rr_audio_host_endpoint_new(const char *backend, const 
 }
 bool rr_audio_host_endpoint_ready(const rr_audio_host_endpoint_t *endpoint) {
    return endpoint && g_atomic_int_get(&endpoint->ready) != 0;
+}
+bool rr_audio_host_endpoint_failed(const rr_audio_host_endpoint_t *endpoint) {
+   return endpoint && g_atomic_int_get(&endpoint->failed) != 0;
 }
 bool rr_audio_host_endpoint_submit(rr_audio_host_endpoint_t *ep, const int16_t *pcm, size_t frames) {
    if (!ep || ep->direction != RR_AUDIO_HOST_PLAYBACK || !pcm || !frames || frames > 4096 || g_atomic_int_get(&ep->stopping)) {
