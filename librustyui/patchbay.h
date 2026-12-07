@@ -6,7 +6,7 @@
 /* Toolkit-independent patchbay viewport and interaction state.
  * Coordinates are screen pixels; positions/deltas are logical graph units.
  * Applications own their nodes, sockets, graph mutations and persistence. */
-typedef enum { RRUI_PATCH_IDLE, RRUI_PATCH_PAN, RRUI_PATCH_MOVE, RRUI_PATCH_WIRE } rrui_patch_action_t;
+typedef enum { RRUI_PATCH_IDLE, RRUI_PATCH_PAN, RRUI_PATCH_MOVE, RRUI_PATCH_WIRE, RRUI_PATCH_MARQUEE } rrui_patch_action_t;
 typedef enum { RRUI_PATCH_EMPTY, RRUI_PATCH_BLOCK, RRUI_PATCH_PORT, RRUI_PATCH_CABLE } rrui_patch_target_t;
 typedef struct {
    double x, y, zoom;
