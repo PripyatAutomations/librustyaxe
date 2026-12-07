@@ -155,7 +155,9 @@ static inline double rrui_gtk_rack_snap_y(double y, double origin) {
  * All ordinary blocks retain the original compact height. */
 static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
    if (node && node->trunk_rows) {
-      return RRUI_TRUNK_HEADER_HEIGHT + node->trunk_rows * RRUI_TRUNK_ROW_HEIGHT + RRUI_TRUNK_FOOTER_HEIGHT;
+      double height = RRUI_TRUNK_HEADER_HEIGHT + node->trunk_rows * RRUI_TRUNK_ROW_HEIGHT + RRUI_TRUNK_FOOTER_HEIGHT;
+      return rr_gtk_graph_rackbay_style()
+         ? ceil(height / RRUI_GTK_RACK_UNIT_H) * RRUI_GTK_RACK_UNIT_H : height;
    }
    /* Auto-notch has two PCM/control socket rows PLUS live measurement and
     * LED readouts. A compact 152px body clips both status rows through the
