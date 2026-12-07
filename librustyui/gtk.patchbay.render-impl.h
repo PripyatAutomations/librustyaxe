@@ -573,7 +573,14 @@ gboolean rr_gtk_graph_trunk_label_edit(GtkWindow *parent, const char *label,
    gboolean changed = FALSE;
    while (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
       const char *value = gtk_entry_get_text(GTK_ENTRY(entry));
-      if (!g_utf8_validate(value, -1, NULL) || !rrui_trunk_label_valid(value)) {
+      /* Keep the standalone GTK painter linkable without the patchbay
+       * core library: this dialog only validates text, while each host's
+       * graph setter performs its own authoritative validation. */
+      const size_t len = strlen(value);
+      gboolean valid = g_utf8_validate(value, -1, NULL) && len < RRS_PATCH_TRUNK_LABEL_MAX;
+      for (size_t i = 0; valid && i < len; i++)
+         if ((unsigned char)value[i] < 32 || (unsigned char)value[i] == 127) valid = FALSE;
+      if (!valid) {
          gtk_label_set_text(GTK_LABEL(error), "Use a single-line label under 96 bytes.");
          continue;
       }
