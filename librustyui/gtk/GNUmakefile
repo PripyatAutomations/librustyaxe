@@ -40,8 +40,8 @@ $(PC_FILE): GNUmakefile
 	@printf '%s\n' 'prefix=$(PREFIX)' 'libdir=$(LIBDIR)' 'includedir=$(INCLUDEDIR)' '' \
 	  'Name: librustyui-gtk' 'Description: Reusable GTK3 patchbay renderer, layout and hit testing' \
 	  'Version: $(VERSION)' 'Requires: gtk+-3.0 pangocairo librustyui' \
-	  'Libs: -L$'${libdir} ' -lrustyui-gtk' \
-	  'Cflags: -I$'${includedir} > $@
+	  'Libs: -L${libdir} -lrustyui-gtk' \
+	  'Cflags: -I${includedir}' > $@
 
 check: $(BUILD_DIR)/renderer.o
 	@echo "RustyUI GTK renderer compiled independently of RustyRig"
