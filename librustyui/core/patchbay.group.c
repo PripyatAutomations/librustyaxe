@@ -1,19 +1,29 @@
 /* SPDX-License-Identifier: MIT */
 #include <librustyui/patchbay.group.h>
-#include <glib.h>
+#include <float.h>
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
+static void *rrui_dup(const void *src, size_t bytes) {
+   void *copy = malloc(bytes);
+   if (copy) memcpy(copy, src, bytes);
+   return copy;
+}
 /* Transactional collision propagation shared by all frontends. */
 bool rrui_patch_shove(rrui_patch_box_t *boxes, size_t count, double dx, double dy, double gap, double limit_x, double limit_y) {
    if (!boxes || !count || count > 4096 || !isfinite(dx) || !isfinite(dy) || !isfinite(gap) || gap < 0. || !isfinite(limit_x) || !isfinite(limit_y) ||
        limit_x <= 0. || limit_y <= 0.) {
-      return FALSE;
+      return false;
    }
-   rrui_patch_box_t *work = g_memdup2(boxes, sizeof(*boxes) * count);
-   uint8_t *pending = g_new0(uint8_t, count);
-   size_t *queue = g_new(size_t, count * count);
+   rrui_patch_box_t *work = rrui_dup(boxes, sizeof(*boxes) * count);
+   uint8_t *pending = calloc(count, sizeof(uint8_t));
+   size_t *queue = malloc(sizeof(size_t) * count * count);
+   if (!work || !pending || !queue) {
+      free(work); free(pending); free(queue);
+      return false;
+   }
    size_t head = 0, tail = 0;
-   bool valid = TRUE;
+   bool valid = true;
    /* Chosen dominant direction remains stable throughout a drag. This
     * prevents alternating pushes and makes chained boxes move predictably. */
    bool horizontal = fabs(dx) >= fabs(dy);
@@ -23,7 +33,7 @@ bool rrui_patch_shove(rrui_patch_box_t *boxes, size_t count, double dx, double d
          continue;
       }
       if (!isfinite(work[i].x) || !isfinite(work[i].y) || !isfinite(work[i].w) || !isfinite(work[i].h) || work[i].w <= 0. || work[i].h <= 0.) {
-         valid = FALSE;
+         valid = false;
          break;
       }
       if (work[i].selected) {
@@ -36,14 +46,14 @@ bool rrui_patch_shove(rrui_patch_box_t *boxes, size_t count, double dx, double d
    size_t steps = 0;
    while (valid && head < tail) {
       if (++steps > count * count) {
-         valid = FALSE;
+         valid = false;
          break;
       }
       size_t i = queue[head++];
       pending[i] = 0;
       const rrui_patch_box_t a = work[i];
       if (a.x < 0. || a.y < 0. || a.x + a.w > limit_x || a.y + a.h > limit_y) {
-         valid = FALSE;
+         valid = false;
          break;
       }
       for (size_t j = 0; j < count; j++) {
@@ -60,7 +70,7 @@ bool rrui_patch_shove(rrui_patch_box_t *boxes, size_t count, double dx, double d
             continue;
          }
          if (b->selected) {
-            valid = FALSE;
+            valid = false;
             break;
          }
          /* Move every obstructing neighbor by the same incremental
@@ -70,9 +80,9 @@ bool rrui_patch_shove(rrui_patch_box_t *boxes, size_t count, double dx, double d
          const double clear = horizontal ? (sign > 0. ? a.x + a.w + gap : a.x - b->w - gap) : (sign > 0. ? a.y + a.h + gap : a.y - b->h - gap);
          if (horizontal) {
             if (sign > 0.) {
-               coord = MAX(coord, clear);
+               coord = fmax(coord, clear);
             } else {
-               coord = MIN(coord, clear);
+               coord = fmin(coord, clear);
             }
             if (sign > 0. && coord <= b->x) {
                continue;
@@ -83,9 +93,9 @@ bool rrui_patch_shove(rrui_patch_box_t *boxes, size_t count, double dx, double d
             b->x = coord;
          } else {
             if (sign > 0.) {
-               coord = MAX(coord, clear);
+               coord = fmax(coord, clear);
             } else {
-               coord = MIN(coord, clear);
+               coord = fmin(coord, clear);
             }
             if (sign > 0. && coord <= b->y) {
                continue;
@@ -99,7 +109,7 @@ bool rrui_patch_shove(rrui_patch_box_t *boxes, size_t count, double dx, double d
           * shove reaches it; keep queue bounded with a pending set. */
          if (!pending[j]) {
             if (tail >= count * count) {
-               valid = FALSE;
+               valid = false;
                break;
             }
             queue[tail++] = j;
@@ -111,7 +121,7 @@ bool rrui_patch_shove(rrui_patch_box_t *boxes, size_t count, double dx, double d
       for (size_t i = 0; i < count; i++) {
          const rrui_patch_box_t *b = &work[i];
          if (!b->hidden && (b->x < 0. || b->y < 0. || b->x + b->w > limit_x || b->y + b->h > limit_y)) {
-            valid = FALSE;
+            valid = false;
             break;
          }
       }
@@ -119,9 +129,9 @@ bool rrui_patch_shove(rrui_patch_box_t *boxes, size_t count, double dx, double d
    if (valid) {
       memcpy(boxes, work, sizeof(*boxes) * count);
    }
-   g_free(work);
-   g_free(pending);
-   g_free(queue);
+   free(work);
+   free(pending);
+   free(queue);
    return valid;
 }
 
@@ -146,9 +156,11 @@ rrui_patch_group_t *rrui_patch_group_begin(const rrui_patch_box_t *boxes,
                                             double px, double py) {
    if (!boxes || !count || count > 4096 || anchor >= count ||
        !boxes[anchor].selected || !isfinite(px) || !isfinite(py)) return NULL;
-   rrui_patch_group_t *g = g_new0(rrui_patch_group_t, 1);
-   g->origin = g_memdup2(boxes, count * sizeof(*boxes));
-   g->current = g_memdup2(boxes, count * sizeof(*boxes));
+   rrui_patch_group_t *g = calloc(1, sizeof(rrui_patch_group_t));
+   if (!g) return NULL;
+   g->origin = rrui_dup(boxes, count * sizeof(*boxes));
+   g->current = rrui_dup(boxes, count * sizeof(*boxes));
+   if (!g->origin || !g->current) { rrui_patch_group_free(g); return NULL; }
    g->count = count;
    g->anchor_x = boxes[anchor].x;
    g->anchor_y = boxes[anchor].y;
@@ -158,9 +170,9 @@ rrui_patch_group_t *rrui_patch_group_begin(const rrui_patch_box_t *boxes,
 }
 void rrui_patch_group_free(rrui_patch_group_t *g) {
    if (!g) return;
-   g_free(g->origin);
-   g_free(g->current);
-   g_free(g);
+   free(g->origin);
+   free(g->current);
+   free(g);
 }
 size_t rrui_patch_group_count(const rrui_patch_group_t *g) {
    return g ? g->count : 0;
@@ -202,8 +214,8 @@ bool rrui_patch_group_motion(rrui_patch_group_t *g, double px, double py,
       dx = round((g->anchor_x + dx) / p->grid) * p->grid - g->anchor_x;
       dy = round((g->anchor_y + dy) / p->grid) * p->grid - g->anchor_y;
    }
-   double minx = -G_MAXDOUBLE, miny = -G_MAXDOUBLE;
-   double maxx = G_MAXDOUBLE, maxy = G_MAXDOUBLE;
+   double minx = -DBL_MAX, miny = -DBL_MAX;
+   double maxx = DBL_MAX, maxy = DBL_MAX;
    for (size_t i = 0; i < g->count; i++) {
       rrui_patch_box_t b = g->origin[i];
       if (!b.selected || b.hidden) continue;
@@ -235,8 +247,8 @@ bool rrui_patch_group_motion(rrui_patch_group_t *g, double px, double py,
           g->push_pressure >= (p->push_threshold > 0. ? p->push_threshold : 28.) &&
           now - g->blocked_since_us >= (p->hybrid_delay_us > 0 ? p->hybrid_delay_us : 500000));
       if (push) {
-         rrui_patch_box_t *work = g_memdup2(g->current, g->count * sizeof(*work));
-         shoved = rrui_patch_shove(work, g->count, dx - g->last_dx,
+         rrui_patch_box_t *work = rrui_dup(g->current, g->count * sizeof(*work));
+         shoved = work && rrui_patch_shove(work, g->count, dx - g->last_dx,
                                    dy - g->last_dy, 0., p->limit_x, p->limit_y);
          if (shoved) {
             for (size_t i = 0; i < g->count; i++) {
@@ -245,7 +257,7 @@ bool rrui_patch_group_motion(rrui_patch_group_t *g, double px, double py,
          } else {
             dx = g->last_dx; dy = g->last_dy;
          }
-         g_free(work);
+         free(work);
       } else if (fabs(sx) > .5 && clear_offset(g, dx, g->last_dy)) {
          dy = g->last_dy;
       } else if (fabs(sy) > .5 &&
