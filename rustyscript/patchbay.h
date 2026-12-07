@@ -13,6 +13,7 @@
 #define RRS_PATCH_MAX_PAGES 64
 #define RRS_PATCH_PAGE_TITLE_MAX 80
 #define RRS_PATCH_PAGE_DESCRIPTION_MAX 256
+#define RRS_PATCH_TRUNK_LABEL_MAX 96
 typedef enum { RRS_PATCH_INPUT, RRS_PATCH_OUTPUT, RRS_PATCH_UNBOUND } rrs_patch_direction_t;
 typedef struct {
    char id[RRS_PATCH_NAME_MAX];
@@ -29,6 +30,7 @@ typedef struct {
    char id[RRS_PATCH_NAME_MAX];
    double x, y;
    uint32_t page_id; /* Stable partition ID. Legacy nodes default to 1. */
+   char trunk_label[RRS_PATCH_TRUNK_LABEL_MAX]; /* Pair-wide label; only trunks use it. */
    size_t port_count;
    rrs_patch_port_t ports[RRS_PATCH_MAX_PORTS];
 } rrs_patch_node_t;
@@ -85,6 +87,10 @@ bool rrs_patch_trunk_add(rrs_patch_graph_t *graph, const char *a, double ax, dou
 const char *rrs_patch_trunk_peer(const rrs_patch_graph_t *graph, const char *id);
 /* True only for the first-created endpoint (A), independent of its name. */
 bool rrs_patch_trunk_is_a(const rrs_patch_graph_t *graph, const char *id);
+/* One editable description for BOTH ends, saved with graph snapshots.
+ * Empty clears the label; a failed edit changes neither end. */
+const char *rrs_patch_trunk_label(const rrs_patch_graph_t *graph, const char *id);
+bool rrs_patch_trunk_set_label(rrs_patch_graph_t *graph, const char *id, const char *label);
 /* UI label for an assigned channel, e.g. "A>B" or "B>A".
  * A and B refer to creation order, not physical position or page.
  * A spare is labelled "SPARE". Caller provides at least 6 bytes.
