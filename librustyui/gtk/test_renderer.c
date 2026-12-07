@@ -17,6 +17,18 @@ _Static_assert((int)RRUI_GTK_SIGNAL_IQ == (int)RR_SIGNAL_IQ,
 int main(void) {
    rr_gtk_graph_set_appearance("hybrid", "subtle");
    rr_gtk_graph_set_wire_sag(25.);
+   guint notch_count = 0;
+   const rr_gtk_graph_port_t *notch = rr_gtk_graph_utility_ports('F', &notch_count);
+   if (!notch || notch_count != 4 ||
+       notch[0].x != 0. || notch[1].x != 0. ||
+       notch[2].x != RR_GTK_GRAPH_NODE_W ||
+       notch[3].x != RR_GTK_GRAPH_NODE_W)
+      return 2;
+   rr_gtk_graph_node_t notch_node = {
+      .x = 12., .y = 20., .title = "Beep Buster\\n-30 dB · IDLE",
+      .subtitle = "proc.utility.3", .shape = RR_GTK_GRAPH_SHAPE_RECT,
+      .notch_status = TRUE, .ports = notch, .port_count = notch_count
+   };
    rr_gtk_graph_node_t node = {
       .x = 12., .y = 20., .title = "Reusable block",
       .shape = RR_GTK_GRAPH_SHAPE_RECT
@@ -24,6 +36,7 @@ int main(void) {
    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 320, 320);
    cairo_t *cr = cairo_create(surface);
    rr_gtk_graph_draw(cr, &node, 1, NULL, 0);
+   rr_gtk_graph_draw(cr, &notch_node, 1, NULL, 0);
    rr_gtk_graph_hit_t hit = {0};
    gboolean selected = rr_gtk_graph_hit(&node, 1, 120., 90., 8., &hit);
    cairo_destroy(cr);
