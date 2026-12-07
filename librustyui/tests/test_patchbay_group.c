@@ -11,6 +11,18 @@ static void shove(void) {
    assert(!rrui_patch_shove(boxes,3,160,0,0,200,200));
    assert(boxes[0].x==30 && boxes[1].x==50 && boxes[2].x==70);
 }
+static void long_chain(void) {
+   rrui_patch_box_t boxes[128] = {0};
+   for (unsigned i = 0; i < 128; i++) {
+      boxes[i] = (rrui_patch_box_t){
+         .x=10. + 10. * i, .y=10., .w=10., .h=10.,
+         .selected=i==0, .hidden=false
+      };
+   }
+   assert(rrui_patch_shove(boxes,128,5.,0.,0.,2000.,100.));
+   for (unsigned i = 0; i < 128; i++)
+      assert(boxes[i].x == 15. + 10. * i);
+}
 static void group(void) {
    rrui_patch_box_t b[]={{20,20,20,20,true,false},
                           {50,20,20,20,true,false},
@@ -29,7 +41,7 @@ static void group(void) {
    assert(!rrui_patch_group_begin(b,3,2,20,20));
 }
 int main(void) {
-   shove(); group();
+   shove(); long_chain(); group();
    puts("PASS: shared patchbay grouped drag and transactional shove");
    return 0;
 }
