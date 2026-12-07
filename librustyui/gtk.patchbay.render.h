@@ -127,6 +127,9 @@ typedef struct {
    const rr_gtk_rack_control_t *rack_controls; /* Borrowed per-draw metadata. */
    guint rack_control_count;
    guint trunk_rows; /* Zero for ordinary blocks; dynamic height for trunks. */
+   /* Runtime observation, never a routing/edit permission. Zero means that
+    * the host has no observation; do not imply readiness from a saved wire. */
+   guint8 runtime_led; /* 0 unknown, 1 ready, 2 opening, 3 failed, 4 idle/off */
 } rr_gtk_graph_node_t;
 typedef enum { RR_GTK_GRAPH_PIN_DEFAULT, RR_GTK_GRAPH_PIN_LEFT, RR_GTK_GRAPH_PIN_RIGHT } rr_gtk_graph_pin_t;
 typedef struct {
