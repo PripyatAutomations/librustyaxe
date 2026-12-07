@@ -17,8 +17,8 @@ SONAME := librustyui-gtk.so.$(SOVERSION)
 REAL_LIB := $(BUILD_DIR)/$(SONAME).$(VERSION)
 PC_FILE := $(BUILD_DIR)/librustyui-gtk.pc
 UI_LIB := $(UI_BUILD_DIR)/librustyui.so
-GTK_CFLAGS := -std=gnu2x -I$(REPO_ROOT) $(shell $(PKG_CONFIG) --cflags $(GTK_DEPS))
-GTK_LIBS := -L$(UI_BUILD_DIR) -lrustyui $(shell $(PKG_CONFIG) --libs $(GTK_DEPS)) -lm
+GTK_CFLAGS = -std=gnu2x -I$(REPO_ROOT) $(shell $(PKG_CONFIG) --cflags $(GTK_DEPS))
+GTK_LIBS = -L$(UI_BUILD_DIR) -lrustyui $(shell $(PKG_CONFIG) --libs $(GTK_DEPS)) -lm
 
 .PHONY: all clean install uninstall check
 all: $(REAL_LIB) $(PC_FILE)
