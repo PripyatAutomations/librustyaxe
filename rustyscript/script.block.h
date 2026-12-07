@@ -2,6 +2,7 @@
 #ifndef RRS_SCRIPT_BLOCK_H
 #define RRS_SCRIPT_BLOCK_H
 #include "runtime.h"
+#include "patchbay.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -26,4 +27,14 @@ bool rrs_script_block_pin(const rrs_script_block_t *block, size_t index, rrs_scr
 bool rrs_script_block_input(rrs_script_block_t *block, const char *pin, const rrs_value_t *value);
 const rrs_value_t *rrs_script_block_value(const rrs_script_block_t *block, const char *pin);
 const char *rrs_script_block_error(const rrs_script_block_t *block);
+/* Attach instance-defined pins as a regular graph node. This is an atomic
+ * topology edit: failures remove the partially-created node. It does not
+ * start the VM or forward PCM on an audio thread. */
+bool rrs_script_block_attach(rrs_patch_graph_t *graph, const char *id,
+                             const rrs_script_block_t *block, double x, double y);
+/* Convert a delivered graph control value into one isolated block.pin event.
+ * The host supplies only matching destination-node cables to this function. */
+bool rrs_script_block_receive(rrs_script_block_t *block,
+                              const rrs_patch_link_t *link, rrs_patch_value_t value);
+
 #endif
