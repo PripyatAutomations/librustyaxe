@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: MIT
 # Optional GTK3 renderer: does not add GTK to librustyui.so or its TUI build.
 .DEFAULT_GOAL := all
 REPO_ROOT := $(abspath ../..)
