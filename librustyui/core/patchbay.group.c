@@ -293,9 +293,13 @@ bool rrui_patch_group_motion(rrui_patch_group_t *g, double px, double py,
                             target_dx - g->last_dx, target_dy - g->last_dy,
                             minx, miny, maxx, maxy)) {
          dx = jx; dy = jy;
-         g->push_pressure = 0.;
-         g->blocked_since_us = 0;
+      } else {
+         /* An impossible jump must not accidentally shove or reposition
+          * neighbors. Preserve the last valid selection position. */
+         dx = g->last_dx; dy = g->last_dy;
       }
+      g->push_pressure = 0.;
+      g->blocked_since_us = 0;
    }
    if (!clear_offset(g, dx, dy)) {
       if (!g->blocked_since_us) g->blocked_since_us = now ? now : 1;
