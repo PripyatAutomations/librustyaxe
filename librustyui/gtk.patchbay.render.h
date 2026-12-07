@@ -60,6 +60,13 @@ typedef enum {
    RR_GTK_GRAPH_SIGNAL_SPECTRUM,
    RR_GTK_GRAPH_SIGNAL_TEXT
 } rr_gtk_graph_signal_t;
+/* Renderer-only semantic role values. The stable numeric IDs match the
+ * control-signal schema but the painter need not include the script runtime. */
+typedef enum {
+   RRUI_GTK_PORT_ROLE_GENERIC = 0,
+   RRUI_GTK_PORT_ROLE_PTT = 1,
+   RRUI_GTK_PORT_ROLE_COS = 2
+} rrui_gtk_port_role_t;
 typedef struct {
    const char *name;
    rr_gtk_graph_signal_t signal;
