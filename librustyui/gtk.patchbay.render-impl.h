@@ -650,6 +650,18 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
       cairo_new_sub_path(cr);
       cairo_arc(cr, ox + p->x, oy + p->y, 6., 0., 2. * G_PI);
       cairo_stroke(cr);
+      if (face && face->trunk_rows) {
+         /* Unassigned trunk jacks are neutral, but still edge-mounted.
+          * Keep their identifying caption just inside that edge. */
+         cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+         cairo_set_font_size(cr, 8.);
+         cairo_text_extents_t ext;
+         cairo_text_extents(cr, "SPARE", &ext);
+         cairo_move_to(cr, ox + (p->x < RR_GTK_GRAPH_NODE_W * .5 ?
+                                p->x + 13. : p->x - 13. - ext.width),
+                       oy + p->y + 3.);
+         cairo_show_text(cr, "SPARE");
+      }
       cairo_restore(cr);
       return;
    }
