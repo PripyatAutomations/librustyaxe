@@ -12,7 +12,6 @@
 #include <librustyui/patchbay.wire.h>
 #include <librustyui/patchbay.style.h>
 #include <librustyui/shape.h>
-#include <librustyscript/signal.gate.h>
 #include <pango/pangocairo.h>
 #include <math.h>
 #include <string.h>
@@ -576,7 +575,7 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    } else if (p->signal == RR_GTK_GRAPH_SIGNAL_IQ) {
       type = RRUI_PATCH_IQ;
    } else if (p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN) {
-      type = (p->role == RR_SIGNAL_ROLE_COS || !strcmp(p->name, "COS")) ? RRUI_PATCH_COS : RRUI_PATCH_PTT;
+      type = (p->role == RRUI_GTK_PORT_ROLE_COS || !strcmp(p->name, "COS")) ? RRUI_PATCH_COS : RRUI_PATCH_PTT;
    } else if (p->signal == RR_GTK_GRAPH_SIGNAL_SERIAL) {
       type = RRUI_PATCH_SERIAL;
    } else if (p->signal == RR_GTK_GRAPH_SIGNAL_SPECTRUM) {
@@ -1162,7 +1161,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
                cairo_set_source_rgb(cr, .80, .52, .98);
                break;
             case RR_GTK_GRAPH_SIGNAL_BOOLEAN:
-               if ((ap && ap->role == RR_SIGNAL_ROLE_COS) || (bp && bp->role == RR_SIGNAL_ROLE_COS)) {
+               if ((ap && ap->role == RRUI_GTK_PORT_ROLE_COS) || (bp && bp->role == RRUI_GTK_PORT_ROLE_COS)) {
                   cairo_set_source_rgb(cr, 1., .87, .13);
                } else {
                   cairo_set_source_rgb(cr, .96, .20, .20);
