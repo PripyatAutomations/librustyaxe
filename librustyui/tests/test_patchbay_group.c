@@ -40,8 +40,44 @@ static void group(void) {
    rrui_patch_group_free(g);
    assert(!rrui_patch_group_begin(b,3,2,20,20));
 }
+static void jump(void) {
+   rrui_patch_box_t boxes[] = {
+      {10., 20., 20., 20., true, false},
+      {45., 20., 20., 20., false, false},
+      {90., 20., 20., 20., false, false}
+   };
+   rrui_patch_group_policy_t p = {
+      .zoom=1., .limit_x=250., .limit_y=150., .max_step_px=24.,
+      .obstacles=RRUI_PATCH_HYBRID, .push_threshold=28.,
+      .hybrid_delay_us=500000, .jump_speed_px_s=900.
+   };
+   rrui_patch_group_t *g=rrui_patch_group_begin(boxes,3,0,10,20);
+   assert(g);
+   p.jump_over=true;
+   assert(rrui_patch_group_motion(g,50,20,false,1000000,&p));
+   double x=0;
+   assert(rrui_patch_group_position(g,0,&x,NULL,NULL) && x>=65.);
+   assert(rrui_patch_group_position(g,1,&x,NULL,NULL) && x==45.);
+   rrui_patch_group_free(g);
+   /* Fast pointer movement in hybrid mode jumps without a modifier. */
+   g=rrui_patch_group_begin(boxes,3,0,10,20);
+   assert(g);
+   p.jump_over=false;
+   assert(rrui_patch_group_motion(g,14,20,false,1000000,&p));
+   assert(rrui_patch_group_motion(g,53,20,false,1010000,&p));
+   assert(rrui_patch_group_position(g,0,&x,NULL,NULL) && x>=65.);
+   assert(rrui_patch_group_position(g,1,&x,NULL,NULL) && x==45.);
+   rrui_patch_group_free(g);
+   /* Slow movement does not jump. */
+   g=rrui_patch_group_begin(boxes,3,0,10,20);
+   assert(g);
+   assert(rrui_patch_group_motion(g,14,20,false,1000000,&p));
+   assert(rrui_patch_group_motion(g,38,20,false,1200000,&p));
+   assert(rrui_patch_group_position(g,0,&x,NULL,NULL) && x<45.);
+   rrui_patch_group_free(g);
+}
 int main(void) {
-   shove(); long_chain(); group();
+   shove(); long_chain(); group(); jump();
    puts("PASS: shared patchbay grouped drag and transactional shove");
    return 0;
 }
