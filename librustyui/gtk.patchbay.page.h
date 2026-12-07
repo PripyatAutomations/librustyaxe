@@ -82,4 +82,43 @@ static inline void rrui_gtk_patch_view_menu(GtkWidget *menu,
       rrui_gtk_patch_menu_item(s,selection[i],i,select,user);
    rrui_gtk_patch_menu_item(menu,"Page Properties…",0,page,user);
 }
+/* A single page picker appearance for Routing, SrvRouting and embedders.
+ * Host adapters own their page models and perform navigation/persistence. */
+typedef struct {
+   unsigned id;
+   const char *name;
+   const char *description;
+} rrui_gtk_patch_page_item_t;
+/* Returns the selected page ID, or zero when the picker is empty.
+ * Append stable IDs: consumers must not rely on provider-specific indices. */
+static inline unsigned rrui_gtk_patch_pages_fill(GtkComboBoxText *combo,
+   const rrui_gtk_patch_page_item_t *pages, size_t count, unsigned active) {
+   if (!GTK_IS_COMBO_BOX_TEXT(combo)) return 0;
+   gtk_combo_box_text_remove_all(combo);
+   unsigned first = 0, selected = 0;
+   for (size_t i = 0; pages && i < count; i++) {
+      if (!pages[i].id) continue;
+      if (!first) first = pages[i].id;
+      char id[24];
+      g_snprintf(id, sizeof(id), "%u", pages[i].id);
+      char *name = pages[i].name && *pages[i].name ?
+         g_strdup_printf("Page %u: %s", pages[i].id, pages[i].name) :
+         g_strdup_printf("Page %u", pages[i].id);
+      char *label = pages[i].description && *pages[i].description ?
+         g_strdup_printf("%s — %.60s", name, pages[i].description) :
+         g_strdup(name);
+      gtk_combo_box_text_append(combo, id, label);
+      if (pages[i].id == active) selected = active;
+      g_free(label);
+      g_free(name);
+   }
+   if (!selected) selected = first;
+   if (selected) {
+      char id[24];
+      g_snprintf(id,sizeof(id),"%u",selected);
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo),id);
+   }
+   return selected;
+}
+
 #endif
