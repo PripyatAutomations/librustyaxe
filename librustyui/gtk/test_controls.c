@@ -33,6 +33,21 @@ int main(void) {
    assert(rrui_gtk_patch_zoom_step(1.25, -1) == 1.);
    assert(rrui_gtk_patch_zoom_clamp(900.) == 6.);
    assert(rrui_gtk_patch_zoom_clamp(-900.) == .10);
+   GdkEventKey key = {.type = GDK_KEY_PRESS, .keyval = GDK_KEY_a,
+                      .state = GDK_CONTROL_MASK | GDK_SHIFT_MASK};
+   assert(rrui_gtk_patch_key_action(&key) == RRUI_GTK_PATCH_KEY_SELECT_ALL);
+   key.keyval = GDK_KEY_z;
+   key.state = GDK_CONTROL_MASK;
+   assert(rrui_gtk_patch_key_action(&key) == RRUI_GTK_PATCH_KEY_UNDO);
+   key.state |= GDK_SHIFT_MASK;
+   assert(rrui_gtk_patch_key_action(&key) == RRUI_GTK_PATCH_KEY_REDO);
+   key.keyval = GDK_KEY_y;
+   assert(rrui_gtk_patch_key_action(&key) == RRUI_GTK_PATCH_KEY_REDO);
+   key.keyval = GDK_KEY_Escape;
+   key.state = 0;
+   assert(rrui_gtk_patch_key_action(&key) == RRUI_GTK_PATCH_KEY_CANCEL);
+   key.keyval = GDK_KEY_a;
+   assert(rrui_gtk_patch_key_action(&key) == RRUI_GTK_PATCH_KEY_NONE);
    puts("PASS: shared GTK scroll, zoom, and control APIs");
    return 0;
 }
