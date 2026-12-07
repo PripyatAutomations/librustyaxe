@@ -72,6 +72,7 @@ bool rrui_patch_marquee_contains(double x0, double y0, double x1, double y1,
                                  double box_x, double box_y, double width, double height);
 /* Shared easing for hover/drag autopan. The host owns its frame timer and
  * viewport scroll and passes existing velocity by pointer. */
+double rrui_patch_autopan_axis(double position, double extent, double zone);
 void rrui_patch_autopan_velocity(double cursor_x, double cursor_y,
                                  double viewport_w, double viewport_h,
                                  double zone, double speed, double resistance,
