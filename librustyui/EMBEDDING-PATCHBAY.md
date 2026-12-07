@@ -34,6 +34,46 @@ viewport state. `rrui_gtk_patch_editor_resize(...)` updates content bounds
 and `rrui_gtk_patch_editor_redraw(...)` schedules refresh after backend
 changes.
 
+## Debian packages and runtime dependencies
+
+The optional renderer is built and staged by the top-level makefile when
+`WITH_GTK=true` (or `auto` with GTK3 SDK installed). The Debian defaults
+are GTK-enabled unless you choose `pkg.librustyaxe.noui` or
+`pkg.librustyaxe.nogtk`.
+
+- `librustyui1` and `librustyui-dev` remain toolkit-neutral: **no GTK
+  runtime dependency**. They include the shared UI models, viewport logic,
+  selection, palettes and geometry
+- `librustyui-gtk1` contains `librustyui-gtk.so.1` and acquires its GTK
+  runtime dependency via Debian `${shlibs:Depends}`
+- `librustyui-gtk-dev` contains the linker symlink and pkg-config file and
+  explicitly depends on `libgtk-3-dev` and the matching UI development
+  packages
+
+Build the GTK-backed library without curses/Pulse/ALSA, or exclude it
+entirely for a headless build:
+
+```sh
+make WITH_GTK=true WITH_CURSES=false
+DEB_BUILD_PROFILES="pkg.librustyaxe.nogtk" dpkg-buildpackage -b -us -uc
+```
+
+### Standard gates and timers, without RustyRig dependencies
+
+The `librustyui/patchbay.blocks.h` catalog supplies stable action IDs,
+labels, geometric shapes and control pin counts for AND/OR/XOR/NOT/NAND/
+NOR/XNOR gates, Boolean constants, and duration/delay/repeat/daily/solar
+timers. Use `rrui_patch_builtin_count()`, `rrui_patch_builtin_at()` and
+`rrui_patch_builtin_find()` to construct your palette.
+
+**Execution lives outside the UI:** `librustyscript/audio.logic.h` already
+implements bounded, fail-closed Boolean gates and numeric thresholds;
+`librustyscript/control.graph.h` provides the reusable named-pin logic
+graph; RustyScript scheduling/solar utilities handle timer clocks. The
+existing RustyRig timer editor still owns some UI state, persistence, and
+graph/source dispatch. The RustyUI catalog never authorizes outputs/PTT,
+spawns devices or runs real-time DSP.
+
 ## Shared GTK graph renderer
 
 The real GTK graph renderer now **lives in RustyUI**, not in the RustyRig
