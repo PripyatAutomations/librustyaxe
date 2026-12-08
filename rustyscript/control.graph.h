@@ -5,7 +5,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #define RR_CONTROL_MAX_GATES 32
-#define RR_CONTROL_MAX_SOURCES 32
+/* Baseline controls alone use 33 sources; leave room for user and plugin pins. */
+#define RR_CONTROL_MAX_SOURCES 128
 #define RR_CONTROL_MAX_WIRES 256
 #define RR_CONTROL_NAME_LEN 64
 /* Canonical public port suffixes: in_a..in_z, in_aa..in_af, out_a.
