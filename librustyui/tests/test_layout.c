@@ -38,6 +38,15 @@ int main(void) {
    assert(rrui_layout_at(l, 0)->layout == RRUI_PACK_FLOW);
    assert(!rrui_layout_load(l, "ui.add(dict {kind=\"panel\";id=\"a\";});ui.add(dict {kind=\"row\";id=\"b\";parent=\"a\";});ui.pack(\"b\",\"a\");"));
    assert(rrui_layout_count(l) == 3);
+   assert(rrui_layout_load(l,
+       "widget root = ui.widget.create(dict {kind=\"dialog\";id=\"typed\";});"
+       "widget row = ui.widget.create(dict {kind=\"row\";id=\"items\";parent=\"typed\";});"
+       "widget field = ui.widget.create(dict {kind=\"entry\";id=\"name\";parent=\"items\";});"
+       "row.pack(field,dict {expand=true;fill=true;padding=4;});"));
+   assert(rrui_layout_count(l) == 3);
+   w = rrui_layout_find(l, "name");
+   assert(w && w->pack.expand && w->pack.fill && w->pack.padding == 4);
+   assert(!strcmp(w->parent, "items"));
    rrui_layout_free(l);
    l = rrui_layout_new(RRUI_GTK3);
    assert(rrui_layout_load(l, source));
