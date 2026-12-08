@@ -11,7 +11,7 @@ VERSION ?= $(strip $(shell cat $(REPO_ROOT)/.version))
 SOVERSION ?= 1
 AXE_BUILD_DIR ?= $(REPO_ROOT)/build
 CFLAGS += -std=gnu2x -Wall -Wextra -Werror -pedantic
-SOURCES := rrscript.c runtime.c audio.logic.c control.graph.c patchbay.c script.block.c script.block.patch.c
+SOURCES := remote.pin.c rrscript.c runtime.c audio.logic.c control.graph.c patchbay.c script.block.c script.block.patch.c
 OBJECTS := $(addprefix $(BUILD_DIR)/,$(SOURCES:.c=.o))
 REAL_LIB := $(BUILD_DIR)/librustyscript.so.$(SOVERSION).$(VERSION)
 SONAME := librustyscript.so.$(SOVERSION)
@@ -20,7 +20,7 @@ PC_FILE := $(BUILD_DIR)/librustyscript.pc
 all: $(REAL_LIB) $(PC_FILE)
 $(BUILD_DIR):
 	mkdir -p $@
-$(BUILD_DIR)/%.o: %.c rrscript.h runtime.h audio.logic.h control.graph.h patchbay.h script.block.h | $(BUILD_DIR)
+$(BUILD_DIR)/%.o: %.c rrscript.h runtime.h audio.logic.h control.graph.h patchbay.h script.block.h remote.pin.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -c $< -o $@
 $(REAL_LIB): $(OBJECTS)
 	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $(OBJECTS) -L$(AXE_BUILD_DIR) -lrustyaxe
@@ -47,7 +47,10 @@ $(BUILD_DIR)/test_script_block: script.block.c script.block.patch.c patchbay.c r
 	$(CC) $(CPPFLAGS) $(CFLAGS) script.block.c script.block.patch.c patchbay.c runtime.c rrscript.c tests/test_script_block.c -lm -o $@
 $(BUILD_DIR)/test_signal_gate: tests/test_signal_gate.c signal.gate.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_signal_gate.c -lm -o $@
-test: $(BUILD_DIR)/test_syntax $(BUILD_DIR)/test_runtime $(BUILD_DIR)/test_audio_logic $(BUILD_DIR)/test_control_graph $(BUILD_DIR)/test_patchbay $(BUILD_DIR)/test_script_block $(BUILD_DIR)/test_signal_gate
+$(BUILD_DIR)/test_remote_pin: remote.pin.c tests/test_remote_pin.c remote.pin.h patchbay.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) remote.pin.c tests/test_remote_pin.c -o $@
+test: $(BUILD_DIR)/test_remote_pin $(BUILD_DIR)/test_syntax $(BUILD_DIR)/test_runtime $(BUILD_DIR)/test_audio_logic $(BUILD_DIR)/test_control_graph $(BUILD_DIR)/test_patchbay $(BUILD_DIR)/test_script_block $(BUILD_DIR)/test_signal_gate
+	$(BUILD_DIR)/test_remote_pin
 	$(BUILD_DIR)/test_syntax
 	$(BUILD_DIR)/test_runtime
 	$(BUILD_DIR)/test_audio_logic
@@ -60,11 +63,12 @@ install: all
 	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/$(SONAME)"
 	ln -sfn $(SONAME) "$(DESTDIR)$(LIBDIR)/librustyscript.so"
 	install -d "$(DESTDIR)$(INCLUDEDIR)/librustyscript"
-	install -m644 rrscript.h runtime.h audio.logic.h control.graph.h patchbay.h script.block.h signal.gate.h "$(DESTDIR)$(INCLUDEDIR)/librustyscript/"
+	install -m644 rrscript.h runtime.h audio.logic.h control.graph.h patchbay.h script.block.h signal.gate.h remote.pin.h "$(DESTDIR)$(INCLUDEDIR)/librustyscript/"
 	install -Dm644 $(PC_FILE) "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyscript.pc"
 uninstall:
 	rm -f "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))" "$(DESTDIR)$(LIBDIR)/$(SONAME)" "$(DESTDIR)$(LIBDIR)/librustyscript.so" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyscript.pc"
 	rm -f "$(DESTDIR)$(INCLUDEDIR)/librustyscript/rrscript.h" "$(DESTDIR)$(INCLUDEDIR)/librustyscript/runtime.h" "$(DESTDIR)$(INCLUDEDIR)/librustyscript/audio.logic.h" "$(DESTDIR)$(INCLUDEDIR)/librustyscript/control.graph.h" "$(DESTDIR)$(INCLUDEDIR)/librustyscript/patchbay.h" "$(DESTDIR)$(INCLUDEDIR)/librustyscript/signal.gate.h"
+	rm -f "$(DESTDIR)$(INCLUDEDIR)/librustyscript/remote.pin.h"
 	-rmdir "$(DESTDIR)$(INCLUDEDIR)/librustyscript"
 clean:
 	rm -rf "$(BUILD_DIR)"
