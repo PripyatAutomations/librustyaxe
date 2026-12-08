@@ -41,6 +41,13 @@ const rrui_action_desc_t *rrui_actions_find(const rrui_actions_t *, const char *
 GVariant *rrui_actions_list(const rrui_actions_t *);
 gboolean rrui_actions_invoke(rrui_actions_t *, const char *id, GVariant *args, GError **);
 
+/* Adopt an already committed, validated host transaction. Both tuples are
+ * borrowed. No handler runs here; hosts must supply the exact inverse and
+ * must invalidate history on an unsupported external mutation. Use this
+ * for drag previews, or asynchronous acknowledgements, not queued work. */
+gboolean rrui_actions_observe(rrui_actions_t *, const char *id, GVariant *args,
+      const char *inverse_id, GVariant *inverse_args, GError **);
+
 /* A history step succeeds only when the inverse/forward action succeeds.
  * On external changes, invalidate history unless the application can prove
  * stored inverses are still safe. Irreversible mutations invalidate history. */
@@ -56,6 +63,11 @@ GVariant *rrui_actions_history(const rrui_actions_t *);
 gboolean rrui_actions_record_start(rrui_actions_t *, GError **);
 gboolean rrui_actions_record_pause(rrui_actions_t *, gboolean pause, GError **);
 char *rrui_actions_record_stop(rrui_actions_t *, GError **);
+typedef enum {
+   RRUI_RECORD_IDLE, RRUI_RECORD_ACTIVE, RRUI_RECORD_PAUSED, RRUI_RECORD_INCOMPLETE
+} rrui_record_state_t;
+rrui_record_state_t rrui_actions_record_state(const rrui_actions_t *);
+
 
 /* Register action.invoke/list, action.history.list/undo/redo/clear and
  * action.macro.start/pause/resume/stop. Errors raise RustyScript exceptions.
