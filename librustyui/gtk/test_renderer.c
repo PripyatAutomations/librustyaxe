@@ -37,6 +37,21 @@ int main(void) {
    cairo_t *cr = cairo_create(surface);
    rr_gtk_graph_draw(cr, &node, 1, NULL, 0);
    rr_gtk_graph_draw(cr, &notch_node, 1, NULL, 0);
+   /* Both normal and vertical patchbays use the same translucent red
+    * background behind an inactive block. It is not drawn for live ones.
+    * Sample outside the faceplate, inside the 10px backplate region. */
+   cairo_surface_t *inactive = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 320, 320);
+   cairo_t *inactive_cr = cairo_create(inactive);
+   rr_gtk_graph_node_t stopped = node;
+   stopped.stale = TRUE;
+   rr_gtk_graph_draw(inactive_cr, &stopped, 1, NULL, 0);
+   cairo_surface_flush(inactive);
+   const unsigned char *pixels = cairo_image_surface_get_data(inactive);
+   const int stride = cairo_image_surface_get_stride(inactive);
+   const unsigned char backplate_alpha = pixels[58 * stride + 6 * 4 + 3];
+   cairo_destroy(inactive_cr);
+   cairo_surface_destroy(inactive);
+   if (!backplate_alpha) return 3;
    rr_gtk_graph_hit_t hit = {0};
    gboolean selected = rr_gtk_graph_hit(&node, 1, 120., 90., 8., &hit);
    cairo_destroy(cr);
