@@ -2,7 +2,7 @@
 #include <librustyui/action.h>
 #include <runtime.h>
 
-static rrs_value_t *raise(rrs_vm_t *vm, GError *error) {
+static rrs_value_t *action_raise(rrs_vm_t *vm, GError *error) {
    rrs_vm_raise(vm, error ? error->message : "Action failed");
    g_clear_error(&error);
    return rrs_null();
@@ -49,12 +49,12 @@ static rrs_value_t *invoke(rrs_vm_t *vm, int argc, const rrs_value_t *const argv
    GError *error = NULL;
    GVariant *args = g_variant_parse(G_VARIANT_TYPE(d->signature), rrs_value_string(argv[1]), NULL, NULL, &error);
    if (!args) {
-      return raise(vm, error);
+      return action_raise(vm, error);
    }
    gboolean ok = rrui_actions_invoke(user, id, args, &error);
    g_variant_unref(args);
    if (!ok) {
-      return raise(vm, error);
+      return action_raise(vm, error);
    }
    return rrs_boolean(true);
 }
@@ -94,7 +94,7 @@ static rrs_value_t *name(rrs_vm_t *vm, int argc, const rrs_value_t *const argv[]
    NO_ARGS(); \
    GError *error = NULL; \
    if (!(call)) { \
-      return raise(vm, error); \
+      return action_raise(vm, error); \
    } \
    return rrs_boolean(true); \
 }
@@ -113,7 +113,7 @@ static rrs_value_t *stop(rrs_vm_t *vm, int argc, const rrs_value_t *const argv[]
    GError *error = NULL;
    char *source = rrui_actions_record_stop(user, &error);
    if (!source) {
-      return raise(vm, error);
+      return action_raise(vm, error);
    }
    rrs_value_t *out = rrs_string(source);
    g_free(source);
