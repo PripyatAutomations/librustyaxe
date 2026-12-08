@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include <librustyui/action.h>
+#include <runtime.h>
 #include <assert.h>
 #include <string.h>
 
