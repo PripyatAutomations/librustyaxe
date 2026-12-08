@@ -97,6 +97,23 @@ GtkWidget *rr_gtk_graph_menu_item(GtkWidget *parent, const char *label, GCallbac
    return item;
 }
 static double graph_wire_sag;
+static double graph_block_shadow_size = 1., graph_block_shadow_offset = 4.;
+static double graph_wire_shadow_size = 1., graph_wire_shadow_offset = 3.;
+static gboolean graph_shadow_paint;
+void rr_gtk_graph_set_shadows(double block_size, double block_offset,
+                              double wire_size, double wire_offset) {
+   graph_block_shadow_size = isfinite(block_size) ? CLAMP(block_size, 0., 3.) : 1.;
+   graph_block_shadow_offset = isfinite(block_offset) ? CLAMP(block_offset, 0., 48.) : 4.;
+   graph_wire_shadow_size = isfinite(wire_size) ? CLAMP(wire_size, 0., 3.) : 1.;
+   graph_wire_shadow_offset = isfinite(wire_offset) ? CLAMP(wire_offset, 0., 48.) : 3.;
+}
+void rr_gtk_graph_get_shadows(double *block_size, double *block_offset,
+                              double *wire_size, double *wire_offset) {
+   if (block_size) *block_size = graph_block_shadow_size;
+   if (block_offset) *block_offset = graph_block_shadow_offset;
+   if (wire_size) *wire_size = graph_wire_shadow_size;
+   if (wire_offset) *wire_offset = graph_wire_shadow_offset;
+}
 static gboolean graph_rackbay_enabled;
 /* Hosts supply appearance preferences; rendering is independent of any
  * application's configuration database or global singleton. */
@@ -1245,9 +1262,16 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          /* Only SrvRouting adds these when both ends occupy one page.
           * The connection denotes a shared trunk, not a PCM signal or
           * an executable wire, and deliberately has no pin markers. */
+         if (graph_shadow_paint && graph_wire_shadow_size <= 0.) continue;
          cairo_save(cr);
-         cairo_set_source_rgba(cr, .70, .78, .86, graph_highlight_paint ? .35 : .85);
-         cairo_set_line_width(cr, graph_highlight_paint ? 12. : 5.);
+         if (graph_shadow_paint) {
+            cairo_translate(cr, graph_wire_shadow_offset, graph_wire_shadow_offset);
+            cairo_set_source_rgba(cr, 0., 0., 0., .32);
+            cairo_set_line_width(cr, 5. * (1. + graph_wire_shadow_size));
+         } else {
+            cairo_set_source_rgba(cr, .70, .78, .86, graph_highlight_paint ? .35 : .85);
+            cairo_set_line_width(cr, graph_highlight_paint ? 12. : 5.);
+         }
          const double sx = a->x + RR_GTK_GRAPH_NODE_W * .5;
          const double sy = a->y + rr_gtk_graph_node_height(a) * .5;
          const double ex = b->x + RR_GTK_GRAPH_NODE_W * .5;
@@ -1403,26 +1427,24 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       cairo_line_to(cr, start, from_y);
       cairo_curve_to(cr, cx, cy0, cx, cy1, end, to_y);
       cairo_line_to(cr, wire_ex, to_y);
-      if (!graph_highlight_paint) {
-         /* Single offset cable shadow: inexpensive, and retains the
-          * original signal colour in the unmodified core stroke. */
-         cairo_path_t *cable = cairo_copy_path(cr);
-         if (cable) {
+      if (graph_shadow_paint) {
+         /* The path is the exact parent cable; its shadow width is scaled
+          * from the parent's 2px stroke. In the separate background pass
+          * shadows cannot paint over other cables or block faceplates. */
+         if (graph_wire_shadow_size > 0.) {
             cairo_save(cr);
-            cairo_translate(cr, 1.5, 2.5);
-            cairo_new_path(cr);
-            cairo_append_path(cr, cable);
+            cairo_translate(cr, graph_wire_shadow_offset, graph_wire_shadow_offset);
             cairo_set_dash(cr, NULL, 0, 0);
-            cairo_set_line_width(cr, 4.);
-            cairo_set_source_rgba(cr, 0., 0., 0., .36);
+            cairo_set_line_width(cr, 2. * (1. + graph_wire_shadow_size));
+            cairo_set_source_rgba(cr, 0., 0., 0., .34);
             cairo_stroke(cr);
             cairo_restore(cr);
+         } else {
             cairo_new_path(cr);
-            cairo_append_path(cr, cable);
-            cairo_path_destroy(cable);
          }
+      } else {
+         cairo_stroke(cr);
       }
-      cairo_stroke(cr);
    }
 
    cairo_set_dash(cr, NULL, 0, 0);
@@ -1790,11 +1812,45 @@ static void graph_pin_backing(cairo_t *cr, double x, double y, rrui_patch_signal
    graph_connector_chevrons(cr, x, y, output, output, .98);
    cairo_restore(cr);
 }
+/* Shadows are a dedicated BACKGROUND pass: the entire set is painted
+ * before any live cable or block, so late nodes cannot cast a black shadow
+ * over earlier faceplates. Halo width is proportional to each node's height,
+ * and the same user offset shifts both canvas axes down/right. */
+static void graph_draw_block_shadows(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint count) {
+   if (graph_block_shadow_size <= 0.) return;
+   for (guint i = 0; i < count; i++) {
+      const rr_gtk_graph_node_t *n = &nodes[i];
+      if (n->hidden || n->ports_only) continue;
+      const double width = MIN(RR_GTK_GRAPH_NODE_W, rr_gtk_graph_node_height(n));
+      const double halo = width * .055 * graph_block_shadow_size;
+      cairo_save(cr);
+      cairo_translate(cr, graph_block_shadow_offset, graph_block_shadow_offset);
+      graph_node_body_path(cr, n);
+      cairo_set_source_rgba(cr, 0., 0., 0., .18);
+      cairo_set_line_width(cr, MAX(.5, 2. * halo));
+      cairo_stroke_preserve(cr);
+      cairo_set_source_rgba(cr, 0., 0., 0., .32);
+      cairo_fill(cr);
+      cairo_restore(cr);
+   }
+}
+static void graph_draw_shadows(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes,
+                               const rr_gtk_graph_edge_t *edges, guint n_edges) {
+   cairo_save(cr);
+   graph_shadow_paint = TRUE;
+   if (edges && n_edges) graph_draw_edges(cr, nodes, n_nodes, edges, n_edges);
+   graph_shadow_paint = FALSE;
+   graph_draw_block_shadows(cr, nodes, n_nodes);
+   cairo_restore(cr);
+}
 static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges,
                                 gboolean foreground) {
    if ((!nodes && n_nodes) || (!edges && n_edges)) {
       return;
    }
+   /* The integrated draw owns its background pass; a composite foreground
+    * draw gets it from rr_gtk_graph_draw_cables() instead. */
+   if (!foreground) graph_draw_shadows(cr, nodes, n_nodes, edges, n_edges);
    /* Status shading goes behind cables and blocks, and never affects the
     * position or lifetime of an inactive saved node. */
    graph_inactive_backplates(cr, nodes, n_nodes);
@@ -1815,21 +1871,8 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             continue;
          }
          if (!n->ports_only) {
-            /* Faceplates sit just above the cable plane. Offset silhouettes
-             * supply depth without a blur surface or extra allocations. */
-            cairo_save(cr);
-            cairo_translate(cr, 2.5, 4.);
-            graph_node_body_path(cr, n);
-            cairo_set_source_rgba(cr, .01, .02, .04, .30);
-            cairo_fill(cr);
-            cairo_restore(cr);
-            cairo_save(cr);
-            cairo_translate(cr, 1., 2.);
-            graph_node_body_path(cr, n);
-            cairo_set_source_rgba(cr, .01, .02, .04, .24);
-            cairo_set_line_width(cr, 5.);
-            cairo_stroke(cr);
-            cairo_restore(cr);
+            /* Block shadows were painted below ALL cables and faceplates
+             * in the canvas shadow pass, not here in per-node order. */
             cairo_set_source_rgb(cr,
                                  n->stale      ? .23
                                  : n->failed   ? .40
@@ -2292,6 +2335,7 @@ void rr_gtk_graph_draw_cables(cairo_t *cr, const rr_gtk_graph_node_t *nodes, gui
    if (!cr || !nodes || !edges) {
       return;
    }
+   graph_draw_shadows(cr, nodes, count, edges, edge_count);
    graph_draw_edges(cr, nodes, count, edges, edge_count);
 }
 void rr_gtk_graph_draw_foreground(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
