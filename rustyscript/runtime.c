@@ -139,6 +139,14 @@ rrs_value_t *rrs_string(const char *s) {
    }
    return v;
 }
+rrs_value_t *rrs_widget(const char *id) {
+   rrs_value_t *v = rrs_string(id);
+   if (v) v->type = RRS_WIDGET;
+   return v;
+}
+const char *rrs_widget_id(const rrs_value_t *value) {
+   return value && value->type == RRS_WIDGET ? value->as.string : NULL;
+}
 rrs_value_t *rrs_dictionary(void) {
    return val(RRS_DICT);
 }
@@ -201,6 +209,7 @@ bool rrs_value_bool(const rrs_value_t *v) {
       case RRS_FLOAT:
          return v->as.real != 0;
       case RRS_STRING:
+      case RRS_WIDGET:
          return *v->as.string != 0;
       case RRS_NULL:
          return false;
@@ -209,13 +218,13 @@ bool rrs_value_bool(const rrs_value_t *v) {
    }
 }
 const char *rrs_value_string(const rrs_value_t *v) {
-   return v && v->type == RRS_STRING ? v->as.string : NULL;
+   return v && (v->type == RRS_STRING || v->type == RRS_WIDGET) ? v->as.string : NULL;
 }
 void rrs_value_free(rrs_value_t *v) {
    if (!v) {
       return;
    }
-   if (v->type == RRS_STRING) {
+   if (v->type == RRS_STRING || v->type == RRS_WIDGET) {
       free(v->as.string);
    }
    if (v->type == RRS_ARRAY) {
@@ -258,7 +267,7 @@ rrs_value_t *rrs_value_copy(const rrs_value_t *v) {
    if (!c) {
       return NULL;
    }
-   if (v->type == RRS_STRING) {
+   if (v->type == RRS_STRING || v->type == RRS_WIDGET) {
       c->as.string = strdup(v->as.string);
       if (!c->as.string) {
          free(c);
@@ -1058,7 +1067,7 @@ static rrs_value_t *call_script(eval_t *caller, function_def_t *fn, int argc, co
       if (!strcmp(type, "void") && index == 0 && !ep(&signature)) {
          break;
       }
-      if (strcmp(type, "int") && strcmp(type, "float") && strcmp(type, "bool") && strcmp(type, "char") && strcmp(type, "dict") && strcmp(type, "auto")) {
+      if (strcmp(type, "int") && strcmp(type, "float") && strcmp(type, "bool") && strcmp(type, "char") && strcmp(type, "dict") && strcmp(type, "string") && strcmp(type, "widget") && strcmp(type, "auto")) {
          rrs_vm_raise(caller->vm, "unknown parameter type");
          break;
       }
@@ -1536,6 +1545,7 @@ static rrs_value_t *binary(eval_t *e, rrs_value_t *lhs, rrs_value_t *rhs, const 
                eq = true;
                break;
             case RRS_STRING:
+            case RRS_WIDGET:
                eq = !strcmp(lhs->as.string, rhs->as.string);
                break;
             case RRS_BOOL:
@@ -2037,7 +2047,7 @@ static bool statement(eval_t *e) {
    }
    bool read_only = keyword(e, "const");
    bool declaration = false;
-   if (keyword(e, "int") || keyword(e, "float") || keyword(e, "bool") || keyword(e, "char") || keyword(e, "dict") || keyword(e, "auto")) {
+   if (keyword(e, "int") || keyword(e, "float") || keyword(e, "bool") || keyword(e, "char") || keyword(e, "dict") || keyword(e, "string") || keyword(e, "widget") || keyword(e, "auto")) {
       declaration = true;
    }
    if (read_only && !declaration) {
