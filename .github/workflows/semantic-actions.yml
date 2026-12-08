@@ -27,6 +27,15 @@ jobs:
             librustyui/tests/test_action.c $(pkg-config --libs glib-2.0) -lm \
             -o /tmp/rrui-action-test
           /tmp/rrui-action-test
+      - name: Headless graph action replay and typed signal delivery
+        run: |
+          cc -std=gnu2x -Wall -Wextra -Werror -I. -Irustyscript \
+            $(pkg-config --cflags glib-2.0) \
+            librustyui/core/action.c librustyui/core/action.script.c librustyui/core/action.patchbay.c \
+            rustyscript/patchbay.c rustyscript/runtime.c rustyscript/rrscript.c \
+            librustyui/tests/test_action_patchbay.c $(pkg-config --libs glib-2.0) -lm \
+            -o /tmp/rrui-patch-actions-test
+          /tmp/rrui-patch-actions-test
       - name: Indexed history and GTK history browser
         run: |
           cc -std=gnu2x -Wall -Wextra -Werror -I. \
