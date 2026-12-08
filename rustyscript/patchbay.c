@@ -485,7 +485,10 @@ bool rrs_patch_ab_switch_add(rrs_patch_graph_t *g, const char *id, double x, dou
       return false;
    }
    bool ok = rrs_patch_port_add(g, id, "A", payload_type, RRS_PATCH_INPUT) && rrs_patch_port_add(g, id, "B", payload_type, RRS_PATCH_INPUT) &&
-             rrs_patch_port_add(g, id, "SELECT", selector_type, RRS_PATCH_INPUT) && rrs_patch_port_add(g, id, "OUT", payload_type, RRS_PATCH_OUTPUT);
+             rrs_patch_port_add(g, id, "SELECT", selector_type, RRS_PATCH_INPUT) &&
+             rrs_patch_port_add(g, id, "OUT", payload_type, RRS_PATCH_OUTPUT) &&
+             rrs_patch_port_add(g, id, "A_ACTIVE", RR_SIGNAL_BOOL, RRS_PATCH_OUTPUT) &&
+             rrs_patch_port_add(g, id, "B_ACTIVE", RR_SIGNAL_BOOL, RRS_PATCH_OUTPUT);
    if (!ok) {
       rrs_patch_node_remove(g, id);
    }
