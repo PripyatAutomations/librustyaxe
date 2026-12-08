@@ -268,8 +268,32 @@ static rrs_value_t *native_add(rrs_vm_t *vm, int argc, const rrs_value_t *const 
    g_ptr_array_add(l->widgets, owned);
    return rrs_string(id);
 }
+/* Layout descriptors can use the same opaque widget identity and packing
+ * syntax as interactive RustyScript without storing GTK or curses pointers. */
+static rrs_value_t *native_widget_create(rrs_vm_t *vm, int argc,
+                                          const rrs_value_t *const argv[], void *user) {
+   rrs_value_t *result = native_add(vm, argc, argv, user);
+   if (!result) return NULL;
+   const char *id = rrs_value_string(result);
+   rrs_value_t *handle = id ? rrs_widget(id) : NULL;
+   rrs_value_free(result);
+   return handle;
+}
+static rrs_value_t *native_widget_get(rrs_vm_t *vm, int argc,
+                                       const rrs_value_t *const argv[], void *user) {
+   rrui_layout_t *layout = user;
+   if (argc != 1 || !rrs_value_string(argv[0])) {
+      return fail(vm, "ui.widget.get(id) expects a widget ID");
+   }
+   const char *id = rrs_value_string(argv[0]);
+   if (!rrui_layout_find(layout, id)) {
+      return fail(vm, "Unknown widget ID");
+   }
+   return rrs_widget(id);
+}
 static const char *string_arg(const rrs_value_t *v) {
-   return rrs_value_type(v) == RRS_STRING ? rrs_value_string(v) : NULL;
+   return (rrs_value_type(v) == RRS_STRING || rrs_value_type(v) == RRS_WIDGET)
+      ? rrs_value_string(v) : NULL;
 }
 static rrs_value_t *native_pack(rrs_vm_t *vm, int argc, const rrs_value_t *const argv[], void *user) {
    rrui_layout_t *l = user;
@@ -434,7 +458,10 @@ bool rrui_layout_load(rrui_layout_t *l, const char *source) {
    rrui_layout_t *stage = rrui_layout_new(l->backend);
    rrs_vm_t *vm = rrs_vm_new();
    rrs_value_t *result = NULL;
-   bool ok = vm && rrs_vm_register_native(vm, "ui.add", native_add, stage) && rrs_vm_register_native(vm, "ui.capability", native_capability, stage) &&
+   bool ok = vm && rrs_vm_register_native(vm, "ui.add", native_add, stage) &&
+             rrs_vm_register_native(vm, "ui.widget.create", native_widget_create, stage) &&
+             rrs_vm_register_native(vm, "ui.widget.get", native_widget_get, stage) &&
+             rrs_vm_register_native(vm, "ui.capability", native_capability, stage) &&
              rrs_vm_register_native(vm, "ui.pack", native_pack, stage) && rrs_vm_register_native(vm, "ui.unpack", native_unpack, stage) &&
              rrs_vm_register_native(vm, "ui.set", native_set, stage) && rrs_vm_register_native(vm, "ui.get", native_get, stage) &&
              rrs_vm_register_native(vm, "ui.remove", native_remove, stage) && rrs_vm_eval(vm, source, &result);
