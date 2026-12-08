@@ -327,7 +327,8 @@ int rrscript_parse_registrations(const char *source, rrscript_register_fn cb, vo
          size_t type_len = s.pos - type_start;
          const char *type = s.src + type_start;
          if (!((type_len == 3 && !strncmp(type, "int", 3)) || (type_len == 4 && !strncmp(type, "void", 4)) || (type_len == 4 && !strncmp(type, "bool", 4)) ||
-               (type_len == 4 && !strncmp(type, "char", 4)) || (type_len == 5 && !strncmp(type, "float", 5)) || (type_len == 4 && !strncmp(type, "dict", 4)) ||
+               (type_len == 4 && !strncmp(type, "char", 4)) || (type_len == 5 && !strncmp(type, "float", 5)) || (type_len == 4 && !strncmp(type, "dict", 4)) || (type_len == 6 && !strncmp(type, "string", 6)) ||
+               (type_len == 6 && !strncmp(type, "widget", 6)) ||
                (type_len == 4 && !strncmp(type, "auto", 4)))) {
             return fail(&s, "expected script(...), hotkey, event, or typed function");
          }
