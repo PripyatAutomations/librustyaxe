@@ -1,0 +1,70 @@
+/* SPDX-License-Identifier: MIT */
+#include <librustyui/action.h>
+#include <runtime.h>
+#include <assert.h>
+#include <string.h>
+
+static gboolean set(GVariant *args, char **inverse_id, GVariant **inverse_args, GError **error, void *user) {
+   char **value = user;
+   const char *next = NULL;
+   g_variant_get(args, "(&s)", &next);
+   if (!strcmp(next, "reject")) {
+      g_set_error_literal(error, g_quark_from_static_string("test"), 1, "rejected");
+      return FALSE;
+   }
+   *inverse_id = g_strdup("test.set");
+   *inverse_args = g_variant_new("(s)", *value);
+   g_free(*value);
+   *value = g_strdup(next);
+   return TRUE;
+}
+static gboolean invoke(rrui_actions_t *a, const char *id, const char *value) {
+   GVariant *v = g_variant_ref_sink(g_variant_new("(s)", value));
+   gboolean ok = rrui_actions_invoke(a, id, v, NULL);
+   g_variant_unref(v);
+   return ok;
+}
+int main(void) {
+   char *value = g_strdup("initial");
+   rrui_actions_t *a = rrui_actions_new(3);
+   rrui_action_desc_t d = {"test.set", "Set text", "(s)", RRUI_ACTION_REVERSIBLE | RRUI_ACTION_RECORD, set, &value, NULL};
+   assert(rrui_actions_register(a, &d, NULL));
+   assert(!rrui_actions_register(a, &d, NULL));
+   GVariant *bad = g_variant_ref_sink(g_variant_new("(i)", 1));
+   assert(!rrui_actions_invoke(a, d.id, bad, NULL));
+   g_variant_unref(bad);
+   assert(rrui_actions_record_start(a, NULL));
+   assert(invoke(a, d.id, "quote \" slash \\ newline\n tab\t"));
+   assert(!invoke(a, d.id, "reject"));
+   assert(invoke(a, d.id, "second"));
+   assert(rrui_actions_step(a, FALSE, NULL));
+   assert(!strcmp(value, "quote \" slash \\ newline\n tab\t"));
+   assert(rrui_actions_step(a, TRUE, NULL));
+   assert(!strcmp(value, "second"));
+   assert(rrui_actions_step(a, FALSE, NULL));
+   char *source = rrui_actions_record_stop(a, NULL);
+   assert(source && !strstr(source, "reject"));
+   rrs_vm_t *vm = rrs_vm_new();
+   assert(rrui_actions_bind(a, vm));
+   assert(rrs_vm_load(vm, source));
+   g_free(source);
+   assert(invoke(a, d.id, "reset"));
+   assert(rrs_vm_invoke(vm, RRSCRIPT_COMMAND, "/recorded-macro", NULL));
+   assert(!strcmp(value, "quote \" slash \\ newline\n tab\t"));
+   GVariant *history = rrui_actions_history(a);
+   assert(g_variant_n_children(history) == 3);
+   g_variant_unref(history);
+   assert(rrui_actions_step(a, FALSE, NULL));
+   assert(invoke(a, d.id, "new branch"));
+   assert(!rrui_actions_step(a, TRUE, NULL));
+   assert(rrui_actions_record_start(a, NULL));
+   rrui_actions_invalidate_history(a);
+   assert(!rrui_actions_record_stop(a, NULL));
+   assert(!rrui_actions_step(a, FALSE, NULL));
+   assert(rrui_actions_unregister(a, d.id));
+   assert(!invoke(a, d.id, "missing"));
+   rrs_vm_free(vm);
+   rrui_actions_free(a);
+   g_free(value);
+   return 0;
+}
