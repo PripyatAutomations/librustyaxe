@@ -13,9 +13,12 @@ bool rrs_script_block_attach(rrs_patch_graph_t *graph,const char *id,
    bool ok=true;
    for(size_t i=0;i<rrs_script_block_pin_count(block)&&ok;i++) {
       rrs_script_pin_t pin={0};
-      ok=rrs_script_block_pin(block,i,&pin) &&
-         rrs_patch_port_add(graph,id,pin.name,pin_signal_type(pin.type),
-                            pin.direction==RRS_SCRIPT_PIN_INPUT?RRS_PATCH_INPUT:RRS_PATCH_OUTPUT);
+      ok=rrs_script_block_pin(block,i,&pin);
+      if (ok) {
+         rrs_patch_direction_t direction = pin.direction == RRS_SCRIPT_PIN_INPUT ? RRS_PATCH_INPUT : RRS_PATCH_OUTPUT;
+         ok = pin.port_id ? rrs_patch_socket_add(graph,id,pin.port_id,pin_signal_type(pin.type),direction,pin.label)
+                          : rrs_patch_port_add(graph,id,pin.name,pin_signal_type(pin.type),direction);
+      }
    }
    if(!ok)rrs_patch_node_remove(graph,id);
    return ok;

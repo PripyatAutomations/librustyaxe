@@ -9,7 +9,38 @@ static void emitted(const char *instance,const char *pin,const rrs_value_t *v,vo
    o->calls++;o->last=rrs_value_int(v);
    strcpy(o->instance,instance);strcpy(o->pin,pin);
 }
+static void test_numbered_script_pins(void) {
+   const char *source =
+      "event script.init {\n"
+      " block.input(42, \"Same label\", \"bool\")\n"
+      " block.output(7, \"Same label\", \"int\")\n"
+      "}\n"
+      "event block.pin {\n"
+      " if (event.port_id == 42 && block.get(42)) {\n"
+      "   block.set(7, 123)\n"
+      " }\n"
+      "}\n";
+   output_t emitted_value = {0};
+   rrs_script_block_t *b = rrs_script_block_new("numbered",source,emitted,&emitted_value);
+   assert(b);
+   rrs_patch_graph_t *g = rrs_patch_graph_new();
+   assert(g && rrs_script_block_attach(g,"numbered",b,0,0));
+   const rrs_patch_port_t *input = rrs_patch_socket_find(g,"numbered",42);
+   assert(input && !strcmp(input->label,"Same label"));
+   assert(rrs_patch_socket_find(g,"numbered",7));
+   assert(rrs_patch_socket_set_label(g,"numbered",42,"New label"));
+   rrs_patch_link_t cable = {0};
+   strcpy(cable.to,"numbered");
+   strcpy(cable.in,input->id);
+   bool value = true;
+   assert(rrs_script_block_receive(b,&cable,(rrs_patch_value_t){.type=RR_SIGNAL_BOOL,.valid=true,.data=&value,.bytes=sizeof(value)}));
+   assert(emitted_value.calls == 1 && emitted_value.last == 123);
+   assert(!strcmp(emitted_value.pin,"socket:7"));
+   rrs_patch_graph_free(g);
+   rrs_script_block_free(b);
+}
 int main(void) {
+   test_numbered_script_pins();
    const char *source=
       "event script.init {\n"
       " block.input(\"trigger\",\"bool\")\n"

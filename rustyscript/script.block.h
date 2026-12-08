@@ -14,6 +14,8 @@ typedef struct {
    const char *name;
    rrs_script_pin_dir_t direction;
    rrs_type_t type; /* BOOL, INT, FLOAT only for control pins */
+   uint32_t port_id; /* Explicit stable module-local ID; 0 for legacy names. */
+   const char *label; /* Display text, independent of the routing key. */
 } rrs_script_pin_t;
 /* An output is delivered through the host's graph routing queue. Borrowed
  * value remains valid only for this callback. No implicit PTT or TX access. */
