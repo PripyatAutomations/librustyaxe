@@ -225,6 +225,14 @@ const rr_gtk_graph_port_t *rr_gtk_graph_soundboard_ports(guint *count);
 const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count);
 const rr_gtk_graph_port_t *rr_gtk_graph_find_port(const rr_gtk_graph_port_t *ports, guint count, gboolean output, rr_gtk_graph_signal_t signal,
                                                   unsigned ordinal);
+/* Generic patchbay compatibility predicate for app- and plugin-supplied
+ * ports. Exact types only: NUMBER->BOOL requires an explicit threshold
+ * adapter; SERIAL/TEXT/IQ never silently turn into audio or GPIO. Role PTT
+ * additionally requires an authorized host-defined connection policy.
+ * This is a UI preflight, not an authorization or execution decision. */
+gboolean rr_gtk_graph_ports_compatible(const rr_gtk_graph_port_t *source,
+                                       const rr_gtk_graph_port_t *target);
+
 void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y, rr_gtk_graph_signal_t signal, gboolean output);
 /* A named chevron socket whose logical terminal is exactly (x,y).
  * Useful for standalone sign/PTT blocks without a graph-node wrapper. */
