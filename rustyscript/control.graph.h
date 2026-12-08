@@ -20,6 +20,9 @@ typedef struct rr_control_graph rr_control_graph_t;
  * topology evaluator on client and server. No physical outputs are applied. */
 bool rr_control_graph_text_validate(const char *snapshot, char **error);
 rr_control_graph_t *rr_control_graph_new(void);
+/* Independent copy of topology and current source validity/value; useful
+ * for atomic editor transactions without disturbing the live evaluator. */
+rr_control_graph_t *rr_control_graph_copy(const rr_control_graph_t *g);
 void rr_control_graph_free(rr_control_graph_t *g);
 bool rr_control_graph_source_add(rr_control_graph_t *g, const char *name);
 bool rr_control_graph_source_set(rr_control_graph_t *g, const char *name, bool valid, bool high);
