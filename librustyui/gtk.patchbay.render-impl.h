@@ -1364,7 +1364,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          }
          /* Physical pin direction, disable state and type remain strict
           * even when only one of the ends has an explicit socket index. */
-         if ((ap && (ap->disabled || !ap->output)) || (bp && (bp->disabled || bp->output)) || (ap && bp && ap->signal != bp->signal)) {
+         if ((ap && (ap->disabled || !ap->output)) || (bp && (bp->disabled || bp->output)) || (ap && bp && !rr_gtk_graph_ports_compatible(ap, bp))) {
             continue;
          }
       }
@@ -1539,7 +1539,7 @@ static void graph_draw_wire_markers(cairo_t *cr, const rr_gtk_graph_node_t *node
          }
          ap = &a->ports[e->from_port];
          bp = &b->ports[e->to_port];
-         if (ap->disabled || bp->disabled || !ap->output || bp->output || ap->signal != bp->signal) {
+         if (!rr_gtk_graph_ports_compatible(ap, bp)) {
             continue;
          }
       }
