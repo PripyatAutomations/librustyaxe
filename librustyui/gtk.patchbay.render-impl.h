@@ -99,6 +99,13 @@ GtkWidget *rr_gtk_graph_menu_item(GtkWidget *parent, const char *label, GCallbac
 static double graph_wire_sag;
 static double graph_block_shadow_size = 1., graph_block_shadow_offset = 4.;
 static double graph_wire_shadow_size = 1., graph_wire_shadow_offset = 3.;
+static gboolean graph_shadows_enabled = TRUE;
+void rr_gtk_graph_set_shadows_enabled(gboolean enabled) {
+   graph_shadows_enabled = !!enabled;
+}
+gboolean rr_gtk_graph_shadows_enabled(void) {
+   return graph_shadows_enabled;
+}
 static gboolean graph_shadow_paint;
 void rr_gtk_graph_set_shadows(double block_size, double block_offset,
                               double wire_size, double wire_offset) {
@@ -1836,6 +1843,7 @@ static void graph_draw_block_shadows(cairo_t *cr, const rr_gtk_graph_node_t *nod
 }
 static void graph_draw_shadows(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes,
                                const rr_gtk_graph_edge_t *edges, guint n_edges) {
+   if (!graph_shadows_enabled) return;
    cairo_save(cr);
    graph_shadow_paint = TRUE;
    if (edges && n_edges) graph_draw_edges(cr, nodes, n_nodes, edges, n_edges);
