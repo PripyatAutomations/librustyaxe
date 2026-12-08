@@ -17,6 +17,16 @@ _Static_assert((int)RRUI_GTK_SIGNAL_IQ == (int)RR_SIGNAL_IQ,
 int main(void) {
    rr_gtk_graph_set_appearance("hybrid", "subtle");
    rr_gtk_graph_set_wire_sag(25.);
+   rr_gtk_graph_set_shadows(2., 12., 2.5, 10.);
+   rr_gtk_graph_set_shadows_enabled(FALSE);
+   if (rr_gtk_graph_shadows_enabled()) return 4;
+   double bs = 0., bo = 0., ws = 0., wo = 0.;
+   rr_gtk_graph_get_shadows(&bs, &bo, &ws, &wo);
+   if (bs != 2. || bo != 12. || ws != 2.5 || wo != 10.) return 5;
+   rr_gtk_graph_set_shadows_enabled(TRUE);
+   if (!rr_gtk_graph_shadows_enabled()) return 6;
+   rr_gtk_graph_get_shadows(&bs, &bo, &ws, &wo);
+   if (bs != 2. || bo != 12. || ws != 2.5 || wo != 10.) return 7;
    guint notch_count = 0;
    const rr_gtk_graph_port_t *notch = rr_gtk_graph_utility_ports('F', &notch_count);
    if (!notch || notch_count != 4 ||
