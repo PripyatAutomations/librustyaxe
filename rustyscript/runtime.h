@@ -7,7 +7,7 @@
 #include <stddef.h>
 typedef struct rrs_vm rrs_vm_t;
 typedef struct rrs_value rrs_value_t;
-typedef enum { RRS_NULL, RRS_INT, RRS_FLOAT, RRS_BOOL, RRS_CHAR, RRS_STRING, RRS_WIDGET, RRS_DICT, RRS_ARRAY } rrs_type_t;
+typedef enum { RRS_NULL, RRS_INT, RRS_FLOAT, RRS_BOOL, RRS_CHAR, RRS_STRING, RRS_DICT, RRS_ARRAY, RRS_WIDGET } rrs_type_t;
 /* Returned strings and dictionaries are borrowed; copy if retaining. */
 rrs_type_t rrs_value_type(const rrs_value_t *value);
 int64_t rrs_value_int(const rrs_value_t *value);
