@@ -92,8 +92,42 @@ static void pointer_locked_and_rack_grid(void) {
    assert(x == 220. && y == 184.);
    rrui_patch_group_free(g);
 }
+static void bounded_workspace(void) {
+   const rrui_patch_box_t blocks[] = {
+      {20., 20., 30., 40., true, false},
+      {70., 60., 50., 30., true, false}
+   };
+   rrui_patch_group_policy_t p = {
+      .zoom=.25, .limit_x=240., .limit_y=160.,
+      .max_step_px=1000000., .obstacles=RRUI_PATCH_HYBRID
+   };
+   rrui_patch_group_t *g = rrui_patch_group_begin(blocks, 2, 0, 25., 25.);
+   assert(g);
+   /* A huge off-window pointer coordinate must not stretch the workspace
+    * or change the relative positions of selected blocks. */
+   assert(rrui_patch_group_motion(g, 1e7, 1e7, false, 1000000, &p));
+   double x, y, x2, y2;
+   assert(rrui_patch_group_position(g, 0, &x, &y, NULL));
+   assert(rrui_patch_group_position(g, 1, &x2, &y2, NULL));
+   assert(x2 + 50. == 240. && y2 + 30. == 160.);
+   assert(x2 - x == 50. && y2 - y == 40.);
+   assert(rrui_patch_group_motion(g, -1e7, -1e7, false, 1200000, &p));
+   assert(rrui_patch_group_position(g, 0, &x, &y, NULL));
+   assert(rrui_patch_group_position(g, 1, &x2, &y2, NULL));
+   assert(x == 0. && y == 0.);
+   assert(x2 - x == 50. && y2 - y == 40.);
+   rrui_patch_group_free(g);
+   /* A push at the edge is transactional: do not displace the neighbor
+    * beyond the available page even when the pointer keeps advancing. */
+   rrui_patch_box_t edge[] = {
+      {100., 20., 30., 30., true, false},
+      {130., 20., 30., 30., false, false}
+   };
+   assert(!rrui_patch_shove(edge, 2, 20., 0., 0., 160., 100.));
+   assert(edge[0].x == 100. && edge[1].x == 130.);
+}
 int main(void) {
-   shove(); long_chain(); group(); jump(); pointer_locked_and_rack_grid();
+   shove(); long_chain(); group(); jump(); pointer_locked_and_rack_grid(); bounded_workspace();
    puts("PASS: shared patchbay grouped drag and transactional shove");
    return 0;
 }
