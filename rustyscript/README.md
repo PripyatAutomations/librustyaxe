@@ -1,10 +1,20 @@
-# RustyScript interpreter (November 22, 2026)
+# RustyScript language and VM
 
-For the complete current **RustyRig scripting API reference**, including
-host-native functions, file operations, shared state, timers, and GTK script
-console, see [RustyRig's RustyScript reference](https://github.com/PripyatAutomations/rustyrig-fw/blob/main/doc/RUSTYSCRIPT.md)
-and [UI reference](https://github.com/PripyatAutomations/rustyrig-fw/blob/main/doc/RUSTYSCRIPT-UI.md).
-This README describes the standalone interpreter, not host-specific APIs.
+This README is the **language/runtime reference**, not a listing of every
+application's host-native functions. The current documentation set is:
+
+| Document | What it covers |
+| --- | --- |
+| **[Widget & UI API](UI-API.md)** | First-class `widget` values, window and control factories, GTK-style packing, lifecycle, events, and the distinction between executable scripts and declarative RustyUI layouts |
+| **[RustyScript patchbay blocks](SCRIPT-BLOCKS.md)** | Instance-isolated script VMs and typed control-signal pins |
+| **[RustyRig API reference](https://github.com/PripyatAutomations/rustyrig-fw/blob/main/doc/RUSTYSCRIPT.md)** | RustyRig-specific native functions, state, timers, filesystem, debug and SDR/routing |
+| **[RustyRig UI details](https://github.com/PripyatAutomations/rustyrig-fw/blob/main/doc/RUSTYSCRIPT-UI.md)** | Concrete supported GTK controls, event payloads, dialogs, floating panels, UI editor and bindings |
+| **[First script tutorial](https://github.com/PripyatAutomations/rustyrig-fw/blob/main/doc/RUSTYSCRIPT-START-HERE.md)** | Progressive worked examples |
+| **[Handbook source map](https://github.com/PripyatAutomations/rustyrig-fw/blob/main/doc/HANDBOOK-SOURCES.md)** | Canonical chapters and suggested future handbook order |
+
+These links distinguish **language syntax** from **registered host
+capabilities**. Adding a language feature to `librustyscript` does not
+automatically make its host-dependent UI API available in every application.
 
 RustyScript is a separately built and packaged C library inside the
 librustyaxe repository. The initial host integration is in rustyrig-fw
@@ -46,9 +56,11 @@ are registered through `rrs_vm_register_native`. Script load uses atomic
 replacement of the registration table, preserving the last good table on
 parse failure. The event callback can receive an owned dictionary snapshot.
 
-The interpreter evaluates basic declarations, literals, numeric
-expressions, string concatenation, dictionaries, script-defined typed functions,
-native functions, and braced `if`/`else`. It remains a limited executable
+The interpreter evaluates typed declarations (including `string` and
+`widget`), literals, numeric expressions, string concatenation,
+dictionaries, script-defined typed functions, native functions, and
+braced `if`/`else`. The `widget` type is an opaque ID owned by a host,
+not a GTK pointer; see the [UI API reference](UI-API.md). It remains a limited executable
 subset: global/persistent variable declarations, full type checking,
 SQLite, async/await, exceptions, and subprocess control are not yet supported.
 The loader checks registration/function braces, but still defers most body
