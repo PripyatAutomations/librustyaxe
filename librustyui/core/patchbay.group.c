@@ -357,10 +357,15 @@ bool rrui_patch_group_motion(rrui_patch_group_t *g, double px, double py,
       if (fabs(target_dx - dx) < step && fabs(target_dy - dy) < step)
          g->glide_side = 0;
    }
+   /* A glide nudge may propose a point outside the workspace. Clamp
+    * before collision testing so clamping cannot introduce an overlap
+    * that the unclamped candidate never encountered. */
+   dx = clampd(dx, minx, maxx);
+   dy = clampd(dy, miny, maxy);
    if (!shoved && !clear_offset(g, dx, dy)) {
-      dx = g->last_dx; dy = g->last_dy;
+      dx = clampd(g->last_dx, minx, maxx);
+      dy = clampd(g->last_dy, miny, maxy);
    }
-   dx = clampd(dx, minx, maxx); dy = clampd(dy, miny, maxy);
    g->last_dx = dx; g->last_dy = dy;
    for (size_t i = 0; i < g->count; i++) {
       if (!g->origin[i].selected) continue;
