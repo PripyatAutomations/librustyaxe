@@ -31,6 +31,11 @@ typedef bool (*tui_hotkey_cb_t)(tui_window_t *win, unsigned key, unsigned modifi
 extern bool tui_hotkey_register(unsigned key, unsigned modifiers, tui_hotkey_cb_t callback, void *user_data);
 extern bool tui_hotkey_unregister(unsigned key, unsigned modifiers, tui_hotkey_cb_t callback, void *user_data);
 extern bool tui_hotkey_dispatch(tui_window_t *win, unsigned key, unsigned modifiers);
+/* Optional host registry: receives every keyboard event before view/line
+ * editing, with Unicode text or a termkey name (Return, F1, Left, etc.).
+ * A terminal has no portable release event. Return true to consume the key. */
+typedef bool (*tui_key_dispatcher_t)(tui_window_t *win, const char *key, unsigned modifiers, void *data);
+extern void tui_set_key_dispatcher(tui_key_dispatcher_t callback, void *data);
 
 // These force redrawing of an area of the screen
 extern bool tui_update_status(tui_window_t *win, const char *fmt, ...);

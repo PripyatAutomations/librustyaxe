@@ -243,6 +243,43 @@ struct tui_hotkey_binding {
    void *user_data;
 };
 static struct tui_hotkey_binding hotkeys[TUI_HOTKEY_MAX];
+static tui_key_dispatcher_t key_dispatcher;
+static void *key_dispatcher_data;
+
+void tui_set_key_dispatcher(tui_key_dispatcher_t callback, void *data) {
+   key_dispatcher = callback;
+   key_dispatcher_data = data;
+}
+
+static bool dispatch_host_key(TermKey *term, tui_window_t *win, const TermKeyKey *key) {
+   if (!key_dispatcher) {
+      return false;
+   }
+   char name[32] = {0};
+   const char *value = NULL;
+   unsigned mods = (unsigned)key->modifiers;
+   if (key->type == TERMKEY_TYPE_UNICODE) {
+      long cp = key->code.codepoint;
+      if ((mods & TERMKEY_KEYMOD_CTRL) && cp == 0) {
+         value = "space";
+      } else if ((mods & TERMKEY_KEYMOD_CTRL) && cp >= 1 && cp <= 26) {
+         name[0] = (char)('A' + cp - 1);
+         value = name;
+      } else if (cp == ' ') {
+         value = "space";
+      } else if (cp > 0 && cp <= 0x10ffff && g_unichar_validate((gunichar)cp)) {
+         g_unichar_to_utf8((gunichar)cp, name);
+         value = name;
+      }
+   } else if (key->type == TERMKEY_TYPE_KEYSYM) {
+      value = termkey_get_keyname(term, key->code.sym);
+      if (key->code.sym == TERMKEY_SYM_ENTER) value = "Return";
+   } else if (key->type == TERMKEY_TYPE_FUNCTION) {
+      g_snprintf(name, sizeof(name), "F%d", key->code.number);
+      value = name;
+   }
+   return value && *value && key_dispatcher(win, value, mods, key_dispatcher_data);
+}
 
 bool tui_hotkey_register(unsigned key, unsigned modifiers, tui_hotkey_cb_t callback, void *user_data) {
    if (!callback) {
@@ -374,6 +411,10 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
       tui_window_t *win = tui_active_window();
 
       if (!win) {
+         continue;
+      }
+      if (dispatch_host_key(tk, win, &key)) {
+         tui_redraw_request();
          continue;
       }
       int handled = 0;
