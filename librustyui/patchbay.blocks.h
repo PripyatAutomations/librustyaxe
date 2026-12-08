@@ -10,7 +10,8 @@
 typedef enum {
    RRUI_PATCH_BLOCK_GATES,
    RRUI_PATCH_BLOCK_CONSTANTS,
-   RRUI_PATCH_BLOCK_TIMERS
+   RRUI_PATCH_BLOCK_TIMERS,
+   RRUI_PATCH_BLOCK_SWITCHES
 } rrui_patch_block_group_t;
 typedef struct {
    const char *id;          /* Stable action ID for host backend dispatch */
@@ -18,7 +19,7 @@ typedef struct {
    const char *description; /* Tooltip; neutral across client/server hosts */
    rrui_patch_block_group_t group;
    rrui_shape_t shape;
-   unsigned min_inputs, max_inputs, outputs; /* Boolean control pins */
+   unsigned min_inputs, max_inputs, outputs; /* Host configures typed data/control pins for switches. */
 } rrui_patch_block_spec_t;
 size_t rrui_patch_builtin_count(void);
 const rrui_patch_block_spec_t *rrui_patch_builtin_at(size_t index);
