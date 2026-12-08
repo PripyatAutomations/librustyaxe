@@ -1021,6 +1021,9 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
 
    cairo_set_dash(cr, NULL, 0, 0);
 
+   /* Selection is blue; inactive/failed is red; group borders remain
+    * green and are drawn by the enclosing patchbay group overlay.
+    * The same outline policy applies to vertical and regular sockets. */
    /* Shared block dimensions, palette and type hierarchy with the audio graph; port dots move to the top and bottom on this canvas. */
    for (guint i = 0; i < n_nodes; i++) {
       const rr_gtk_graph_node_t *n = &nodes[i];
@@ -1042,8 +1045,10 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                                          : .34);
       rr_gtk_graph_shape_path(cr, n->shape, n->x, n->y, RR_GTK_GRAPH_NODE_W, RR_GTK_GRAPH_NODE_H);
       cairo_fill_preserve(cr);
-      cairo_set_source_rgb(cr, n->selected ? .62 : .53, n->selected ? .81 : .65, n->selected ? 1. : .75);
-      cairo_set_line_width(cr, n->selected ? 2.8 : 1.3);
+      cairo_set_source_rgb(cr, n->selected ? .27 : (n->stale || n->failed ? .95 : .53),
+                                  n->selected ? .74 : (n->stale || n->failed ? .23 : .65),
+                                  n->selected ? 1.  : (n->stale || n->failed ? .27 : .75));
+      cairo_set_line_width(cr, n->selected ? 3.2 : (n->stale || n->failed ? 2.5 : 1.3));
       cairo_stroke(cr);
       if (n->shape != RR_GTK_GRAPH_SHAPE_RECT) {
          cairo_set_source_rgb(cr, .53, .65, .75);
@@ -1838,8 +1843,10 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             /* An offline/stale resource stays in the patchbay for wiring,
              * repositioning and removal. Red is a status outline, not a
              * hit-test/port-disable flag. Selection remains visible. */
-            cairo_set_source_rgb(cr, n->stale ? .90 : n->failed ? .95 : .53, n->stale ? .20 : n->failed ? .32 : .65, n->stale ? .24 : n->failed ? .28 : .75);
-            cairo_set_line_width(cr, n->stale ? (n->selected ? 3.4 : 2.4) : (n->selected ? 2.8 : 1.3));
+            cairo_set_source_rgb(cr, n->selected ? .27 : (n->stale || n->failed ? .95 : .53),
+                                        n->selected ? .74 : (n->stale || n->failed ? .23 : .65),
+                                        n->selected ? 1.  : (n->stale || n->failed ? .27 : .75));
+            cairo_set_line_width(cr, n->selected ? 3.2 : (n->stale || n->failed ? 2.5 : 1.3));
             cairo_stroke(cr);
             if (!graph_rackbay_enabled && !n->ports_only) {
                /* Keep all illumination INSIDE the original silhouette. */
