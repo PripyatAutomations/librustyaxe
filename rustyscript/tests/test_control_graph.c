@@ -107,6 +107,16 @@ int main(void) {
    assert(rr_control_graph_output(g, "replacement", &valid, &high) && !valid && !high);
    assert(rr_control_graph_source_set(g, "replacement", true, true));
    assert(rr_control_graph_output(g, "replacement", &valid, &high) && valid && high);
+   /* A transaction clone must not share mutable nodes or wires. */
+   rr_control_graph_t *copy = rr_control_graph_copy(g);
+   assert(copy && copy != g);
+   assert(rr_control_graph_wire_count(copy) == rr_control_graph_wire_count(g));
+   assert(rr_control_graph_output(copy, "replacement", &valid, &high) && valid && high);
+   assert(rr_control_graph_source_set(copy, "replacement", true, false));
+   assert(rr_control_graph_output(copy, "replacement", &valid, &high) && valid && !high);
+   assert(rr_control_graph_output(g, "replacement", &valid, &high) && valid && high);
+   assert(rr_control_graph_copy(NULL) == NULL);
+   rr_control_graph_free(copy);
    rr_control_graph_free(g);
    puts("boolean control graph wired-OR, XNOR, constants, cycles and fail-low passed");
    return 0;
