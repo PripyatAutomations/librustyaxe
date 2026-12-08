@@ -40,12 +40,13 @@ static inline bool rr_signal_pin_compatible(rr_signal_pin_t from, rr_signal_pin_
        (to.role != RR_SIGNAL_ROLE_GENERIC && to.type != RR_SIGNAL_BOOL && to.type != RR_SIGNAL_ANY)) {
       return false;
    }
-   return (from.type == RR_SIGNAL_ANY || to.type == RR_SIGNAL_ANY || from.type == to.type) &&
-          (from.role == RR_SIGNAL_ROLE_GENERIC || to.role == RR_SIGNAL_ROLE_GENERIC || from.role == to.role);
+   /* Roles describe endpoints for inspectors; only payload type matters.
+    * This does not authorize execution of a hardware sink. */
+   return from.type == RR_SIGNAL_ANY || to.type == RR_SIGNAL_ANY || from.type == to.type;
 }
 
 /* Resolve polymorphic sockets at connection time, never while forwarding.
- * Both endpoints must agree on a concrete payload and compatible roles. */
+ * Both endpoints must agree on a concrete payload. Roles are descriptive. */
 static inline bool rr_signal_pin_resolve(rr_signal_pin_t from, rr_signal_pin_t to, rr_signal_pin_t *resolved) {
    if (!resolved || !rr_signal_pin_compatible(from, to)) {
       return false;
@@ -54,9 +55,13 @@ static inline bool rr_signal_pin_resolve(rr_signal_pin_t from, rr_signal_pin_t t
    if (type == RR_SIGNAL_ANY) {
       return false;
    }
-   rr_signal_role_t role = from.role != RR_SIGNAL_ROLE_GENERIC ? from.role : to.role;
-   if (role != RR_SIGNAL_ROLE_GENERIC && type != RR_SIGNAL_BOOL) {
-      return false;
+   rr_signal_role_t role = RR_SIGNAL_ROLE_GENERIC;
+   if (type == RR_SIGNAL_BOOL) {
+      if (from.role == to.role || to.role == RR_SIGNAL_ROLE_GENERIC) {
+         role = from.role;
+      } else if (from.role == RR_SIGNAL_ROLE_GENERIC) {
+         role = to.role;
+      }
    }
    *resolved = (rr_signal_pin_t){type, role};
    return true;
