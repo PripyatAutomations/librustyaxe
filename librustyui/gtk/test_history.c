@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: MIT */
+#include <librustyui/gtk.patchbay.history.h>
+#include <assert.h>
+#include <string.h>
+
+static gboolean restore(guint index, guint64 revision, gpointer user) {
+   rrui_patch_history_t *history = user;
+   return history->revision == revision && rrui_patch_history_commit_index(history, index);
+}
+int main(int argc, char **argv) {
+   gtk_init(&argc, &argv);
+   rrui_patch_history_t history = {0};
+   rrui_patch_history_init(&history, 4);
+   rrui_patch_history_reset(&history, "one");
+   assert(rrui_patch_history_capture(&history, "two"));
+   assert(rrui_patch_history_capture(&history, "three"));
+   rrui_gtk_history_window_t *window = NULL;
+   rrui_gtk_history_show(NULL, &window, &history, "Test history", "Test snapshots", restore, &history, TRUE);
+   assert(window);
+   assert(gtk_tree_model_iter_n_children(GTK_TREE_MODEL(window->store), NULL) == 3);
+   assert(gtk_widget_get_sensitive(window->undo));
+   assert(!gtk_widget_get_sensitive(window->redo));
+   GtkTreePath *path = gtk_tree_path_new_from_indices(0, -1);
+   gtk_tree_selection_select_path(gtk_tree_view_get_selection(GTK_TREE_VIEW(window->view)), path);
+   gtk_tree_path_free(path);
+   assert(gtk_widget_get_sensitive(window->restore));
+   gtk_button_clicked(GTK_BUTTON(window->restore));
+   assert(history.current == 0);
+   assert(!gtk_widget_get_sensitive(window->undo));
+   assert(gtk_widget_get_sensitive(window->redo));
+   gtk_button_clicked(GTK_BUTTON(window->redo));
+   assert(history.current == 1);
+   rrui_gtk_history_refresh(window, FALSE);
+   assert(!gtk_widget_get_sensitive(window->redo));
+   rrui_gtk_history_close(&window);
+   assert(!window);
+   rrui_patch_history_clear(&history);
+   return 0;
+}
