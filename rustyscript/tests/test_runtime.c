@@ -667,11 +667,14 @@ static void widget_value_and_methods(void) {
       " widget panel = ui.widget.get(\"panel\")\n"
       " apply.text = \"Save\"\n"
       " panel.pack(apply, dict { expand=true; fill=true; })\n"
-      " if (apply == \"apply\" && apply.id == \"apply\") apply.show()\n"
+      " if (apply == \"apply\" && apply.id == \"apply\") { apply.show() }\n"
       " apply.hide()\n"
       "}\n"));
    assert(rrs_vm_register_native(vm, "ui.widget.get", mock_widget_get, NULL));
-   assert(rrs_vm_invoke(vm, RRSCRIPT_EVENT, "script.init", NULL));
+   if (!rrs_vm_invoke(vm, RRSCRIPT_EVENT, "script.init", NULL)) {
+      fprintf(stderr, "widget VM: %s\n", rrs_vm_error(vm));
+      abort();
+   }
    assert(fixture.packed == 1 && fixture.shown == 1 &&
           fixture.updated == 1 && fixture.hidden == 1);
    rrs_vm_free(vm);
