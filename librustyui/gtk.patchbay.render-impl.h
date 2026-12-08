@@ -540,6 +540,19 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count) {
    }
    return p;
 }
+gboolean rr_gtk_graph_ports_compatible(const rr_gtk_graph_port_t *source,
+                                       const rr_gtk_graph_port_t *target) {
+   if (!source || !target || source->disabled || target->disabled ||
+       !source->output || target->output || source->signal != target->signal)
+      return FALSE;
+   /* Role permissions are evaluated separately by the executor. This
+    * UI predicate must not cause a generic boolean to become a PTT line. */
+   if ((source->role == RRUI_GTK_PORT_ROLE_PTT ||
+        target->role == RRUI_GTK_PORT_ROLE_PTT) &&
+       source->role != target->role)
+      return FALSE;
+   return TRUE;
+}
 const rr_gtk_graph_port_t *rr_gtk_graph_find_port(const rr_gtk_graph_port_t *ports, guint count, gboolean output, rr_gtk_graph_signal_t signal,
                                                   unsigned ordinal) {
    if (!ports) {
