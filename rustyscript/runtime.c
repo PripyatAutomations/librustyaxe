@@ -1412,6 +1412,33 @@ static rrs_value_t *primary(eval_t *e) {
       const rrs_value_t *args[16] = {0};
       variable_t *origins[16] = {0};
       int argc = 0;
+      /* widget.show(), widget.hide(), widget.pack(child,options), etc.
+       * Are rewritten to the same frontend-neutral natives used by ui.*. */
+      char *dot = strrchr(name, '.');
+      if (dot) {
+         char receiver_name[192];
+         size_t prefix_len = (size_t)(dot - name);
+         if (prefix_len < sizeof(receiver_name)) {
+            memcpy(receiver_name, name, prefix_len);
+            receiver_name[prefix_len] = 0;
+            variable_t *receiver = find_var(e, receiver_name);
+            const char *method = dot + 1;
+            if (receiver && rrs_value_type(receiver->cell->value) == RRS_WIDGET) {
+               const char *native = !strcmp(method, "show") ? "ui.show" :
+                                    !strcmp(method, "hide") ? "ui.hide" :
+                                    !strcmp(method, "destroy") ? "ui.destroy" :
+                                    !strcmp(method, "set") ? "ui.set" :
+                                    !strcmp(method, "val") ? "ui.val" :
+                                    !strcmp(method, "pack") ? "ui.pack" : NULL;
+               if (!native) {
+                  rrs_vm_raise(e->vm, "unknown widget method");
+                  return NULL;
+               }
+               args[argc++] = rrs_value_copy(receiver->cell->value);
+               snprintf(name, sizeof(name), "%s", native);
+            }
+         }
+      }
       while (!match(e, ')')) {
          if (argc >= 16) {
             rrs_vm_raise(e->vm, "too many arguments");
@@ -1473,6 +1500,17 @@ static rrs_value_t *primary(eval_t *e) {
          return NULL;
       }
       return result ? result : rrs_null();
+   }
+   /* Reading widget.id is a stable identifier, never an exposed GUI pointer. */
+   char *property_dot = strrchr(name, '.');
+   if (property_dot && !strcmp(property_dot + 1, "id")) {
+      char receiver_name[192];
+      size_t n = (size_t)(property_dot - name);
+      memcpy(receiver_name, name, n);
+      receiver_name[n] = 0;
+      variable_t *receiver = find_var(e, receiver_name);
+      if (receiver && rrs_value_type(receiver->cell->value) == RRS_WIDGET)
+         return rrs_string(rrs_widget_id(receiver->cell->value));
    }
    variable_t *v = find_var(e, name);
    if (v) {
@@ -1564,6 +1602,9 @@ static rrs_value_t *binary(eval_t *e, rrs_value_t *lhs, rrs_value_t *rhs, const 
                eq = lhs == rhs;
                break;
          }
+      } else if ((lhs->type == RRS_WIDGET && rhs->type == RRS_STRING) ||
+                 (lhs->type == RRS_STRING && rhs->type == RRS_WIDGET)) {
+         eq = !strcmp(lhs->as.string, rhs->as.string);
       } else if (numeric(lhs) && numeric(rhs)) {
          eq = number(lhs) == number(rhs);
       }
