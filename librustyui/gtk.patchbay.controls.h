@@ -398,4 +398,59 @@ static inline rrui_gtk_patch_zoom_bar_t rrui_gtk_patch_zoom_bar_new(
    gtk_widget_set_tooltip_text(z.zoom_reset,"Reset zoom without moving blocks");
    return z;
 }
+/* Reusable local/server Routing Wire Settings popover. Only UI lives
+ * here: the embedding host persists values and applies them to a renderer.
+ * Defaults and bounds match rr_gtk_graph_set_shadows(). */
+typedef struct {
+   GtkWidget *button, *sag, *knob;
+   GtkWidget *block_size, *block_offset, *wire_size, *wire_offset;
+} rrui_gtk_patch_wire_settings_t;
+static inline rrui_gtk_patch_wire_settings_t rrui_gtk_patch_wire_settings(
+      GtkWidget *parent, double sag, gboolean knob_visible,
+      double block_size, double block_offset, double wire_size, double wire_offset) {
+   rrui_gtk_patch_wire_settings_t c = {0};
+   c.button = gtk_menu_button_new();
+   gtk_button_set_label(GTK_BUTTON(c.button), "Wire Settings ▸");
+   gtk_widget_set_tooltip_text(c.button, "Wire sag and canvas-ground block/wire shadows");
+   GtkWidget *popover = gtk_popover_new(c.button);
+   GtkWidget *grid = gtk_grid_new();
+   gtk_container_set_border_width(GTK_CONTAINER(grid), 8);
+   gtk_grid_set_row_spacing(GTK_GRID(grid), 5);
+   gtk_grid_set_column_spacing(GTK_GRID(grid), 8);
+   static const char *labels[] = {
+      "Wire sag (px)", "Block shadow size (×)", "Block shadow offset (px)",
+      "Wire shadow size (×)", "Wire shadow offset (px)"
+   };
+   GtkWidget **spins[] = {&c.sag, &c.block_size, &c.block_offset, &c.wire_size, &c.wire_offset};
+   const double values[] = {sag, block_size, block_offset, wire_size, wire_offset};
+   const double minimum[] = {0., 0., 0., 0., 0.};
+   const double maximum[] = {240., 3., 48., 3., 48.};
+   const double step[] = {10., .1, 1., .1, 1.};
+   for (guint i = 0; i < G_N_ELEMENTS(labels); i++) {
+      GtkWidget *label = gtk_label_new(labels[i]);
+      gtk_label_set_xalign(GTK_LABEL(label), 0.);
+      gtk_grid_attach(GTK_GRID(grid), label, 0, i, 1, 1);
+      *spins[i] = gtk_spin_button_new_with_range(minimum[i], maximum[i], step[i]);
+      gtk_spin_button_set_digits(GTK_SPIN_BUTTON(*spins[i]), i == 1 || i == 3 ? 1 : 0);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(*spins[i]), values[i]);
+      gtk_widget_set_hexpand(*spins[i], TRUE);
+      gtk_grid_attach(GTK_GRID(grid), *spins[i], 1, i, 1, 1);
+   }
+   gtk_widget_set_tooltip_text(c.block_size, "0 disables the block shadow; size scales its soft halo from the block dimensions");
+   gtk_widget_set_tooltip_text(c.block_offset, "Shift the block shadow right and down by this many logical pixels");
+   gtk_widget_set_tooltip_text(c.wire_size, "0 disables cable shadows; size multiplies the parent cable stroke");
+   gtk_widget_set_tooltip_text(c.wire_offset, "Shift cable shadows right and down by this many logical pixels");
+   gtk_widget_set_tooltip_text(c.sag, "0 is a traditional patch cord; increase for drooping cables");
+   c.knob = gtk_check_button_new_with_label("Floating Wire Sag knob");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c.knob), knob_visible);
+   gtk_grid_attach(GTK_GRID(grid), c.knob, 0, 5, 2, 1);
+   GtkWidget *note = gtk_label_new("Shadows are drawn below all cables and blocks.\nValues are shared by Routing and SrvRouting, including Rackbay.");
+   gtk_label_set_xalign(GTK_LABEL(note), 0.);
+   gtk_grid_attach(GTK_GRID(grid), note, 0, 6, 2, 1);
+   gtk_container_add(GTK_CONTAINER(popover), grid);
+   gtk_widget_show_all(grid);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(c.button), popover);
+   gtk_box_pack_start(GTK_BOX(parent), c.button, FALSE, FALSE, 0);
+   return c;
+}
 #endif
