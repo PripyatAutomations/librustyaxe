@@ -185,6 +185,49 @@ static gboolean apply(rrui_actions_t *a, const rrui_action_desc_t *d, GVariant *
    }
    return ok;
 }
+static void remember(rrui_actions_t *a, const rrui_action_desc_t *d, GVariant *args,
+      const char *inverse_id, GVariant *inverse_args) {
+   record(a, d, args);
+   if (d->flags & RRUI_ACTION_READ_ONLY) {
+      return;
+   }
+   const rrui_action_desc_t *inverse = rrui_actions_find(a, inverse_id);
+   if ((d->flags & RRUI_ACTION_REVERSIBLE) && valid_args(inverse, inverse_args) &&
+       (inverse->flags & RRUI_ACTION_REVERSIBLE)) {
+      g_ptr_array_set_size(a->history, a->current);
+      if (a->history->len >= a->limit) {
+         g_ptr_array_remove_index(a->history, 0);
+      }
+      change_t *c = g_new0(change_t, 1);
+      c->id = g_strdup(d->id);
+      c->args = g_variant_ref(args);
+      c->inverse_id = g_strdup(inverse_id);
+      c->inverse_args = g_variant_ref(inverse_args);
+      c->timestamp = g_get_real_time();
+      g_ptr_array_add(a->history, c);
+      a->current = a->history->len;
+   } else {
+      /* A committed non-reversible mutation is a history boundary. */
+      g_ptr_array_set_size(a->history, 0);
+      a->current = 0;
+   }
+}
+
+gboolean rrui_actions_observe(rrui_actions_t *a, const char *id, GVariant *args,
+      const char *inverse_id, GVariant *inverse_args, GError **error) {
+   if (!a || a->busy) {
+      return fail(error, "Action registry busy or unavailable");
+   }
+   const rrui_action_desc_t *d = rrui_actions_find(a, id);
+   const rrui_action_desc_t *inverse = rrui_actions_find(a, inverse_id);
+   if (!valid_args(d, args) || !(d->flags & RRUI_ACTION_REVERSIBLE) ||
+       !valid_args(inverse, inverse_args) || !(inverse->flags & RRUI_ACTION_REVERSIBLE)) {
+      return fail(error, "Observed action or inverse signature mismatch");
+   }
+   remember(a, d, args, inverse_id, inverse_args);
+   return TRUE;
+}
+
 gboolean rrui_actions_invoke(rrui_actions_t *a, const char *id, GVariant *args, GError **error) {
    if (!a || a->busy) {
       return fail(error, "Action registry busy or unavailable");
@@ -194,30 +237,7 @@ gboolean rrui_actions_invoke(rrui_actions_t *a, const char *id, GVariant *args, 
    GVariant *inverse_args = NULL;
    gboolean ok = apply(a, d, args, &inverse_id, &inverse_args, error);
    if (ok) {
-      record(a, d, args);
-      if (!(d->flags & RRUI_ACTION_READ_ONLY)) {
-         const rrui_action_desc_t *inverse = rrui_actions_find(a, inverse_id);
-         if ((d->flags & RRUI_ACTION_REVERSIBLE) && valid_args(inverse, inverse_args) &&
-             (inverse->flags & RRUI_ACTION_REVERSIBLE)) {
-            g_ptr_array_set_size(a->history, a->current);
-            if (a->history->len >= a->limit) {
-               g_ptr_array_remove_index(a->history, 0);
-            }
-            change_t *c = g_new0(change_t, 1);
-            c->id = g_strdup(d->id);
-            c->args = g_variant_ref(args);
-            c->inverse_id = g_steal_pointer(&inverse_id);
-            c->inverse_args = g_steal_pointer(&inverse_args);
-            c->timestamp = g_get_real_time();
-            g_ptr_array_add(a->history, c);
-            a->current = a->history->len;
-         } else {
-            /* The action already happened. Never report it as failed or allow
-             * undo across an unknown state transition. Recording is independent. */
-            g_ptr_array_set_size(a->history, 0);
-            a->current = 0;
-         }
-      }
+      remember(a, d, args, inverse_id, inverse_args);
    }
    g_free(inverse_id);
    g_clear_pointer(&inverse_args, g_variant_unref);
@@ -285,4 +305,14 @@ char *rrui_actions_record_stop(rrui_actions_t *a, GError **error) {
    }
    g_string_append(source, "})\n");
    return g_string_free(source, FALSE);
+}
+
+rrui_record_state_t rrui_actions_record_state(const rrui_actions_t *a) {
+   if (!a || !a->recording) {
+      return RRUI_RECORD_IDLE;
+   }
+   if (a->incomplete) {
+      return RRUI_RECORD_INCOMPLETE;
+   }
+   return a->paused ? RRUI_RECORD_PAUSED : RRUI_RECORD_ACTIVE;
 }
