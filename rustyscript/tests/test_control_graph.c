@@ -3,6 +3,18 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+/* The client registers more than 32 fixed sources before user constants. */
+static void test_source_capacity(void) {
+   rr_control_graph_t *g = rr_control_graph_new();
+   assert(g);
+   for (unsigned i = 0; i < RR_CONTROL_MAX_SOURCES; ++i) {
+      char name[32];
+      snprintf(name, sizeof(name), "source.%u", i);
+      assert(rr_control_graph_source_add(g, name));
+   }
+   assert(!rr_control_graph_source_add(g, "source.overflow"));
+   rr_control_graph_free(g);
+}
 static void test_named_ports(void) {
    char name[16] = {0};
    bool output = false;
@@ -45,6 +57,7 @@ static void test_named_ports(void) {
 
 int main(void) {
    test_named_ports();
+   test_source_capacity();
    rr_control_graph_t *g = rr_control_graph_new();
    assert(g);
    assert(rr_control_graph_source_add(g, "local.ptt"));
