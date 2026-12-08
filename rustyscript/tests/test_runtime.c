@@ -601,7 +601,90 @@ static void debugger_call_trace(void) {
    assert(rrs_vm_debug_trace_count(vm) == 0);
    rrs_vm_free(vm);
 }
+typedef struct {
+   unsigned packed, shown, updated, hidden;
+} widget_fixture_t;
+static rrs_value_t *mock_widget_create(rrs_vm_t *vm, int argc,
+                                       const rrs_value_t *const args[], void *user) {
+   (void)vm;
+   (void)user;
+   assert(argc == 2);
+   assert(!strcmp(rrs_value_string(args[0]), "main"));
+   assert(!strcmp(rrs_value_string(args[1]), "Apply"));
+   return rrs_widget("apply");
+}
+static rrs_value_t *mock_widget_show(rrs_vm_t *vm, int argc,
+                                     const rrs_value_t *const args[], void *user) {
+   (void)vm;
+   widget_fixture_t *f = user;
+   assert(argc == 1 && rrs_value_type(args[0]) == RRS_WIDGET);
+   assert(!strcmp(rrs_widget_id(args[0]), "apply"));
+   f->shown++;
+   return rrs_boolean(true);
+}
+static rrs_value_t *mock_widget_hide(rrs_vm_t *vm, int argc,
+                                     const rrs_value_t *const args[], void *user) {
+   (void)vm;
+   widget_fixture_t *f = user;
+   assert(argc == 1 && rrs_value_type(args[0]) == RRS_WIDGET);
+   f->hidden++;
+   return rrs_boolean(true);
+}
+static rrs_value_t *mock_widget_set(rrs_vm_t *vm, int argc,
+                                    const rrs_value_t *const args[], void *user) {
+   (void)vm;
+   widget_fixture_t *f = user;
+   assert(argc == 2 && rrs_value_type(args[0]) == RRS_WIDGET);
+   assert(!strcmp(rrs_value_string(args[1]), "Save"));
+   f->updated++;
+   return rrs_boolean(true);
+}
+static rrs_value_t *mock_widget_pack(rrs_vm_t *vm, int argc,
+                                     const rrs_value_t *const args[], void *user) {
+   (void)vm;
+   widget_fixture_t *f = user;
+   assert(argc == 3);
+   assert(!strcmp(rrs_value_string(args[0]), "panel"));
+   assert(!strcmp(rrs_widget_id(args[1]), "apply"));
+   assert(rrs_value_bool(rrs_value_field(args[2], "expand")));
+   assert(rrs_value_bool(rrs_value_field(args[2], "fill")));
+   f->packed++;
+   return rrs_boolean(true);
+}
+static rrs_value_t *mock_widget_get(rrs_vm_t *vm, int argc,
+                                    const rrs_value_t *const args[], void *user);
+static void widget_value_and_methods(void) {
+   rrs_vm_t *vm = rrs_vm_new();
+   widget_fixture_t fixture = {0};
+   assert(vm);
+   assert(rrs_vm_register_native(vm, "ui.button.create", mock_widget_create, NULL));
+   assert(rrs_vm_register_native(vm, "ui.show", mock_widget_show, &fixture));
+   assert(rrs_vm_register_native(vm, "ui.hide", mock_widget_hide, &fixture));
+   assert(rrs_vm_register_native(vm, "ui.set", mock_widget_set, &fixture));
+   assert(rrs_vm_register_native(vm, "ui.pack", mock_widget_pack, &fixture));
+   assert(rrs_vm_load(vm, "event script.init {\n"
+      " widget apply = ui.button.create(\"main\", \"Apply\")\n"
+      " widget panel = ui.widget.get(\"panel\")\n"
+      " apply.text = \"Save\"\n"
+      " panel.pack(apply, dict { expand=true; fill=true; })\n"
+      " if (apply == \"apply\" && apply.id == \"apply\") apply.show()\n"
+      " apply.hide()\n"
+      "}\n"));
+   assert(rrs_vm_register_native(vm, "ui.widget.get", mock_widget_get, NULL));
+   assert(rrs_vm_invoke(vm, RRSCRIPT_EVENT, "script.init", NULL));
+   assert(fixture.packed == 1 && fixture.shown == 1 &&
+          fixture.updated == 1 && fixture.hidden == 1);
+   rrs_vm_free(vm);
+}
+static rrs_value_t *mock_widget_get(rrs_vm_t *vm, int argc,
+                                    const rrs_value_t *const args[], void *user) {
+   (void)vm;
+   (void)user;
+   assert(argc == 1 && !strcmp(rrs_value_string(args[0]), "panel"));
+   return rrs_widget("panel");
+}
 int main(void) {
+   widget_value_and_methods();
    debugger_call_trace();
    debugger_explicit_breakpoint();
    while_limits_and_control();
