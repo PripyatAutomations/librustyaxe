@@ -404,6 +404,8 @@ static bool repr_inner(repr_buf_t *b, const rrs_value_t *v, int depth) {
       }
       case RRS_STRING:
          return repr_quote(b, v->as.string);
+      case RRS_WIDGET:
+         return repr_str(b, "widget(") && repr_quote(b, v->as.string) && repr_str(b, ")");
       case RRS_ARRAY:
          if (!repr_str(b, "[")) {
             return false;
@@ -1503,14 +1505,27 @@ static rrs_value_t *primary(eval_t *e) {
    }
    /* Reading widget.id is a stable identifier, never an exposed GUI pointer. */
    char *property_dot = strrchr(name, '.');
-   if (property_dot && !strcmp(property_dot + 1, "id")) {
+   if (property_dot) {
       char receiver_name[192];
       size_t n = (size_t)(property_dot - name);
       memcpy(receiver_name, name, n);
       receiver_name[n] = 0;
       variable_t *receiver = find_var(e, receiver_name);
-      if (receiver && rrs_value_type(receiver->cell->value) == RRS_WIDGET)
-         return rrs_string(rrs_widget_id(receiver->cell->value));
+      if (receiver && rrs_value_type(receiver->cell->value) == RRS_WIDGET) {
+         const char *property = property_dot + 1;
+         if (!strcmp(property, "id"))
+            return rrs_string(rrs_widget_id(receiver->cell->value));
+         if (!strcmp(property, "value") || !strcmp(property, "text")) {
+            native_t *native = e->vm->native;
+            while (native && strcmp(native->name, "ui.val")) native = native->next;
+            if (!native) {
+               rrs_vm_raise(e->vm, "widget value requires ui.val");
+               return NULL;
+            }
+            const rrs_value_t *args[] = {receiver->cell->value};
+            return native->call(e->vm, 1, args, native->user);
+         }
+      }
    }
    variable_t *v = find_var(e, name);
    if (v) {
@@ -2127,6 +2142,44 @@ static bool statement(eval_t *e) {
       }
    }
    ws(e);
+   /* Property writes on widget handles route to frontend natives. */
+   if (!declaration && ep(e) == '.') {
+      eval_t peek = *e;
+      advance(&peek);
+      char property[64];
+      if (ident(&peek, property, sizeof(property))) {
+         ws(&peek);
+         if (ep(&peek) == '=' && peek.text[peek.pos + 1] != '=') {
+            variable_t *receiver = find_var(e, name);
+            if (receiver && rrs_value_type(receiver->cell->value) == RRS_WIDGET) {
+               e->pos = peek.pos;
+               e->line = peek.line;
+               advance(e);
+               rrs_value_t *value = expression(e);
+               if (!value) return false;
+               const char *native_name = (!strcmp(property, "text") ||
+                   !strcmp(property, "value")) ? "ui.set" : NULL;
+               if (!native_name) {
+                  rrs_value_free(value);
+                  rrs_vm_raise(e->vm, "unsupported widget property");
+                  return false;
+               }
+               native_t *native = e->vm->native;
+               while (native && strcmp(native->name, native_name)) native = native->next;
+               if (!native) {
+                  rrs_value_free(value);
+                  rrs_vm_raise(e->vm, "widget property requires ui.set");
+                  return false;
+               }
+               const rrs_value_t *args[] = {receiver->cell->value, value};
+               rrs_value_t *result = native->call(e->vm, 2, args, native->user);
+               rrs_value_free(result);
+               rrs_value_free(value);
+               return !e->vm->error[0];
+            }
+         }
+      }
+   }
    if (!declaration && ((ep(e) == '+' && e->text[e->pos + 1] == '+') || (ep(e) == '-' && e->text[e->pos + 1] == '-'))) {
       char sign = advance(e);
       advance(e);
