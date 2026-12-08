@@ -14,6 +14,13 @@
 /* Aesthetic cable droop in logical canvas units, not part of DSP routing. */
 void rr_gtk_graph_set_wire_sag(double sag);
 double rr_gtk_graph_wire_sag(void);
+/* Shadows are canvas-only. Size multiplies the node-derived halo / cable
+ * stroke; offset translates BOTH x and y down/right in logical pixels.
+ * Size 0 disables that shadow; neither setting changes hit testing. */
+void rr_gtk_graph_set_shadows(double block_size, double block_offset,
+                              double wire_size, double wire_offset);
+void rr_gtk_graph_get_shadows(double *block_size, double *block_offset,
+                              double *wire_size, double *wire_offset);
 /* Optional Eurorack-inspired faceplates. Purely visual: same graph ports,
  * hit testing, signal colors and permissions as the regular patchbay. */
 void rr_gtk_graph_set_rackbay_style(gboolean enabled);
