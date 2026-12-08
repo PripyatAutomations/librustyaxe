@@ -3,10 +3,10 @@
 #include <assert.h>
 #include <string.h>
 
-static gboolean set(const GVariant *args, char **inverse_id, GVariant **inverse_args, GError **error, void *user) {
+static gboolean set(GVariant *args, char **inverse_id, GVariant **inverse_args, GError **error, void *user) {
    char **value = user;
    const char *next = NULL;
-   g_variant_get((GVariant *)args, "(&s)", &next);
+   g_variant_get(args, "(&s)", &next);
    if (!strcmp(next, "reject")) {
       g_set_error_literal(error, g_quark_from_static_string("test"), 1, "rejected");
       return FALSE;
@@ -48,7 +48,7 @@ int main(void) {
    assert(rrs_vm_load(vm, source));
    g_free(source);
    assert(invoke(a, d.id, "reset"));
-   assert(rrs_vm_invoke(vm, RRS_BIND_COMMAND, "/recorded-macro", NULL));
+   assert(rrs_vm_invoke(vm, RRSCRIPT_COMMAND, "/recorded-macro", NULL));
    assert(!strcmp(value, "quote \" slash \\ newline\n tab\t"));
    GVariant *history = rrui_actions_history(a);
    assert(g_variant_n_children(history) == 3);
