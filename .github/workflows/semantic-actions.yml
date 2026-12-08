@@ -1,0 +1,41 @@
+name: Semantic actions and graph history
+on:
+  push:
+    paths:
+      - 'librustyui/**'
+      - 'rustyscript/**'
+      - '.github/workflows/semantic-actions.yml'
+  pull_request:
+    paths:
+      - 'librustyui/**'
+      - 'rustyscript/**'
+      - '.github/workflows/semantic-actions.yml'
+  workflow_dispatch:
+jobs:
+  standalone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GLib and GTK development packages
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libglib2.0-dev libgtk-3-dev xvfb xauth
+      - name: Headless action dispatch and actual RustyScript replay
+        run: |
+          cc -std=gnu2x -Wall -Wextra -Werror -I. -Irustyscript \
+            $(pkg-config --cflags glib-2.0) \
+            librustyui/core/action.c librustyui/core/action.script.c \
+            rustyscript/runtime.c rustyscript/rrscript.c \
+            librustyui/tests/test_action.c $(pkg-config --libs glib-2.0) -lm \
+            -o /tmp/rrui-action-test
+          /tmp/rrui-action-test
+      - name: Indexed history and GTK history browser
+        run: |
+          cc -std=gnu2x -Wall -Wextra -Werror -I. \
+            $(pkg-config --cflags glib-2.0) librustyui/core/patchbay.history.c \
+            librustyui/tests/test_patchbay_history.c $(pkg-config --libs glib-2.0) \
+            -o /tmp/rrui-history-test
+          /tmp/rrui-history-test
+          cc -std=gnu2x -Wall -Wextra -Werror -I. \
+            $(pkg-config --cflags gtk+-3.0) librustyui/core/patchbay.history.c \
+            librustyui/gtk/test_history.c $(pkg-config --libs gtk+-3.0) \
+            -o /tmp/rrui-gtk-history-test
+          xvfb-run -a /tmp/rrui-gtk-history-test
