@@ -15,6 +15,19 @@ _Static_assert((int)RRUI_GTK_SIGNAL_IQ == (int)RR_SIGNAL_IQ,
                "IQ trunk ABI diverged from typed signal schema");
 
 int main(void) {
+   /* Plug-in ports use the same rules as built-in block ports.
+    * Generic controls cannot silently drive PTT or convert numeric data. */
+   rr_gtk_graph_port_t number_out = {.name="VALUE", .signal=RR_GTK_GRAPH_SIGNAL_NUMBER, .output=TRUE};
+   rr_gtk_graph_port_t number_in = {.name="REDUCE dB", .signal=RR_GTK_GRAPH_SIGNAL_NUMBER};
+   rr_gtk_graph_port_t bool_in = {.name="ENABLE", .signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN};
+   rr_gtk_graph_port_t ptt_in = {.name="PTT", .signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN, .role=RRUI_GTK_PORT_ROLE_PTT};
+   rr_gtk_graph_port_t bool_out = {.name="ACTIVE", .signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN, .output=TRUE};
+   if (!rr_gtk_graph_ports_compatible(&number_out, &number_in) ||
+       rr_gtk_graph_ports_compatible(&number_out, &bool_in) ||
+       rr_gtk_graph_ports_compatible(&bool_out, &ptt_in))
+      return 8;
+   number_in.disabled=TRUE;
+   if (rr_gtk_graph_ports_compatible(&number_out,&number_in)) return 9;
    rr_gtk_graph_set_appearance("hybrid", "subtle");
    rr_gtk_graph_set_wire_sag(25.);
    rr_gtk_graph_set_shadows(2., 12., 2.5, 10.);
