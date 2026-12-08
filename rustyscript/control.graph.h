@@ -20,6 +20,8 @@ typedef struct rr_control_graph rr_control_graph_t;
  * topology evaluator on client and server. No physical outputs are applied. */
 bool rr_control_graph_text_validate(const char *snapshot, char **error);
 rr_control_graph_t *rr_control_graph_new(void);
+/* Deep copy: graph owns fixed-size node and wire storage, no borrowed pointers. */
+rr_control_graph_t *rr_control_graph_copy(const rr_control_graph_t *source);
 void rr_control_graph_free(rr_control_graph_t *g);
 bool rr_control_graph_source_add(rr_control_graph_t *g, const char *name);
 bool rr_control_graph_source_set(rr_control_graph_t *g, const char *name, bool valid, bool high);
