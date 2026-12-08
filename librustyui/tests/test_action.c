@@ -61,6 +61,28 @@ int main(void) {
    rrui_actions_invalidate_history(a);
    assert(!rrui_actions_record_stop(a, NULL));
    assert(!rrui_actions_step(a, FALSE, NULL));
+   /* An already committed UI transaction is adopted without executing its
+    * handler again. Undo/redo still dispatch normal semantic actions. */
+   assert(rrui_actions_record_state(a) == RRUI_RECORD_IDLE);
+   assert(rrui_actions_record_start(a, NULL));
+   assert(rrui_actions_record_state(a) == RRUI_RECORD_ACTIVE);
+   GVariant *before = g_variant_ref_sink(g_variant_new("(s)", value));
+   GVariant *after = g_variant_ref_sink(g_variant_new("(s)", "committed"));
+   g_free(value);
+   value = g_strdup("committed");
+   assert(!rrui_actions_observe(a, d.id, before, "missing", after, NULL));
+   assert(rrui_actions_observe(a, d.id, after, d.id, before, NULL));
+   assert(rrui_actions_record_pause(a, TRUE, NULL));
+   assert(rrui_actions_record_state(a) == RRUI_RECORD_PAUSED);
+   assert(rrui_actions_step(a, FALSE, NULL));
+   assert(!strcmp(value, "new branch"));
+   assert(rrui_actions_step(a, TRUE, NULL));
+   assert(!strcmp(value, "committed"));
+   g_variant_unref(before);
+   g_variant_unref(after);
+   source = rrui_actions_record_stop(a, NULL);
+   assert(source && strstr(source, "committed"));
+   g_free(source);
    assert(rrui_actions_unregister(a, d.id));
    assert(!invoke(a, d.id, "missing"));
    rrs_vm_free(vm);
