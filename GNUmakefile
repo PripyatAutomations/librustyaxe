@@ -254,13 +254,15 @@ clean:
 # Build only the independently versioned librustyaxe Debian binaries.
 deb:
 	dpkg-buildpackage -b -us -uc
+	sh debian/clean-generated.sh
 
 # Return the checkout to source-distribution condition. Do not delete the
 # .deb files in the parent directory: they are intentional release outputs.
-distclean: clean
-	@if command -v dh_clean >/dev/null 2>&1; then dh_clean; fi
-	rm -rf debian/tmp debian/.debhelper debian/files debian/debhelper-build-stamp
-	rm -rf debian/librustyaxe1 debian/librustyaxe-dev debian/librustyaxe-pulseaudio debian/librustyaxe-alsa debian/librustyirc1 debian/librustyirc-dev debian/librustyscript1 debian/librustyscript-dev debian/librustyui1 debian/librustyui-dev debian/librustyui-gtk1 debian/librustyui-gtk-dev
+distclean: clean debclean
+
+.PHONY: debclean
+debclean:
+	sh debian/clean-generated.sh
 
 # Debian source packages are optional outputs, separate from normal builds.
 # dpkg-source's quilt format needs an upstream orig tarball. Create it from
