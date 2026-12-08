@@ -21,6 +21,10 @@ void rr_gtk_graph_set_shadows(double block_size, double block_offset,
                               double wire_size, double wire_offset);
 void rr_gtk_graph_get_shadows(double *block_size, double *block_offset,
                               double *wire_size, double *wire_offset);
+/* Global runtime switch for every GTK patchbay view. Disabling shadows
+ * preserves the saved size/offset controls and never alters graph state. */
+void rr_gtk_graph_set_shadows_enabled(gboolean enabled);
+gboolean rr_gtk_graph_shadows_enabled(void);
 /* Optional Eurorack-inspired faceplates. Purely visual: same graph ports,
  * hit testing, signal colors and permissions as the regular patchbay. */
 void rr_gtk_graph_set_rackbay_style(gboolean enabled);
