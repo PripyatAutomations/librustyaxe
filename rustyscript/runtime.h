@@ -7,7 +7,7 @@
 #include <stddef.h>
 typedef struct rrs_vm rrs_vm_t;
 typedef struct rrs_value rrs_value_t;
-typedef enum { RRS_NULL, RRS_INT, RRS_FLOAT, RRS_BOOL, RRS_CHAR, RRS_STRING, RRS_DICT, RRS_ARRAY } rrs_type_t;
+typedef enum { RRS_NULL, RRS_INT, RRS_FLOAT, RRS_BOOL, RRS_CHAR, RRS_STRING, RRS_WIDGET, RRS_DICT, RRS_ARRAY } rrs_type_t;
 /* Returned strings and dictionaries are borrowed; copy if retaining. */
 rrs_type_t rrs_value_type(const rrs_value_t *value);
 int64_t rrs_value_int(const rrs_value_t *value);
@@ -25,6 +25,9 @@ rrs_value_t *rrs_integer(int64_t value);
 rrs_value_t *rrs_floating(double value);
 rrs_value_t *rrs_boolean(bool value);
 rrs_value_t *rrs_string(const char *value);
+/* Opaque script-owned widget identity: never a toolkit pointer. */
+rrs_value_t *rrs_widget(const char *id);
+const char *rrs_widget_id(const rrs_value_t *value);
 rrs_value_t *rrs_dictionary(void);
 rrs_value_t *rrs_array(void);
 bool rrs_array_append(rrs_value_t *array, const rrs_value_t *value);
