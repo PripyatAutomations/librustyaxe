@@ -16,7 +16,9 @@
 #define RRS_PATCH_TRUNK_LABEL_MAX 96
 typedef enum { RRS_PATCH_INPUT, RRS_PATCH_OUTPUT, RRS_PATCH_UNBOUND } rrs_patch_direction_t;
 typedef struct {
-   char id[RRS_PATCH_NAME_MAX];
+   char id[RRS_PATCH_NAME_MAX]; /* Opaque endpoint key, never display text. */
+   char label[RRS_PATCH_NAME_MAX]; /* May change or be duplicated. */
+   uint32_t socket_id; /* Nonzero module-defined ID for numeric socket API. */
    uint32_t type;
    rrs_patch_direction_t direction;
    /* Semantic role (PTT/COS/ordinary), display units, and optional range.
@@ -115,6 +117,15 @@ bool rrs_patch_nodes_set_page_many(rrs_patch_graph_t *graph, const char *const *
 bool rrs_patch_node_move(rrs_patch_graph_t *graph, const char *id, double x, double y);
 bool rrs_patch_node_remove(rrs_patch_graph_t *graph, const char *id);
 bool rrs_patch_port_add(rrs_patch_graph_t *graph, const char *node, const char *port, uint32_t type, rrs_patch_direction_t direction);
+/* Module-defined socket IDs are stable independently of label and array order.
+ * Existing string-key adapters remain available during graph migration.
+ * Numeric IDs are local to a node, not globally allocated. */
+bool rrs_patch_socket_add(rrs_patch_graph_t *graph, const char *node, uint32_t socket_id, uint32_t type,
+                          rrs_patch_direction_t direction, const char *label);
+const rrs_patch_port_t *rrs_patch_socket_find(const rrs_patch_graph_t *graph, const char *node, uint32_t socket_id);
+bool rrs_patch_socket_set_label(rrs_patch_graph_t *graph, const char *node, uint32_t socket_id, const char *label);
+bool rrs_patch_socket_connect(rrs_patch_graph_t *graph, const char *from, uint32_t output, const char *to, uint32_t input);
+bool rrs_patch_socket_disconnect(rrs_patch_graph_t *graph, const char *from, uint32_t output, const char *to, uint32_t input);
 bool rrs_patch_port_remove(rrs_patch_graph_t *graph, const char *node, const char *port);
 bool rrs_patch_port_metadata(rrs_patch_graph_t *graph, const char *node, const char *port, uint32_t role, const char *unit, bool has_range, double minimum,
                              double maximum);

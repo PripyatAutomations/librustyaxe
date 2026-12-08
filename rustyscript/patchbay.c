@@ -474,8 +474,82 @@ bool rrs_patch_port_add(rrs_patch_graph_t *g, const char *id, const char *port, 
    rrs_patch_port_t *p = &n->ports[n->port_count++];
    *p = (rrs_patch_port_t){.type = type, .direction = direction};
    strcpy(p->id, port);
+   strcpy(p->label, port);
    g->revision++;
    return true;
+}
+/* Numeric module-local socket identity is encoded only for the legacy
+ * graph storage adapter. Neither labels nor semantic roles are identities. */
+static void socket_key(uint32_t id, char key[RRS_PATCH_NAME_MAX]) {
+   snprintf(key, RRS_PATCH_NAME_MAX, "socket:%u", (unsigned)id);
+}
+const rrs_patch_port_t *rrs_patch_socket_find(const rrs_patch_graph_t *g, const char *node, uint32_t id) {
+   const rrs_patch_node_t *n = rrs_patch_node_find(g, node);
+   if (!n || !id) {
+      return NULL;
+   }
+   for (size_t i = 0; i < n->port_count; i++) {
+      if (n->ports[i].socket_id == id) {
+         return &n->ports[i];
+      }
+   }
+   return NULL;
+}
+bool rrs_patch_socket_add(rrs_patch_graph_t *g, const char *node, uint32_t id, uint32_t type,
+                          rrs_patch_direction_t direction, const char *label) {
+   if (!id || !page_text_ok(label, RRS_PATCH_NAME_MAX) || rrs_patch_socket_find(g, node, id)) {
+      return false;
+   }
+   char key[RRS_PATCH_NAME_MAX];
+   socket_key(id, key);
+   if (!rrs_patch_port_add(g, node, key, type, direction)) {
+      return false;
+   }
+   size_t i = node_index(g, node);
+   rrs_patch_port_t *p = &g->node[i].ports[g->node[i].port_count - 1];
+   p->socket_id = id;
+   strcpy(p->label, label);
+   return true;
+}
+bool rrs_patch_socket_set_label(rrs_patch_graph_t *g, const char *node, uint32_t id, const char *label) {
+   size_t i = node_index(g, node);
+   if (i == SIZE_MAX || !id || !page_text_ok(label, RRS_PATCH_NAME_MAX)) {
+      return false;
+   }
+   for (size_t p = 0; p < g->node[i].port_count; p++) {
+      rrs_patch_port_t *port = &g->node[i].ports[p];
+      if (port->socket_id == id) {
+         if (strcmp(port->label, label)) {
+            strcpy(port->label, label);
+            g->revision++;
+         }
+         return true;
+      }
+   }
+   return false;
+}
+bool rrs_patch_socket_connect(rrs_patch_graph_t *g, const char *from, uint32_t output, const char *to, uint32_t input) {
+   const rrs_patch_port_t *a = rrs_patch_socket_find(g, from, output);
+   const rrs_patch_port_t *b = rrs_patch_socket_find(g, to, input);
+   if (!a || !b) {
+      return false;
+   }
+   /* Copy keys: trunk_refresh may relocate the port array during edits. */
+   char out[RRS_PATCH_NAME_MAX], in[RRS_PATCH_NAME_MAX];
+   strcpy(out, a->id);
+   strcpy(in, b->id);
+   return rrs_patch_connect(g, from, out, to, in);
+}
+bool rrs_patch_socket_disconnect(rrs_patch_graph_t *g, const char *from, uint32_t output, const char *to, uint32_t input) {
+   const rrs_patch_port_t *a = rrs_patch_socket_find(g, from, output);
+   const rrs_patch_port_t *b = rrs_patch_socket_find(g, to, input);
+   if (!a || !b) {
+      return false;
+   }
+   char out[RRS_PATCH_NAME_MAX], in[RRS_PATCH_NAME_MAX];
+   strcpy(out, a->id);
+   strcpy(in, b->id);
+   return rrs_patch_disconnect(g, from, out, to, in);
 }
 /* Pin schemas are shared by GTK, TUI and script clients: consumers should
  * create these blocks through the same topology API, not private UI rows. */
@@ -519,31 +593,8 @@ bool rrs_patch_port_metadata(rrs_patch_graph_t *g, const char *id, const char *p
    if (role && pin->type && pin->type != RR_SIGNAL_BOOL) {
       return false;
    }
-   if (role) {
-      for (size_t j = 0; j < g->links; j++) {
-         const rrs_patch_link_t *w = &g->link[j];
-         bool source = !strcmp(w->from, id) && !strcmp(w->out, port);
-         bool target = !strcmp(w->to, id) && !strcmp(w->in, port);
-         if (!source && !target) {
-            continue;
-         }
-         size_t other = node_index(g, source ? w->to : w->from);
-         size_t other_pin = other == SIZE_MAX ? SIZE_MAX : port_index(&g->node[other], source ? w->in : w->out);
-         if (other_pin == SIZE_MAX) {
-            continue;
-         }
-         uint32_t other_role = g->node[other].ports[other_pin].role;
-         if (other_role && other_role != role) {
-            return false;
-         }
-      }
-   }
-   /* Trunk pins inherit payload type and direction dynamically. Their
-    * semantic metadata belongs to the circuit pair, not one endpoint. */
+   /* Roles are presentation metadata, not cable compatibility. */
    size_t peer = peer_index(g, i);
-   if (peer != SIZE_MAX && g->node[peer].ports[p].role && g->node[peer].ports[p].role != role) {
-      return false;
-   }
    pin->role = role;
    strcpy(pin->unit, unit);
    pin->has_range = has_range;
@@ -680,8 +731,7 @@ bool rrs_patch_connect(rrs_patch_graph_t *g, const char *from, const char *out, 
       return false;
    }
    if ((!bind_src && src->direction != RRS_PATCH_OUTPUT) || (!bind_dst && dst->direction != RRS_PATCH_INPUT) ||
-       (!bind_src && !bind_dst && src->type != dst->type) || (src->role && dst->role && src->role != dst->role) ||
-       ((src->role || dst->role) && ((bind_src ? dst->type : src->type) != RR_SIGNAL_BOOL))) {
+       (!bind_src && !bind_dst && src->type != dst->type)) {
       return false;
    }
    for (size_t i = 0; i < g->links; i++) {
@@ -705,8 +755,7 @@ bool rrs_patch_connect(rrs_patch_graph_t *g, const char *from, const char *out, 
       }
       return false;
    }
-   /* A role established on the second side must also lock the paired
-    * trunk circuit. Never reinterpret a PTT circuit as COS. */
+   /* Preserve a useful display role on a trunk. It does not restrict cables. */
    size_t source_peer = peer_index(g, a), sink_peer = peer_index(g, b);
    if (source_peer != SIZE_MAX && !g->node[a].ports[p].role && dst->role) {
       g->node[a].ports[p].role = g->node[source_peer].ports[p].role = dst->role;
