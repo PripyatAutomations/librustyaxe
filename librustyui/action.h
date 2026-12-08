@@ -2,7 +2,7 @@
 #ifndef RRUI_ACTION_H
 #define RRUI_ACTION_H
 #include <glib.h>
-#include <librustyscript/runtime.h>
+typedef struct rrs_vm rrs_vm_t;
 
 /* Semantic actions belong to one execution context, never to a GTK widget.
  * All calls (including callbacks and VM bindings) run on that context.
