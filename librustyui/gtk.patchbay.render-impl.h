@@ -971,11 +971,43 @@ static void graph_vertical_pin_label(cairo_t *cr, const char *label, double x, d
    cairo_restore(cr);
 }
 
+/* Inactive state owns a quiet translucent backplate, much like a
+ * rig group's green region, but sized to the individual block. It is
+ * deliberately paint-only: no hitbox, collision geometry, graph mutation
+ * or ownership grouping is implied. Selected blocks retain blue faces. */
+static void graph_inactive_backplates(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint count) {
+   for (guint i = 0; i < count; i++) {
+      const rr_gtk_graph_node_t *n = &nodes[i];
+      if (n->hidden || n->ports_only || (!n->stale && !n->failed))
+         continue;
+      const double pad = 10., radius = 10.;
+      const double x = MAX(0., n->x - pad), y = MAX(0., n->y - pad);
+      const double w = RR_GTK_GRAPH_NODE_W + 2. * pad;
+      const double h = rr_gtk_graph_node_height(n) + 2. * pad;
+      cairo_save(cr);
+      cairo_new_path(cr);
+      cairo_arc(cr, x + w - radius, y + radius, radius, -G_PI_2, 0.);
+      cairo_arc(cr, x + w - radius, y + h - radius, radius, 0., G_PI_2);
+      cairo_arc(cr, x + radius, y + h - radius, radius, G_PI_2, G_PI);
+      cairo_arc(cr, x + radius, y + radius, radius, G_PI, 3. * G_PI_2);
+      cairo_close_path(cr);
+      cairo_set_source_rgba(cr, .92, .17, .22, .075);
+      cairo_fill_preserve(cr);
+      cairo_set_source_rgba(cr, .95, .24, .27, .47);
+      cairo_set_line_width(cr, 1.4);
+      const double dashes[] = {7., 6.};
+      cairo_set_dash(cr, dashes, G_N_ELEMENTS(dashes), 0.);
+      cairo_stroke(cr);
+      cairo_restore(cr);
+   }
+}
 /* Keep the existing audio-routing canvas unchanged. The pipeline editor uses these same nodes and line colors with vertical port placement. */
 void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
    if ((!nodes && n_nodes) || (!edges && n_edges)) {
       return;
    }
+   /* Red inactive backplates belong behind wires and faceplates. */
+   graph_inactive_backplates(cr, nodes, n_nodes);
    /* Draw the vertical edges first, then the same block primitives through a translated/rotated node drawing pass. */
    cairo_set_line_width(cr, 2.);
 
@@ -1763,6 +1795,9 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
    if ((!nodes && n_nodes) || (!edges && n_edges)) {
       return;
    }
+   /* Status shading goes behind cables and blocks, and never affects the
+    * position or lifetime of an inactive saved node. */
+   graph_inactive_backplates(cr, nodes, n_nodes);
    /* The same graph may be drawn in either one pass or as part of a
     * composite editor. Cables belong BEHIND faceplates in both cases:
     * foreground drawing must not put a wire across status text/LEDs. */
