@@ -20,7 +20,7 @@ typedef enum {
  * must leave state unchanged. Queuing a request is NOT successful application.
  * Return owned inverse ID and variant; the registry frees both.
  * Prepare inverse before changing state. Args are borrowed and immutable. */
-typedef gboolean (*rrui_action_apply_fn)(const GVariant *args,
+typedef gboolean (*rrui_action_apply_fn)(GVariant *args,
       char **inverse_id, GVariant **inverse_args, GError **error, void *user);
 
 typedef struct {
