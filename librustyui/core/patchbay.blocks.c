@@ -11,6 +11,7 @@ static const rrui_patch_block_spec_t builtins[] = {
    {"gate:NAND", "NAND", "Inverted AND, with invalid inputs failing closed", RRUI_PATCH_BLOCK_GATES, RRUI_SHAPE_NAND, 2, 32, 1},
    {"gate:NOR", "NOR", "Inverted OR, with invalid inputs failing closed", RRUI_PATCH_BLOCK_GATES, RRUI_SHAPE_NOR, 2, 32, 1},
    {"gate:XNOR", "XNOR", "Even parity of asserted inputs", RRUI_PATCH_BLOCK_GATES, RRUI_SHAPE_XNOR, 2, 32, 1},
+   {"switch:ab", "Switch, A/B", "Typed A/B selection; matched payload sockets, SELECT plus A/B state LEDs", RRUI_PATCH_BLOCK_SWITCHES, RRUI_SHAPE_UTILITY, 3, 3, 3},
    {"true", "TRUE", "Constant asserted Boolean control source", RRUI_PATCH_BLOCK_CONSTANTS, RRUI_SHAPE_RECT, 0, 0, 1},
    {"false", "FALSE", "Constant unasserted Boolean control source", RRUI_PATCH_BLOCK_CONSTANTS, RRUI_SHAPE_RECT, 0, 0, 1},
    {"timer:duration", "Duration…", "Stay asserted for a configured interval", RRUI_PATCH_BLOCK_TIMERS, RRUI_SHAPE_UTILITY, 0, 0, 1},
