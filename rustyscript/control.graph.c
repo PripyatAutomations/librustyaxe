@@ -78,6 +78,16 @@ static bool kind_inputs(rr_gate_kind_t kind, unsigned inputs) {
 rr_control_graph_t *rr_control_graph_new(void) {
    return calloc(1, sizeof(rr_control_graph_t));
 }
+rr_control_graph_t *rr_control_graph_copy(const rr_control_graph_t *source) {
+   if (!source) {
+      return NULL;
+   }
+   rr_control_graph_t *copy = malloc(sizeof(*copy));
+   if (copy) {
+      memcpy(copy, source, sizeof(*copy));
+   }
+   return copy;
+}
 void rr_control_graph_free(rr_control_graph_t *g) {
    free(g);
 }
