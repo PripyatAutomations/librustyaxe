@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include <librustyui/action.h>
+#include <runtime.h>
 
 static rrs_value_t *raise(rrs_vm_t *vm, GError *error) {
    rrs_vm_raise(vm, error ? error->message : "Action failed");
