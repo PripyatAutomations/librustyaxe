@@ -316,10 +316,12 @@ int main(void) {
    assert(rrs_patch_noise_gate_add(g, "noise", 100, 40));
    const rrs_patch_node_t *ab = rrs_patch_node_find(g, "ab");
    const rrs_patch_node_t *noise = rrs_patch_node_find(g, "noise");
-   assert(ab && ab->port_count == 4);
+   assert(ab && ab->port_count == 6);
    assert(noise && noise->port_count == 3);
    assert(!strcmp(ab->ports[0].id, "A") && ab->ports[0].type == RR_SIGNAL_PCM);
    assert(!strcmp(ab->ports[2].id, "SELECT") && ab->ports[2].type == RR_SIGNAL_BOOL);
+   assert(!strcmp(ab->ports[4].id, "A_ACTIVE") && ab->ports[4].type == RR_SIGNAL_BOOL && ab->ports[4].direction == RRS_PATCH_OUTPUT);
+   assert(!strcmp(ab->ports[5].id, "B_ACTIVE") && ab->ports[5].type == RR_SIGNAL_BOOL && ab->ports[5].direction == RRS_PATCH_OUTPUT);
    assert(!strcmp(noise->ports[1].id, "THRESHOLD") && noise->ports[1].type == RR_SIGNAL_NUMBER);
    assert(rrs_patch_connect(g, "ab", "OUT", "noise", "IN"));
    assert(!rrs_patch_connect(g, "noise", "OUT", "ab", "A")); /* cycle */
