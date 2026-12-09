@@ -10,6 +10,8 @@
  * The host provides stable node keys and persistence callbacks. */
 typedef bool (*rrui_schematic_load_fn)(const char *scope,const char *id,double *x,double *y,void *user);
 typedef void (*rrui_schematic_save_fn)(const char *scope,const char *id,double x,double y,void *user);
+typedef unsigned (*rrui_schematic_rotation_load_fn)(const char *scope,const char *id,void *user);
+typedef void (*rrui_schematic_rotation_save_fn)(const char *scope,const char *id,unsigned turns,void *user);
 typedef struct {
    char *scope;
    rrui_schematic_node_t *nodes;
@@ -18,6 +20,7 @@ typedef struct {
    rrui_patch_block_t *blocks;
    size_t count,edge_count;
    rrui_schematic_save_fn save;
+   rrui_schematic_rotation_save_fn save_rotation;
    void *user;
    GtkWidget *canvas;
    cairo_surface_t *drawing; /* Immutable graph-space recording, no selection/grid. */
@@ -190,10 +193,15 @@ static inline void rrui_schematic_layout_apply(rrui_schematic_viewer_t *v,const 
       unsigned rotation=(unsigned)values[3*i+2]%4;
       if (v->blocks[i].x==x && v->blocks[i].y==y &&
           v->nodes[i].quarter_turns==rotation) continue;
+      bool position_changed=v->blocks[i].x!=x || v->blocks[i].y!=y;
+      bool rotation_changed=v->nodes[i].quarter_turns!=rotation;
       v->blocks[i].x=v->nodes[i].bounds.x=x;
       v->blocks[i].y=v->nodes[i].bounds.y=y;
       v->nodes[i].quarter_turns=rotation;
-      if (v->save) v->save(v->scope,v->blocks[i].id,x,y,v->user);
+      if (position_changed && v->save)
+         v->save(v->scope,v->blocks[i].id,x,y,v->user);
+      if (rotation_changed && v->save_rotation)
+         v->save_rotation(v->scope,v->blocks[i].id,rotation,v->user);
       changed=true;
    }
    if (changed && v->drawing) {
@@ -243,6 +251,8 @@ static inline void rrui_schematic_viewer_rotate(GtkButton *button,gpointer user)
    for (size_t i=0;i<v->count;i++) {
       if (!rrui_patch_selection_has(&e->selection,v->nodes[i].id)) continue;
       v->nodes[i].quarter_turns=(v->nodes[i].quarter_turns+1)%4;
+      if (v->save_rotation)
+         v->save_rotation(v->scope,v->nodes[i].id,v->nodes[i].quarter_turns,v->user);
       changed=true;
    }
    if (!changed) return;
@@ -315,13 +325,15 @@ static inline unsigned rrui_schematic_viewer_port(const rr_gtk_graph_node_t *n,
    if (!p) p=rr_gtk_graph_find_port(n->ports,n->port_count,output,signal,0);
    return p?(unsigned)(p-n->ports)+1:0;
 }
-static inline void rrui_gtk_schematic_viewer_open(GtkWindow *parent,const char *scope,
+static inline void rrui_gtk_schematic_viewer_open_ex(GtkWindow *parent,const char *scope,
     const rr_gtk_graph_node_t *nodes,const char *const *ids,size_t count,
     const rr_gtk_graph_edge_t *edges,size_t edge_count,bool snap,
-    rrui_schematic_load_fn load,rrui_schematic_save_fn save,void *user) {
+    rrui_schematic_load_fn load,rrui_schematic_save_fn save,
+    rrui_schematic_rotation_load_fn load_rotation,
+    rrui_schematic_rotation_save_fn save_rotation,void *user) {
    if (!nodes || !ids || !count || count>512 || (edge_count&&!edges)) return;
    rrui_schematic_viewer_t *v=g_new0(rrui_schematic_viewer_t,1);
-   v->scope=g_strdup(scope);v->save=save;v->user=user;
+   v->scope=g_strdup(scope);v->save=save;v->save_rotation=save_rotation;v->user=user;
    v->nodes=g_new0(rrui_schematic_node_t,count);
    v->specs=g_new0(rrui_schematic_spec_t,count);
    v->blocks=g_new0(rrui_patch_block_t,count);
@@ -349,6 +361,7 @@ static inline void rrui_gtk_schematic_viewer_open(GtkWindow *parent,const char *
       }
       double x=MAX(20.,n->x),y=MAX(20.,n->y);
       if (load) load(scope,ids[i],&x,&y,user);
+      if (load_rotation) d->quarter_turns=load_rotation(scope,ids[i],user)%4;
       double height=MAX(80.,20.+10.*d->socket_count);
       d->bounds=(rrui_shape_bounds_t){x,y,140.,height};
       v->blocks[k]=(rrui_patch_block_t){d->id,x,y,140.,height};
@@ -426,5 +439,14 @@ static inline void rrui_gtk_schematic_viewer_open(GtkWindow *parent,const char *
    g_object_unref(css);
    g_object_set_data_full(G_OBJECT(window),"rrui-schematic-viewer",v,rrui_schematic_viewer_free);
    gtk_widget_show_all(window);
+}
+/* Preserve existing callers; view-specific rotation persistence is
+ * opt-in, without requiring executable graph schema changes. */
+static inline void rrui_gtk_schematic_viewer_open(GtkWindow *parent,const char *scope,
+    const rr_gtk_graph_node_t *nodes,const char *const *ids,size_t count,
+    const rr_gtk_graph_edge_t *edges,size_t edge_count,bool snap,
+    rrui_schematic_load_fn load,rrui_schematic_save_fn save,void *user) {
+   rrui_gtk_schematic_viewer_open_ex(parent,scope,nodes,ids,count,edges,edge_count,
+      snap,load,save,NULL,NULL,user);
 }
 #endif
