@@ -1384,9 +1384,18 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    double x1 = b->x+(bp?bp->x:0.)+td*6.;
    double y0 = ap?a->y+ap->y:pin_y(a,e->src_pin,FALSE);
    double y1 = bp?b->y+bp->y:pin_y(b,e->dst_pin,FALSE);
+   /* Reserve a distinct entry lane for every cable feeding this block.
+    * Counting only identical source/destination pairs made multi-source
+    * mixers stack unrelated cyan/magenta/inactive cables in the same
+    * vertical run. The final few pixels must converge at a shared socket,
+    * but the long approach stems should remain independently traceable. */
    unsigned lane = 0;
-   for (guint j=0; j<index; j++)
-      if (!edges[j].trunk_pair && edges[j].from==e->from && edges[j].to==e->to) lane++;
+   for (guint j=0; j<index; j++) {
+      if (!edges[j].trunk_pair && edges[j].to == e->to &&
+          edges[j].from < count && !nodes[edges[j].from].hidden) {
+         lane++;
+      }
+   }
    double bottom = MAX(a->y+rr_gtk_graph_node_height(a),b->y+rr_gtk_graph_node_height(b));
    rrui_wire_style_t style=rr_gtk_graph_wire_style(rr_gtk_graph_rackbay_style());
    if (style == RRUI_WIRE_CURVED) return empty;
