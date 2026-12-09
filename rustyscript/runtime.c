@@ -92,6 +92,7 @@ typedef struct {
    variable_t *vars;
    bool returning;
    unsigned loop_depth;
+   unsigned switch_depth;
    enum { RRS_FLOW_NONE, RRS_FLOW_BREAK, RRS_FLOW_CONTINUE } flow;
    bool in_function;
    bool property_separators;
@@ -2027,10 +2028,89 @@ static bool increment_assign(eval_t *e, const char *name, char sign) {
    rrs_value_free(next);
    return ok;
 }
+
+/* Case comparisons are deliberately strict, without numeric coercion. */
+static bool switch_equal(const rrs_value_t *a, const rrs_value_t *b) {
+   if (!a || !b || a->type != b->type) {
+      return false;
+   }
+   switch (a->type) {
+      case RRS_NULL: return true;
+      case RRS_BOOL: return a->as.boolean == b->as.boolean;
+      case RRS_INT: return a->as.integer == b->as.integer;
+      case RRS_FLOAT: return a->as.real == b->as.real;
+      case RRS_CHAR: return a->as.character == b->as.character;
+      case RRS_STRING:
+      case RRS_WIDGET: return !strcmp(a->as.string, b->as.string);
+      default: return false;
+   }
+}
+/* Skip an unselected label without evaluating its expression. */
+static bool skip_case_value(eval_t *e) {
+   unsigned depth = 0;
+   char quote = 0;
+   ws(e);
+   while (ep(e)) {
+      char c = ep(e);
+      if (!quote && !depth && (c == ',' || c == '{')) {
+         return true;
+      }
+      c = advance(e);
+      if (quote) {
+         if (c == '\\' && ep(e)) advance(e);
+         else if (c == quote) quote = 0;
+      } else if (c == '"' || c == '\'') {
+         quote = c;
+      } else if (c == '(' || c == '[') {
+         depth++;
+      } else if ((c == ')' || c == ']') && depth) {
+         depth--;
+      } else if (c == '#' || (c == '/' && ep(e) == '/')) {
+         while (ep(e) && ep(e) != '\n') advance(e);
+      } else if (c == '/' && ep(e) == '*') {
+         advance(e);
+         while (ep(e) && !(ep(e) == '*' && e->text[e->pos + 1] == '/')) advance(e);
+         if (!ep(e)) break;
+         advance(e);
+         advance(e);
+      }
+   }
+   rrs_vm_raise(e->vm, "unclosed case value");
+   return false;
+}
+static bool foreach_variable(eval_t *e, const char *name) {
+   rrs_value_t *initial = rrs_null();
+   variable_t *v = calloc(1, sizeof(*v));
+   if (!initial || !v) {
+      rrs_value_free(initial);
+      free(v);
+      return false;
+   }
+   v->name = strdup(name);
+   v->cell = new_cell(e->vm, initial);
+   rrs_value_free(initial);
+   if (!v->name || !v->cell) {
+      free(v->name);
+      release_cell(v->cell);
+      free(v);
+      return false;
+   }
+   v->next = e->vars;
+   e->vars = v;
+   return true;
+}
+static void foreach_cleanup(eval_t *e, variable_t *saved) {
+   while (e->vars != saved) {
+      variable_t *v = e->vars;
+      e->vars = v->next;
+      v->next = NULL;
+      free_vars(v);
+   }
+}
 static bool statement(eval_t *e) {
    if (keyword(e, "break")) {
-      if (!e->loop_depth) {
-         rrs_vm_raise(e->vm, "break outside while loop");
+      if (!e->loop_depth && !e->switch_depth) {
+         rrs_vm_raise(e->vm, "break outside loop or switch");
          return false;
       }
       e->flow = RRS_FLOW_BREAK;
@@ -2095,6 +2175,174 @@ static bool statement(eval_t *e) {
             continue;
          }
       }
+   }
+
+   if (keyword(e, "switch")) {
+      if (!match(e, '(')) {
+         rrs_vm_raise(e->vm, "expected ( after switch");
+         return false;
+      }
+      rrs_value_t *selector = expression(e);
+      if (!selector) return false;
+      if (!match(e, ')') || !match(e, '{')) {
+         rrs_vm_raise(e->vm, "expected ) and { after switch");
+         rrs_value_free(selector);
+         return false;
+      }
+      bool matched = false, default_seen = false, ok = true;
+      e->switch_depth++;
+      while (ok) {
+         ws(e);
+         if (match(e, '}')) break;
+         bool is_case = keyword(e, "case");
+         if (!is_case && !keyword(e, "default")) {
+            rrs_vm_raise(e->vm, "expected case or default");
+            ok = false;
+            break;
+         }
+         if (default_seen) {
+            rrs_vm_raise(e->vm, "default must be last");
+            ok = false;
+            break;
+         }
+         bool run = false;
+         if (!is_case) {
+            default_seen = true;
+            run = !matched;
+         } else {
+            do {
+               if (matched || run) {
+                  ok = skip_case_value(e);
+               } else {
+                  rrs_value_t *candidate = expression(e);
+                  if (!candidate) {
+                     ok = false;
+                  } else {
+                     run = switch_equal(selector, candidate);
+                     rrs_value_free(candidate);
+                  }
+               }
+               if (!ok) break;
+            } while (match(e, ','));
+         }
+         if (!ok || !execute_block(e, run)) {
+            ok = false;
+            break;
+         }
+         matched = matched || run;
+         if (e->flow == RRS_FLOW_BREAK) {
+            e->flow = RRS_FLOW_NONE;
+            matched = true;
+         } else if (e->flow == RRS_FLOW_CONTINUE || e->returning) {
+            /* An outer loop/function owns the control transfer. */
+            matched = true;
+         }
+      }
+      e->switch_depth--;
+      rrs_value_free(selector);
+      return ok;
+   }
+   if (keyword(e, "foreach")) {
+      if (!match(e, '(')) {
+         rrs_vm_raise(e->vm, "expected ( after foreach");
+         return false;
+      }
+      char first[192], second[192] = "";
+      if (!ident(e, first, sizeof(first))) {
+         rrs_vm_raise(e->vm, "expected foreach variable");
+         return false;
+      }
+      if (match(e, ',')) {
+         if (!ident(e, second, sizeof(second)) || !strcmp(first, second)) {
+            rrs_vm_raise(e->vm, "expected distinct foreach value variable");
+            return false;
+         }
+      }
+      if (!keyword(e, "in")) {
+         rrs_vm_raise(e->vm, "expected in");
+         return false;
+      }
+      rrs_value_t *collection = expression(e);
+      if (!collection) return false;
+      if (!match(e, ')')) {
+         rrs_vm_raise(e->vm, "expected ) after foreach");
+         rrs_value_free(collection);
+         return false;
+      }
+      if ((collection->type != RRS_ARRAY && collection->type != RRS_DICT) ||
+          (second[0] && collection->type != RRS_DICT)) {
+         rrs_vm_raise(e->vm, "foreach requires array or dictionary; two variables require dictionary");
+         rrs_value_free(collection);
+         return false;
+      }
+      /* Copy keys AND values before entering the body. */
+      rrs_value_t *snapshot = rrs_value_copy(collection);
+      rrs_value_free(collection);
+      if (!snapshot) return false;
+      size_t body_pos = e->pos;
+      unsigned body_line = e->line;
+      if (!execute_block(e, false)) {
+         rrs_value_free(snapshot);
+         return false;
+      }
+      size_t after_pos = e->pos;
+      unsigned after_line = e->line;
+      variable_t *saved = e->vars;
+      bool ok = foreach_variable(e, first);
+      if (ok && second[0]) ok = foreach_variable(e, second);
+      unsigned count = 0, limit = e->vm->while_limit ? e->vm->while_limit : RRS_WHILE_DEFAULT;
+      for (array_item_t *item = snapshot->type == RRS_ARRAY ? snapshot->as.array.head : NULL;
+           ok && item; item = item->next) {
+         if (++count > limit) {
+            rrs_vm_raise(e->vm, "foreach iteration limit exceeded");
+            ok = false;
+            break;
+         }
+         ok = set_var(e, first, item->value, false);
+         e->pos = body_pos;
+         e->line = body_line;
+         if (ok) {
+            e->loop_depth++;
+            ok = execute_block(e, true);
+            e->loop_depth--;
+         }
+         if (e->returning) break;
+         if (e->flow == RRS_FLOW_BREAK) {
+            e->flow = RRS_FLOW_NONE;
+            break;
+         }
+         if (e->flow == RRS_FLOW_CONTINUE) e->flow = RRS_FLOW_NONE;
+      }
+      for (field_t *f = snapshot->type == RRS_DICT ? snapshot->as.fields : NULL;
+           ok && f && !e->returning; f = f->next) {
+         if (++count > limit) {
+            rrs_vm_raise(e->vm, "foreach iteration limit exceeded");
+            ok = false;
+            break;
+         }
+         rrs_value_t *key = rrs_string(f->name);
+         ok = key && set_var(e, first, key, false);
+         rrs_value_free(key);
+         if (ok && second[0]) ok = set_var(e, second, f->value, false);
+         e->pos = body_pos;
+         e->line = body_line;
+         if (ok) {
+            e->loop_depth++;
+            ok = execute_block(e, true);
+            e->loop_depth--;
+         }
+         if (e->returning) break;
+         if (e->flow == RRS_FLOW_BREAK) {
+            e->flow = RRS_FLOW_NONE;
+            break;
+         }
+         if (e->flow == RRS_FLOW_CONTINUE) e->flow = RRS_FLOW_NONE;
+      }
+      foreach_cleanup(e, saved);
+      rrs_value_free(snapshot);
+      e->pos = after_pos;
+      e->line = after_line;
+      return ok;
    }
    if (keyword(e, "if")) {
       bool taken = false;
