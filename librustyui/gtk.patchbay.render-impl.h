@@ -1289,6 +1289,65 @@ static void graph_node_caption(cairo_t *cr, const char *text, double text_x, dou
 }
 /* Geometry shared by rendering and host wire selection. Explicit port
  * coordinates are authoritative. Legacy edges use their resolved lanes. */
+/* Exact geometry key, not pointer identity, runtime values, or a hash
+ * alone. Several independent snapshots (local, server, trunk overlay,
+ * highlight) can coexist. Entries have a strict memory bound.
+ * GTK owns this cache on its main thread. */
+#define GRAPH_ROUTE_CACHE_LIMIT 2048u
+#define GRAPH_ROUTE_CACHE_BYTES (16u * 1024u * 1024u)
+static GHashTable *graph_route_cache;
+static GQueue graph_route_cache_order = G_QUEUE_INIT;
+static gsize graph_route_cache_bytes;
+typedef struct {
+   rrui_wire_route_t route;
+   GList *lru;
+} graph_route_cache_value_t;
+static void graph_route_cache_append(GByteArray *key, const void *value, gsize size) {
+   g_byte_array_append(key, value, size);
+}
+static GBytes *graph_route_key(const rrui_wire_obstacle_t *boxes, guint count,
+    double x0,double y0,double x1,double y1,int sd,int td,double bottom,
+    guint lane,rrui_wire_style_t style) {
+   GByteArray *key = g_byte_array_sized_new(128 + count * 32u);
+   /* Arrays contain only initialized scalar values, without padding. */
+   const double geometry[] = {x0,y0,x1,y1,bottom,graph_wire_sag};
+   const gint options[] = {sd,td,(gint)lane,(gint)style};
+   graph_route_cache_append(key,geometry,sizeof(geometry));
+   graph_route_cache_append(key,options,sizeof(options));
+   for (guint i=0;i<count;i++) {
+      const double rect[] = {boxes[i].left,boxes[i].top,boxes[i].right,boxes[i].bottom};
+      graph_route_cache_append(key,rect,sizeof(rect));
+   }
+   return g_byte_array_free_to_bytes(key);
+}
+static gboolean graph_route_cache_get(GBytes *key,rrui_wire_route_t *route) {
+   if (!graph_route_cache) return FALSE;
+   graph_route_cache_value_t *v=g_hash_table_lookup(graph_route_cache,key);
+   if (!v) return FALSE;
+   g_queue_unlink(&graph_route_cache_order,v->lru);
+   g_queue_push_tail_link(&graph_route_cache_order,v->lru);
+   *route=v->route;
+   return TRUE;
+}
+static void graph_route_cache_put(GBytes *key,const rrui_wire_route_t *route) {
+   gsize bytes=g_bytes_get_size(key)+sizeof(graph_route_cache_value_t)+128u;
+   if (bytes>GRAPH_ROUTE_CACHE_BYTES) return;
+   if (!graph_route_cache)
+      graph_route_cache=g_hash_table_new_full(g_bytes_hash,g_bytes_equal,(GDestroyNotify)g_bytes_unref,g_free);
+   while (g_hash_table_size(graph_route_cache)>=GRAPH_ROUTE_CACHE_LIMIT ||
+          graph_route_cache_bytes+bytes>GRAPH_ROUTE_CACHE_BYTES) {
+      GBytes *old=g_queue_pop_head(&graph_route_cache_order);
+      graph_route_cache_bytes-=g_bytes_get_size(old)+sizeof(graph_route_cache_value_t)+128u;
+      g_hash_table_remove(graph_route_cache,old);
+   }
+   graph_route_cache_value_t *v=g_new(graph_route_cache_value_t,1);
+   v->route=*route;
+   GBytes *owned=g_bytes_ref(key);
+   g_queue_push_tail(&graph_route_cache_order,owned);
+   v->lru=g_queue_peek_tail_link(&graph_route_cache_order);
+   g_hash_table_insert(graph_route_cache,owned,v);
+   graph_route_cache_bytes+=bytes;
+}
 rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guint count,
     const rr_gtk_graph_edge_t *edges, guint edge_count, guint index) {
    rrui_wire_route_t empty = {0};
@@ -1334,21 +1393,38 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
       boxes[used++]=(rrui_wire_obstacle_t){n->x-10.,n->y-10.,
          n->x+RR_GTK_GRAPH_NODE_W+10.,n->y+rr_gtk_graph_node_height(n)+10.};
    }
+   guint intervening=used;
+   for (guint j=0;j<count;j++) {
+      const rr_gtk_graph_node_t *n=&nodes[j];
+      if ((j!=e->from && j!=e->to) || n->ports_only) continue;
+      boxes[used++]=(rrui_wire_obstacle_t){n->x-5.,n->y-10.,
+         n->x+RR_GTK_GRAPH_NODE_W+5.,n->y+rr_gtk_graph_node_height(n)+10.};
+   }
+   /* Cache includes which rectangles belong to the endpoints: those
+    * are appended after the ordinary obstacle list. */
+   GBytes *geometry=graph_route_key(boxes,used,x0,y0,x1,y1,sd,td,bottom,lane,style);
+   GByteArray *key_bytes=g_byte_array_new();
+   gsize geometry_size;
+   const guint8 *geometry_data=g_bytes_get_data(geometry,&geometry_size);
+   g_byte_array_append(key_bytes,geometry_data,geometry_size);
+   graph_route_cache_append(key_bytes,&intervening,sizeof(intervening));
+   GBytes *key=g_byte_array_free_to_bytes(key_bytes);
+   g_bytes_unref(geometry);
+   rrui_wire_route_t cached;
+   if (graph_route_cache_get(key,&cached)) {
+      g_bytes_unref(key);
+      g_free(boxes);
+      return cached;
+   }
    rrui_wire_route_t route=rrui_wire_route(style,x0,y0,x1,y1,sd,td,bottom,8.*lane);
-   if (!route.count && !rrui_wire_curve_clear(x0,y0,x1,y1,graph_wire_sag,boxes,used))
+   if (!route.count && !rrui_wire_curve_clear(x0,y0,x1,y1,graph_wire_sag,boxes,intervening))
       route=rrui_wire_route(RRUI_WIRE_ROUTED,x0,y0,x1,y1,sd,td,bottom,8.*lane);
    if (route.count) {
-      route=rrui_wire_avoid(route,x0,y0,x1,y1,sd,td,8.*lane,boxes,used);
+      route=rrui_wire_avoid(route,x0,y0,x1,y1,sd,td,8.*lane,boxes,intervening);
       /* Include the endpoint faceplates in the maze. They are inset
        * relative to the wire tips so terminal leads remain legal.
        * The simple corridor path is accepted only when it also clears
        * these faces. */
-      for (guint j=0;j<count;j++) {
-         const rr_gtk_graph_node_t *n=&nodes[j];
-         if ((j!=e->from && j!=e->to) || n->ports_only) continue;
-         boxes[used++]=(rrui_wire_obstacle_t){n->x-5.,n->y-10.,
-            n->x+RR_GTK_GRAPH_NODE_W+5.,n->y+rr_gtk_graph_node_height(n)+10.};
-      }
       if (!rrui_wire_route_clear(&route,boxes,used)) {
          rrui_wire_route_t maze=rrui_wire_maze((rrui_wire_point_t){x0,y0},
             sd>0?RRUI_WIRE_EAST:RRUI_WIRE_WEST,
@@ -1357,6 +1433,8 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
          if (maze.count) route=maze;
       }
    }
+   graph_route_cache_put(key,&route);
+   g_bytes_unref(key);
    g_free(boxes);
    return route;
 }
