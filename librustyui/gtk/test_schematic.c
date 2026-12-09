@@ -74,6 +74,35 @@ int main(void) {
    assert(viewer->nodes[1].quarter_turns==3);
    assert(!strcmp(viewer->nodes[1].label,"Source revised"));
    assert(viewer->history->len==1);
+   viewer->blocks[1].x+=20.;
+   viewer->nodes[1].bounds.x+=20.;
+   rrui_schematic_layout_commit(viewer);
+   assert(viewer->history->len==2);
+   /* State-only updates must not invalidate the saved layout history. */
+   assert(rrui_schematic_viewer_refresh(viewer,next,reordered,2,&changed,1,NULL,NULL));
+   assert(viewer->history->len==2);
+   assert(near(viewer->blocks[1].x,265.));
+   /* Named typed sockets remain stable even if displayed port order changes. */
+   const rr_gtk_graph_port_t source_ports[] = {
+      {.name="TX",.output=TRUE,.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,.socket_id=74}
+   };
+   const rr_gtk_graph_port_t sink_ports[] = {
+      {.name="RX",.output=FALSE,.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,.socket_id=81}
+   };
+   next[1].ports=source_ports;
+   next[1].port_count=1;
+   next[0].ports=sink_ports;
+   next[0].port_count=1;
+   changed.exact_ports=TRUE;
+   changed.from_port=0;
+   changed.to_port=0;
+   assert(rrui_schematic_viewer_refresh(viewer,next,reordered,2,&changed,1,NULL,NULL));
+   assert(viewer->edge_count==1);
+   assert(viewer->edges[0].source_socket==74);
+   assert(viewer->edges[0].target_socket==81);
+   assert(!strcmp(viewer->edges[0].net_id,"source/74"));
+   assert(near(viewer->blocks[1].x,265.));
+   assert(viewer->nodes[1].quarter_turns==3);
    rrui_schematic_viewer_free(viewer);
    puts("RustyUI schematic geometry: PASS");
    return 0;
