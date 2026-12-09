@@ -349,6 +349,122 @@ static inline unsigned rrui_schematic_viewer_port(const rr_gtk_graph_node_t *n,
    if (!p) p=rr_gtk_graph_find_port(n->ports,n->port_count,output,signal,0);
    return p?(p->socket_id?p->socket_id:(unsigned)(p-n->ports)+1):0;
 }
+/* Fast state-only refresh: keep layout history and vector routing cache
+ * when the graph is structurally unchanged. Changes to labels or wire
+ * readiness repaint the recording without resetting the undo stack.
+ * Reordering still falls through to the full rebuild keyed by stable IDs. */
+static inline bool rrui_schematic_viewer_update_if_same(rrui_schematic_viewer_t *v,
+   const rr_gtk_graph_node_t *nodes,const char *const *ids,size_t count,
+   const rr_gtk_graph_edge_t *edges,size_t edge_count) {
+   size_t visible=0;
+   bool repaint=false;
+   for (size_t i=0;i<count;i++) {
+      const rr_gtk_graph_node_t *src=&nodes[i];
+      if (src->hidden || src->ports_only || !ids[i] || !*ids[i]) continue;
+      if (visible>=v->count || strcmp(v->nodes[visible].id,ids[i])) return false;
+      rrui_schematic_node_t *dst=&v->nodes[visible++];
+      size_t ports=src->ports&&src->port_count?src->port_count:4;
+      if (dst->socket_count!=ports) return false;
+      const char *symbol=src->schematic && src->schematic->symbol_ref &&
+         *src->schematic->symbol_ref?src->schematic->symbol_ref:
+         rrui_schematic_viewer_symbol(src->shape);
+      if (!dst->spec || g_strcmp0(dst->spec->symbol_ref,symbol)) return false;
+      size_t pins=src->schematic && src->schematic->pins?src->schematic->pin_count:0;
+      if (pins!=dst->spec->pin_count) return false;
+      if (pins && memcmp(src->schematic->pins,dst->spec->pins,
+          pins*sizeof(*src->schematic->pins))) return false;
+      for (size_t k=0;k<ports;k++) {
+         unsigned id=src->ports&&src->port_count&&src->ports[k].socket_id?
+            src->ports[k].socket_id:(unsigned)(k+1);
+         rrui_pin_direction_t direction=src->ports&&src->port_count?
+            (src->ports[k].output?RRUI_PIN_OUTPUT:RRUI_PIN_INPUT):
+            (k>=2?RRUI_PIN_OUTPUT:RRUI_PIN_INPUT);
+         unsigned signal=src->ports&&src->port_count?
+            src->ports[k].signal+1:RR_GTK_GRAPH_SIGNAL_AUDIO+1;
+         if (dst->sockets[k].socket_id!=id ||
+             dst->sockets[k].direction!=direction ||
+             dst->sockets[k].signal_type!=signal) return false;
+      }
+   }
+   if (visible!=v->count) return false;
+   size_t expected=0;
+   for (size_t i=0;i<edge_count;i++) {
+      const rr_gtk_graph_edge_t *e=&edges[i];
+      if (e->trunk_pair || e->from>=count || e->to>=count ||
+          nodes[e->from].hidden || nodes[e->to].hidden ||
+          nodes[e->from].ports_only || nodes[e->to].ports_only ||
+          !ids[e->from] || !ids[e->to] ||
+          !*ids[e->from] || !*ids[e->to]) continue;
+      unsigned a=rrui_schematic_viewer_port(&nodes[e->from],e,true);
+      unsigned b=rrui_schematic_viewer_port(&nodes[e->to],e,false);
+      if (!a || !b) continue;
+      if (expected>=v->edge_count) return false;
+      rrui_schematic_edge_t *edge=&v->edges[expected++];
+      if (strcmp(v->nodes[edge->source].id,ids[e->from]) ||
+          strcmp(v->nodes[edge->target].id,ids[e->to]) ||
+          edge->source_socket!=a || edge->target_socket!=b) return false;
+   }
+   if (expected!=v->edge_count) return false;
+   visible=0;
+   for (size_t i=0;i<count;i++) {
+      const rr_gtk_graph_node_t *src=&nodes[i];
+      if (src->hidden || src->ports_only || !ids[i] || !*ids[i]) continue;
+      rrui_schematic_node_t *dst=&v->nodes[visible++];
+      const char *title=src->title?src->title:ids[i];
+      if (g_strcmp0(dst->label,title)) {
+         g_free((gpointer)dst->label);
+         dst->label=g_strdup(title);
+         repaint=true;
+      }
+      for (size_t k=0;k<dst->socket_count;k++) {
+         const char *label=src->ports&&src->port_count?
+            src->ports[k].name:((k%2)?"R":"L");
+         if (!g_strcmp0(dst->sockets[k].label,label)) continue;
+         g_free((gpointer)dst->sockets[k].label);
+         ((rrui_schematic_socket_t *)dst->sockets)[k].label=g_strdup(label);
+         repaint=true;
+      }
+   }
+   expected=0;
+   for (size_t i=0;i<edge_count;i++) {
+      const rr_gtk_graph_edge_t *e=&edges[i];
+      if (e->trunk_pair || e->from>=count || e->to>=count ||
+          nodes[e->from].hidden || nodes[e->to].hidden ||
+          nodes[e->from].ports_only || nodes[e->to].ports_only ||
+          !ids[e->from] || !ids[e->to] ||
+          !*ids[e->from] || !*ids[e->to]) continue;
+      unsigned a=rrui_schematic_viewer_port(&nodes[e->from],e,true);
+      unsigned b=rrui_schematic_viewer_port(&nodes[e->to],e,false);
+      if (!a || !b) continue;
+      rrui_schematic_edge_t *link=&v->edges[expected++];
+      bool inactive=e->pending||nodes[e->from].stale||nodes[e->to].stale||
+         nodes[e->from].failed||nodes[e->to].failed;
+      if (link->inactive!=inactive) {
+         link->inactive=inactive;
+         repaint=true;
+      }
+      const rrui_schematic_node_t *sender=&v->nodes[link->source];
+      const char *label=NULL;
+      for (size_t k=0;k<sender->socket_count;k++) {
+         if (sender->sockets[k].socket_id==a) {
+            label=sender->sockets[k].label;
+            break;
+         }
+      }
+      if (g_strcmp0(link->net_label,label)) {
+         g_free((gpointer)link->net_label);
+         link->net_label=label&&*label?g_strdup(label):NULL;
+         repaint=true;
+      }
+   }
+   if (repaint && v->drawing) {
+      cairo_surface_destroy(v->drawing);
+      v->drawing=NULL;
+   }
+   if (repaint && v->canvas)
+      rrui_gtk_patch_editor_redraw(rrui_gtk_patch_editor_get(v->canvas));
+   return true;
+}
 /* Refresh from a newer graph snapshot without overwriting user-arranged
  * symbol positions or rotations. The caller owns input arrays; the viewer
  * copies everything it needs. A topology refresh invalidates old undo
@@ -363,6 +479,8 @@ static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
     rrui_schematic_load_fn load,rrui_schematic_rotation_load_fn load_rotation) {
    if (!v || v->gesture_active || !nodes || !ids || count>512 ||
        (edge_count && !edges)) return false;
+   if (rrui_schematic_viewer_update_if_same(v,nodes,ids,count,edges,edge_count))
+      return true;
    GHashTable *previous=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
    for (size_t i=0;i<v->count;i++) {
       rrui_schematic_saved_location_t *pos=g_new(rrui_schematic_saved_location_t,1);
