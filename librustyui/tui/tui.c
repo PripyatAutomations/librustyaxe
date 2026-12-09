@@ -391,6 +391,9 @@ char *s_status_offline = NULL;
 
 static void tui_atexit_cleanup(void) {
    tui_fini();
+   /* A late destructor may have changed terminal flags after tui_fini().
+    * Reapply the snapshot captured before ncurses entered raw mode. */
+   rrui_render_restore_shell();
 }
 
 bool tui_init(void) {
