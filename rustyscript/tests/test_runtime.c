@@ -715,7 +715,47 @@ static void elseif_chains(void) {
    assert(strstr(rrs_vm_error(vm), "expected mandatory {"));
    rrs_vm_free(vm);
 }
+
+static void switch_foreach(void) {
+   rrs_vm_t *vm = rrs_vm_new();
+   fixture_t f = {0};
+   assert(vm && rrs_vm_register_native(vm, "test.record", record, &f));
+   assert(rrs_vm_load(vm,
+      "event test.switch { "
+      "switch (2) { case 1 { test.record(99) } case 2, 3 { test.record(10) } default { test.record(99) } } "
+      "switch (\"b\") { case \"a\" { test.record(99) } case \"b\" { test.record(11); break; test.record(99) } default { test.record(99) } } "
+      "switch (true) { case 1 { test.record(99) } default { test.record(12) } } "
+      "}\n"
+      "event test.array { auto a = [1, 2, 3]; foreach (x in a) { test.record(x); if (x == 2) { continue; } } }\n"
+      "event test.dict { dict d = dict { a=4; b=5; }; int count=0; "
+      "foreach (k, v in d) { test.record(v); count++; } test.record(count); }\n"
+      "event test.nested { int i=0; while (i < 3) { i++; switch(i) { case 2 { continue; } default { test.record(i) } } } }\n"
+      "event test.break { foreach (x in [4,5]) { switch (x) { case 4 { break; } } test.record(x) } }\n"
+      "event test.empty { foreach (x in []) { test.record(99) } switch (8) { case 1 { test.record(99) } } }\n"));
+   assert(rrs_vm_invoke(vm, RRSCRIPT_EVENT, "test.switch", NULL));
+   assert(f.calls == 3 && f.last == 12);
+   assert(rrs_vm_invoke(vm, RRSCRIPT_EVENT, "test.array", NULL));
+   assert(f.calls == 6 && f.last == 3);
+   assert(rrs_vm_invoke(vm, RRSCRIPT_EVENT, "test.dict", NULL));
+   assert(f.calls == 9 && f.last == 2);
+   assert(rrs_vm_invoke(vm, RRSCRIPT_EVENT, "test.nested", NULL));
+   assert(f.calls == 11 && f.last == 3);
+   assert(rrs_vm_invoke(vm, RRSCRIPT_EVENT, "test.break", NULL));
+   assert(f.calls == 13 && f.last == 5);
+   assert(rrs_vm_invoke(vm, RRSCRIPT_EVENT, "test.empty", NULL));
+   assert(f.calls == 13);
+
+   assert(rrs_vm_load(vm, "event test.bad { switch (2) { case 2 test.record(3) } }"));
+   assert(!rrs_vm_invoke(vm, RRSCRIPT_EVENT, "test.bad", NULL));
+   assert(strstr(rrs_vm_error(vm), "mandatory {"));
+   assert(rrs_vm_load(vm, "event test.bad { foreach (x in [1]) test.record(3) }"));
+   assert(!rrs_vm_invoke(vm, RRSCRIPT_EVENT, "test.bad", NULL));
+   assert(strstr(rrs_vm_error(vm), "mandatory {"));
+   rrs_vm_free(vm);
+}
+
 int main(void) {
+   switch_foreach();
    elseif_chains();
    widget_value_and_methods();
    debugger_call_trace();
