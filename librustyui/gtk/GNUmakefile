@@ -34,8 +34,15 @@ $(BUILD_DIR)/schematic.o: schematic.c ../gtk.schematic.h ../schematic.h ../patch
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(GTK_CFLAGS) $(CFLAGS) -fPIC -c $< -o $@
 
-$(REAL_LIB): $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(UI_LIB)
-	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(GTK_LIBS)
+PATCH_OBJS := $(BUILD_DIR)/patchbay.controls.o $(BUILD_DIR)/patchbay.view.o $(BUILD_DIR)/patchbay.page.o $(BUILD_DIR)/patchbay.history.o $(BUILD_DIR)/patchbay.editor.o
+$(PATCH_OBJS): $(BUILD_DIR)/%.o: %.c GNUmakefile
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(GTK_CFLAGS) $(CFLAGS) -fPIC -MMD -MP -c $< -o $@
+
+-include $(PATCH_OBJS:.o=.d)
+
+$(REAL_LIB): $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(PATCH_OBJS) $(UI_LIB)
+	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(PATCH_OBJS) $(GTK_LIBS)
 	ln -sfn $(notdir $@) $(BUILD_DIR)/$(SONAME)
 	ln -sfn $(SONAME) $(BUILD_DIR)/librustyui-gtk.so
 
@@ -58,7 +65,11 @@ $(BUILD_DIR)/test_controls.o: test_controls.c ../gtk.patchbay.controls.h ../patc
 $(BUILD_DIR)/test_schematic: test_schematic.c $(REAL_LIB)
 	$(CC) $(CPPFLAGS) $(GTK_CFLAGS) $(CFLAGS) -o $@ $< -L$(BUILD_DIR) $(GTK_LIBS) -lrustyui-gtk
 
-check: $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(BUILD_DIR)/test_editor.o $(BUILD_DIR)/test_controls.o $(BUILD_DIR)/test_schematic
+$(BUILD_DIR)/test_controls: $(BUILD_DIR)/test_controls.o $(REAL_LIB)
+	$(CC) $(LDFLAGS) -o $@ $< -L$(BUILD_DIR) -lrustyui-gtk $(GTK_LIBS)
+
+check: $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(BUILD_DIR)/test_editor.o $(BUILD_DIR)/test_controls $(BUILD_DIR)/test_schematic
+	@LD_LIBRARY_PATH="$(abspath $(BUILD_DIR)):$(abspath $(UI_BUILD_DIR)):$(abspath $(REPO_ROOT)/build):$(abspath $(REPO_ROOT)/build/script):$LD_LIBRARY_PATH" $(BUILD_DIR)/test_controls
 	@LD_LIBRARY_PATH="$(abspath $(BUILD_DIR)):$(abspath $(UI_BUILD_DIR)):$(abspath $(REPO_ROOT)/build):$(abspath $(REPO_ROOT)/build/script):$$LD_LIBRARY_PATH" $(BUILD_DIR)/test_schematic
 	@echo "RustyUI GTK renderer, schematic and embeddable editor verified independently of RustyRig"
 
