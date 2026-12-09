@@ -263,6 +263,11 @@ static inline gboolean rrui_gtk_patch_editor_key(GtkWidget *canvas,
    switch(rrui_gtk_patch_key_action(event)) {
       case RRUI_GTK_PATCH_KEY_CANCEL:
          e->marquee_active=FALSE;
+         /* Movement previews are already applied to the host's layout.
+          * Finish the transaction before discarding the drag controller,
+          * including when Escape is used rather than button release. */
+         if (e->group && e->backend.layout_end)
+            e->backend.layout_end(rrui_patch_group_moved(e->group),e->user);
          rrui_patch_cancel(&e->drag);
          rrui_gtk_patch_editor_drag_clear(e);
          rrui_patch_selection_clear(&e->selection);
@@ -430,6 +435,8 @@ static inline bool rrui_gtk_patch_editor_set_view(rrui_gtk_patch_editor_t *e,rru
    if (!e || (unsigned)kind>=RRUI_VIEW_COUNT) return false;
    if (kind==e->kind) return true;
    if (!e->backend.view_changed || !e->backend.view_changed(kind,e->user)) return false;
+   if (e->group && e->backend.layout_end)
+      e->backend.layout_end(rrui_patch_group_moved(e->group),e->user);
    rrui_patch_cancel(&e->drag);
    rrui_gtk_patch_editor_drag_clear(e);
    g_clear_pointer(&e->drag_id,g_free);
