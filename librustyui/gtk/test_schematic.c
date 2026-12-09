@@ -1,9 +1,16 @@
 /* SPDX-License-Identifier: MIT */
-#include <librustyui/gtk.schematic.viewer.h>
+#include <librustyui/gtk.schematic.storage.h>
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+static char *storage_get(const char *key,void *user) {
+   const char *value=g_hash_table_lookup(user,key);
+   return value?g_strdup(value):NULL;
+}
+static void storage_set(const char *key,const char *value,void *user) {
+   g_hash_table_replace(user,g_strdup(key),g_strdup(value));
+}
 static int near(double a,double b) {
    return fabs(a-b)<.001;
 }
@@ -104,6 +111,28 @@ int main(void) {
    assert(near(viewer->blocks[1].x,265.));
    assert(viewer->nodes[1].quarter_turns==3);
    rrui_schematic_viewer_free(viewer);
-   puts("RustyUI schematic geometry: PASS");
+   GHashTable *settings=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+   rrui_schematic_storage_t adapter={.get=storage_get,.set=storage_set,.user=settings};
+   char *keyA=rrui_schematic_storage_key("server/one/page1","gain",""),
+        *keyB=rrui_schematic_storage_key("server/two/page1","gain","");
+   assert(strcmp(keyA,keyB));
+   g_free(keyA);
+   g_free(keyB);
+   double x=1.,y=2.;
+   assert(!rrui_schematic_storage_load("server/one/page1","gain",&x,&y,&adapter));
+   rrui_schematic_storage_save("server/one/page1","gain",123.75,987.5,&adapter);
+   assert(rrui_schematic_storage_load("server/one/page1","gain",&x,&y,&adapter));
+   assert(near(x,123.75) && near(y,987.5));
+   assert(!rrui_schematic_storage_load("server/two/page1","gain",&x,&y,&adapter));
+   assert(rrui_schematic_storage_rotation_load("server/one/page1","gain",&adapter)==0);
+   rrui_schematic_storage_rotation_save("server/one/page1","gain",7,&adapter);
+   assert(rrui_schematic_storage_rotation_load("server/one/page1","gain",&adapter)==3);
+   char *bad=rrui_schematic_storage_key("server/one/page1","gain",NULL);
+   storage_set(bad,"NaN,1",settings);
+   assert(!rrui_schematic_storage_load("server/one/page1","gain",&x,&y,&adapter));
+   assert(near(x,123.75) && near(y,987.5));
+   g_free(bad);
+   g_hash_table_unref(settings);
+   puts("RustyUI schematic geometry and storage: PASS");
    return 0;
 }
