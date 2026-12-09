@@ -6,6 +6,7 @@
 #include <librustyui/gtk.patchbay.render.h>
 #include <string.h>
 #include <cairo-svg.h>
+#include <pango/pangocairo.h>
 /* A documentation snapshot, deliberately independent of the live editor.
  * The host provides stable node keys and persistence callbacks. */
 typedef bool (*rrui_schematic_load_fn)(const char *scope,const char *id,double *x,double *y,void *user);
@@ -13,12 +14,22 @@ typedef void (*rrui_schematic_save_fn)(const char *scope,const char *id,double x
 typedef unsigned (*rrui_schematic_rotation_load_fn)(const char *scope,const char *id,void *user);
 typedef void (*rrui_schematic_rotation_save_fn)(const char *scope,const char *id,unsigned turns,void *user);
 typedef struct {
+   size_t node;
+   char *peer_id;
+} rrui_schematic_offpage_ref_t;
+static inline void rrui_schematic_offpage_ref_free(gpointer data) {
+   rrui_schematic_offpage_ref_t *ref=data;
+   g_free(ref->peer_id);
+   g_free(ref);
+}
+typedef struct {
    char *scope;
    rrui_schematic_node_t *nodes;
    rrui_schematic_spec_t *specs;
    rrui_schematic_edge_t *edges;
    rrui_patch_block_t *blocks;
    size_t count,edge_count;
+   GPtrArray *offpage_refs; /* Paired trunks: labels, never executable cables. */
    rrui_schematic_save_fn save;
    rrui_schematic_rotation_save_fn save_rotation;
    void *user;
@@ -51,6 +62,8 @@ static inline void rrui_schematic_viewer_clear_graph(rrui_schematic_viewer_t *v)
       g_free((gpointer)v->edges[i].net_label);
    }
    g_free(v->nodes);g_free(v->specs);g_free(v->edges);g_free(v->blocks);
+   if (v->offpage_refs) g_ptr_array_unref(v->offpage_refs);
+   v->offpage_refs=NULL;
    v->nodes=NULL;v->specs=NULL;v->edges=NULL;v->blocks=NULL;
    v->count=v->edge_count=0;
    if (v->drawing) {
@@ -82,6 +95,41 @@ static inline size_t rrui_schematic_viewer_nodes(void *user,const rrui_patch_blo
    *out=v->blocks;
    return v->count;
 }
+/* Represent an off-page trunk as a labeled reference on each visible
+ * endpoint. Without a verified destination page, show the stable peer ID
+ * rather than guessing. No electrical junction or wire is invented. */
+static inline void rrui_schematic_viewer_draw_references(cairo_t *cr,
+                                                         const rrui_schematic_viewer_t *v) {
+   if (!v->offpage_refs || !v->offpage_refs->len) return;
+   guint *rows=g_new0(guint,v->count);
+   cairo_save(cr);
+   cairo_set_line_width(cr,1.);
+   for (guint i=0;i<v->offpage_refs->len;i++) {
+      const rrui_schematic_offpage_ref_t *ref=g_ptr_array_index(v->offpage_refs,i);
+      if (ref->node>=v->count) continue;
+      const rrui_shape_bounds_t b=v->nodes[ref->node].bounds;
+      double x=b.x+5.,y=b.y+b.h+12.+22.*rows[ref->node]++;
+      char *text=g_strdup_printf("TRUNK: %s",ref->peer_id?ref->peer_id:"?");
+      PangoLayout *layout=pango_cairo_create_layout(cr);
+      pango_layout_set_text(layout,text,-1);
+      PangoFontDescription *font=pango_font_description_from_string("Sans 9");
+      pango_layout_set_font_description(layout,font);
+      int width=0,height=0;
+      pango_layout_get_pixel_size(layout,&width,&height);
+      cairo_set_source_rgb(cr,1.,1.,1.);
+      cairo_rectangle(cr,x-3.,y-3.,width+7.,height+5.);
+      cairo_fill_preserve(cr);
+      cairo_set_source_rgb(cr,.24,.24,.24);
+      cairo_stroke(cr);
+      cairo_move_to(cr,x,y);
+      pango_cairo_show_layout(cr,layout);
+      g_object_unref(layout);
+      pango_font_description_free(font);
+      g_free(text);
+   }
+   cairo_restore(cr);
+   g_free(rows);
+}
 /* Cache the complete vector drawing, including computed routes. Zoom,
  * panning, grid toggles, selection and export reuse the same recording.
  * Only actual geometry changes discard it. */
@@ -92,6 +140,7 @@ static inline cairo_surface_t *rrui_schematic_viewer_record(rrui_schematic_viewe
       rrui_gtk_schematic_draw(cr,v->nodes,v->count,
          v->preview_without_wires?NULL:v->edges,
          v->preview_without_wires?0:v->edge_count,true);
+      rrui_schematic_viewer_draw_references(cr,v);
       cairo_destroy(cr);
    }
    return v->drawing;
@@ -425,6 +474,23 @@ static inline bool rrui_schematic_viewer_update_if_same(rrui_schematic_viewer_t 
           edge->source_socket!=a || edge->target_socket!=b) return false;
    }
    if (expected!=v->edge_count) return false;
+   guint ref_index=0;
+   for (size_t i=0;i<edge_count;i++) {
+      const rr_gtk_graph_edge_t *e=&edges[i];
+      if (!e->trunk_pair || e->from>=count || e->to>=count) continue;
+      const unsigned endpoints[]={e->from,e->to};
+      const unsigned peers[]={e->to,e->from};
+      for (unsigned side=0;side<2;side++) {
+         unsigned source=endpoints[side],peer=peers[side];
+         if (nodes[source].hidden || nodes[source].ports_only ||
+             !ids[source] || !*ids[source] || !ids[peer] || !*ids[peer]) continue;
+         if (!v->offpage_refs || ref_index>=v->offpage_refs->len) return false;
+         const rrui_schematic_offpage_ref_t *ref=g_ptr_array_index(v->offpage_refs,ref_index++);
+         if (ref->node>=v->count || strcmp(v->nodes[ref->node].id,ids[source]) ||
+             strcmp(ref->peer_id,ids[peer])) return false;
+      }
+   }
+   if (ref_index!=(v->offpage_refs?v->offpage_refs->len:0)) return false;
    visible=0;
    for (size_t i=0;i<count;i++) {
       const rr_gtk_graph_node_t *src=&nodes[i];
@@ -514,6 +580,7 @@ static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
    v->specs=g_new0(rrui_schematic_spec_t,count);
    v->blocks=g_new0(rrui_patch_block_t,count);
    v->edges=g_new0(rrui_schematic_edge_t,edge_count);
+   v->offpage_refs=g_ptr_array_new_with_free_func(rrui_schematic_offpage_ref_free);
    size_t *map=g_new(size_t,count);
    for (size_t i=0;i<count;i++) {
       map[i]=SIZE_MAX;
@@ -593,6 +660,20 @@ static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
          if (sender->sockets[k].label && *sender->sockets[k].label)
             link->net_label=g_strdup(sender->sockets[k].label);
          break;
+      }
+   }
+   for (size_t i=0;i<edge_count;i++) {
+      const rr_gtk_graph_edge_t *e=&edges[i];
+      if (!e->trunk_pair || e->from>=count || e->to>=count) continue;
+      const unsigned endpoints[]={e->from,e->to};
+      const unsigned peers[]={e->to,e->from};
+      for (unsigned side=0;side<2;side++) {
+         unsigned source=endpoints[side],peer=peers[side];
+         if (map[source]==SIZE_MAX || !ids[peer] || !*ids[peer]) continue;
+         rrui_schematic_offpage_ref_t *ref=g_new0(rrui_schematic_offpage_ref_t,1);
+         ref->node=map[source];
+         ref->peer_id=g_strdup(ids[peer]);
+         g_ptr_array_add(v->offpage_refs,ref);
       }
    }
    g_free(map);
