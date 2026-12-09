@@ -686,7 +686,37 @@ static rrs_value_t *mock_widget_get(rrs_vm_t *vm, int argc,
    assert(argc == 1 && !strcmp(rrs_value_string(args[0]), "panel"));
    return rrs_widget("panel");
 }
+static void elseif_chains(void) {
+   rrs_vm_t *vm = rrs_vm_new();
+   fixture_t f = {0};
+   assert(vm && rrs_vm_register_native(vm, "test.record", record, &f));
+   assert(rrs_vm_load(vm,
+      "event test.first { if (true) { test.record(1) } else if (missing.value) { test.record(9) } elsif (missing.value) { test.record(9) } else { test.record(9) } }\n"
+      "event test.second { if (false) { test.record(9) } else if (true) { test.record(2) } elsif (missing.value) { test.record(9) } else { test.record(9) } }\n"
+      "event test.third { if (false) { test.record(9) } elsif (false) { test.record(9) } elsif (true) { test.record(3) } else { test.record(9) } }\n"
+      "event test.fourth { if (false) { test.record(9) } else if (false) { test.record(9) } else { test.record(4) } }\n"
+      "event test.fifth { if (false) { test.record(9) } elsif ((1 + (2)) == 3) { test.record(5) } }\n"
+      "event test.comments { if (true) { test.record(6) } elsif (broken(/* ( nested ) */ invalid.value)) { test.record(9) } }\n"));
+   const char *events[] = {"test.first", "test.second", "test.third",
+                           "test.fourth", "test.fifth", "test.comments"};
+   for (unsigned i = 0; i < sizeof(events) / sizeof(events[0]); i++) {
+      assert(rrs_vm_invoke(vm, RRSCRIPT_EVENT, events[i], NULL));
+      assert(f.calls == (int)i + 1 && f.last == (int64_t)i + 1);
+   }
+   /* Both forms require braces; there is no C-style single statement arm. */
+   assert(rrs_vm_load(vm, "event test.bad { if (false) { } else if (true) test.record(1) }"));
+   assert(!rrs_vm_invoke(vm, RRSCRIPT_EVENT, "test.bad", NULL));
+   assert(strstr(rrs_vm_error(vm), "expected mandatory {"));
+   assert(rrs_vm_load(vm, "event test.bad2 { if (false) { } elsif (true) test.record(1) }"));
+   assert(!rrs_vm_invoke(vm, RRSCRIPT_EVENT, "test.bad2", NULL));
+   assert(strstr(rrs_vm_error(vm), "expected mandatory {"));
+   assert(rrs_vm_load(vm, "event test.bad3 { if (false) test.record(1) else { } }"));
+   assert(!rrs_vm_invoke(vm, RRSCRIPT_EVENT, "test.bad3", NULL));
+   assert(strstr(rrs_vm_error(vm), "expected mandatory {"));
+   rrs_vm_free(vm);
+}
 int main(void) {
+   elseif_chains();
    widget_value_and_methods();
    debugger_call_trace();
    debugger_explicit_breakpoint();
