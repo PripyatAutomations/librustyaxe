@@ -405,6 +405,20 @@ static gboolean stdin_ev_cb(gint fd, GIOCondition condition, gpointer data) {
          key.type = TERMKEY_TYPE_KEYSYM;
          key.code.sym = TERMKEY_SYM_TAB;
       }
+      /* Application-level exit and Escape navigation need first refusal.
+       * A focused form/side panel must not swallow Ctrl+C or the host's
+       * designated close-view key. Other keys retain form-first dispatch. */
+      const bool ctrl_c = key.type == TERMKEY_TYPE_UNICODE &&
+         (key.modifiers & TERMKEY_KEYMOD_CTRL) &&
+         (key.code.codepoint == 'c' || key.code.codepoint == 'C' ||
+          key.code.codepoint == 3);
+      const bool escape = key.type == TERMKEY_TYPE_KEYSYM &&
+         key.code.sym == TERMKEY_SYM_ESCAPE;
+      if ((ctrl_c || escape) &&
+          dispatch_host_key(tk,tui_active_window(),&key)) {
+         tui_redraw_request();
+         continue;
+      }
       if (rrui_tui_key(tk, &key)) {
          continue;
       }
