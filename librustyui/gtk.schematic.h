@@ -17,6 +17,7 @@ typedef struct {
    const rrui_schematic_socket_t *sockets;
    size_t socket_count;
    bool selected;
+   unsigned quarter_turns; /* Visual-only clockwise rotations (0..3). */
 } rrui_schematic_node_t;
 typedef struct {
    size_t source, target;

@@ -22,6 +22,13 @@ typedef struct {
    GtkWidget *canvas;
    cairo_surface_t *drawing; /* Immutable graph-space recording, no selection/grid. */
    unsigned omitted;
+   /* Each entry is a complete immutable layout snapshot. The cursor
+    * permits undo/redo without touching the host signal graph. */
+   GPtrArray *history;
+   guint history_index;
+   bool gesture_active;
+   double *gesture_xy;
+   GtkWidget *undo_button, *redo_button;
 } rrui_schematic_viewer_t;
 static inline void rrui_schematic_viewer_free(gpointer data) {
    rrui_schematic_viewer_t *v=data;
@@ -35,6 +42,8 @@ static inline void rrui_schematic_viewer_free(gpointer data) {
    }
    g_free(v->nodes);g_free(v->specs);g_free(v->edges);g_free(v->blocks);
    if (v->drawing) cairo_surface_destroy(v->drawing);
+   if (v->history) g_ptr_array_unref(v->history);
+   g_free(v->gesture_xy);
    g_free(v->scope);g_free(v);
 }
 static inline const char *rrui_schematic_viewer_symbol(rr_gtk_graph_shape_t shape) {
@@ -138,6 +147,112 @@ static inline rrui_patch_target_t rrui_schematic_viewer_hit(double x,double y,co
    }
    return RRUI_PATCH_EMPTY;
 }
+/* History stores x,y,rotation per block. Stable IDs and topology do
+ * not change during this documentation snapshot. */
+static inline double *rrui_schematic_layout_capture(const rrui_schematic_viewer_t *v) {
+   double *snapshot=g_new(double,MAX((size_t)1,3*v->count));
+   for (size_t i=0;i<v->count;i++) {
+      snapshot[3*i]=v->blocks[i].x;
+      snapshot[3*i+1]=v->blocks[i].y;
+      snapshot[3*i+2]=(double)v->nodes[i].quarter_turns;
+   }
+   return snapshot;
+}
+static inline void rrui_schematic_history_buttons(rrui_schematic_viewer_t *v) {
+   if (v->undo_button) gtk_widget_set_sensitive(v->undo_button,v->history_index>0);
+   if (v->redo_button) gtk_widget_set_sensitive(v->redo_button,
+      v->history && v->history_index+1<v->history->len);
+}
+static inline void rrui_schematic_layout_commit(rrui_schematic_viewer_t *v) {
+   double *next=rrui_schematic_layout_capture(v);
+   if (!v->history) v->history=g_ptr_array_new_with_free_func(g_free);
+   if (v->history->len) {
+      double *previous=g_ptr_array_index(v->history,v->history_index);
+      if (!memcmp(previous,next,3*v->count*sizeof(double))) {
+         g_free(next);
+         return;
+      }
+   }
+   while (v->history->len>v->history_index+1)
+      g_ptr_array_remove_index(v->history,v->history->len-1);
+   g_ptr_array_add(v->history,next);
+   v->history_index=v->history->len-1;
+   if (v->history->len>40) {
+      g_ptr_array_remove_index(v->history,0);
+      v->history_index--;
+   }
+   rrui_schematic_history_buttons(v);
+}
+static inline void rrui_schematic_layout_apply(rrui_schematic_viewer_t *v,const double *values) {
+   bool changed=false;
+   for (size_t i=0;i<v->count;i++) {
+      double x=values[3*i],y=values[3*i+1];
+      unsigned rotation=(unsigned)values[3*i+2]%4;
+      if (v->blocks[i].x==x && v->blocks[i].y==y &&
+          v->nodes[i].quarter_turns==rotation) continue;
+      v->blocks[i].x=v->nodes[i].bounds.x=x;
+      v->blocks[i].y=v->nodes[i].bounds.y=y;
+      v->nodes[i].quarter_turns=rotation;
+      if (v->save) v->save(v->scope,v->blocks[i].id,x,y,v->user);
+      changed=true;
+   }
+   if (changed && v->drawing) {
+      cairo_surface_destroy(v->drawing);
+      v->drawing=NULL;
+   }
+   if (changed) rrui_gtk_patch_editor_redraw(rrui_gtk_patch_editor_get(v->canvas));
+}
+static inline void rrui_schematic_viewer_history_action(GtkButton *button,gpointer user) {
+   rrui_schematic_viewer_t *v=user;
+   if (!v->history || v->gesture_active) return;
+   bool undo=GTK_WIDGET(button)==v->undo_button;
+   if (undo && v->history_index) v->history_index--;
+   else if (!undo && v->history_index+1<v->history->len) v->history_index++;
+   else return;
+   rrui_schematic_layout_apply(v,g_ptr_array_index(v->history,v->history_index));
+   rrui_schematic_history_buttons(v);
+}
+static inline void rrui_schematic_viewer_layout_begin(void *user) {
+   rrui_schematic_viewer_t *v=user;
+   if (v->gesture_active) return;
+   v->gesture_active=true;
+   v->gesture_xy=rrui_schematic_layout_capture(v);
+}
+static inline void rrui_schematic_viewer_layout_end(bool moved,void *user) {
+   rrui_schematic_viewer_t *v=user;
+   if (!v->gesture_active) return;
+   v->gesture_active=false;
+   if (moved && v->gesture_xy) {
+      for (size_t i=0;i<v->count;i++) {
+         if (v->blocks[i].x!=v->gesture_xy[3*i] ||
+             v->blocks[i].y!=v->gesture_xy[3*i+1]) {
+            if (v->save) v->save(v->scope,v->blocks[i].id,v->blocks[i].x,
+                                v->blocks[i].y,v->user);
+         }
+      }
+      rrui_schematic_layout_commit(v);
+   }
+   g_clear_pointer(&v->gesture_xy,g_free);
+}
+static inline void rrui_schematic_viewer_rotate(GtkButton *button,gpointer user) {
+   (void)button;
+   rrui_schematic_viewer_t *v=user;
+   rrui_gtk_patch_editor_t *e=rrui_gtk_patch_editor_get(v->canvas);
+   if (!e || v->gesture_active) return;
+   bool changed=false;
+   for (size_t i=0;i<v->count;i++) {
+      if (!rrui_patch_selection_has(&e->selection,v->nodes[i].id)) continue;
+      v->nodes[i].quarter_turns=(v->nodes[i].quarter_turns+1)%4;
+      changed=true;
+   }
+   if (!changed) return;
+   if (v->drawing) {
+      cairo_surface_destroy(v->drawing);
+      v->drawing=NULL;
+   }
+   rrui_schematic_layout_commit(v);
+   rrui_gtk_patch_editor_redraw(e);
+}
 static inline bool rrui_schematic_viewer_move_group(const rrui_patch_block_t *blocks,size_t count,void *user) {
    rrui_schematic_viewer_t *v=user;
    for (size_t i=0;i<count;i++) {
@@ -161,7 +276,7 @@ static inline bool rrui_schematic_viewer_move_group(const rrui_patch_block_t *bl
          }
          v->blocks[j].x=v->nodes[j].bounds.x=blocks[i].x;
          v->blocks[j].y=v->nodes[j].bounds.y=blocks[i].y;
-         if (v->save) v->save(v->scope,blocks[i].id,blocks[i].x,blocks[i].y,v->user);
+         /* Transient drag preview: persistence occurs at release. */
          break;
       }
    }
@@ -254,6 +369,8 @@ static inline void rrui_gtk_schematic_viewer_open(GtkWindow *parent,const char *
    }
    g_free(map);
    v->omitted=omitted;
+   v->history=g_ptr_array_new_with_free_func(g_free);
+   g_ptr_array_add(v->history,rrui_schematic_layout_capture(v));
    GtkWidget *window=gtk_window_new(GTK_WINDOW_TOPLEVEL);
    gtk_window_set_title(GTK_WINDOW(window),"Schematic — read-only snapshot");
    gtk_window_set_default_size(GTK_WINDOW(window),960,650);
@@ -271,6 +388,16 @@ static inline void rrui_gtk_schematic_viewer_open(GtkWindow *parent,const char *
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(snap_toggle),snap);
    g_signal_connect(snap_toggle,"toggled",G_CALLBACK(rrui_schematic_viewer_snap),v);
    gtk_box_pack_start(GTK_BOX(bar),snap_toggle,FALSE,FALSE,4);
+   v->undo_button=gtk_button_new_with_label("Undo");
+   v->redo_button=gtk_button_new_with_label("Redo");
+   GtkWidget *rotate_button=gtk_button_new_with_label("Rotate 90°");
+   g_signal_connect(v->undo_button,"clicked",G_CALLBACK(rrui_schematic_viewer_history_action),v);
+   g_signal_connect(v->redo_button,"clicked",G_CALLBACK(rrui_schematic_viewer_history_action),v);
+   g_signal_connect(rotate_button,"clicked",G_CALLBACK(rrui_schematic_viewer_rotate),v);
+   gtk_box_pack_start(GTK_BOX(bar),v->undo_button,FALSE,FALSE,2);
+   gtk_box_pack_start(GTK_BOX(bar),v->redo_button,FALSE,FALSE,2);
+   gtk_box_pack_start(GTK_BOX(bar),rotate_button,FALSE,FALSE,2);
+   rrui_schematic_history_buttons(v);
    GtkWidget *export_button=gtk_button_new_with_label("Export SVG…");
    g_signal_connect(export_button,"clicked",G_CALLBACK(rrui_schematic_viewer_export),v);
    gtk_box_pack_start(GTK_BOX(bar),export_button,FALSE,FALSE,4);
@@ -278,7 +405,9 @@ static inline void rrui_gtk_schematic_viewer_open(GtkWindow *parent,const char *
    gtk_box_pack_start(GTK_BOX(bar),gtk_label_new(note),FALSE,FALSE,4);
    g_free(note);
    rrui_gtk_patch_backend_t api={.nodes=rrui_schematic_viewer_nodes,.draw=rrui_schematic_viewer_draw,
-      .hit=rrui_schematic_viewer_hit,.move_group=rrui_schematic_viewer_move_group,.view_changed=rrui_schematic_viewer_mode};
+      .hit=rrui_schematic_viewer_hit,.move_group=rrui_schematic_viewer_move_group,
+      .view_changed=rrui_schematic_viewer_mode,.layout_begin=rrui_schematic_viewer_layout_begin,
+      .layout_end=rrui_schematic_viewer_layout_end};
    v->canvas=rrui_gtk_patch_editor_new(&api,v);
    rrui_gtk_patch_editor_t *editor=rrui_gtk_patch_editor_get(v->canvas);
    rrui_gtk_patch_editor_set_view(editor,RRUI_VIEW_SCHEMATIC);

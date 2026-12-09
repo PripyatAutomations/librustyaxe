@@ -56,6 +56,11 @@ typedef struct {
     * a view change before any editor state is modified. */
    bool (*view_changed)(rrui_gtk_patch_view_kind_t kind,void *user);
    void (*grid_changed)(rrui_gtk_patch_view_kind_t kind,bool visible,void *user);
+   /* Optional layout transaction boundary, for presentation-only viewers.
+    * Pointer motion may preview positions, but persistence/history should
+    * happen once per completed gesture. */
+   void (*layout_begin)(void *user);
+   void (*layout_end)(bool moved,void *user);
 } rrui_gtk_patch_backend_t;
 
 struct rrui_gtk_patch_editor {
@@ -233,7 +238,11 @@ static inline void rrui_gtk_patch_editor_drag_capture(rrui_gtk_patch_editor_t *e
    if(anchor_index<count)
       e->group=rrui_patch_group_begin(boxes,count,anchor_index,pointer_x,pointer_y);
    g_free(boxes);
-   if(!e->group)rrui_gtk_patch_editor_drag_clear(e);
+   if(!e->group) {
+      rrui_gtk_patch_editor_drag_clear(e);
+   } else if (e->backend.layout_begin) {
+      e->backend.layout_begin(e->user);
+   }
 }
 static inline void rrui_gtk_patch_editor_marquee_update(rrui_gtk_patch_editor_t *e) {
    const rrui_patch_block_t *nodes=NULL;
@@ -386,6 +395,8 @@ static inline gboolean rrui_gtk_patch_editor_release(GtkWidget *canvas,GdkEventB
    }
    gboolean handled=rrui_patch_pointer_up(&e->drag,event->button);
    if(handled){
+      if (e->group && e->backend.layout_end)
+         e->backend.layout_end(rrui_patch_group_moved(e->group),e->user);
       rrui_gtk_patch_editor_drag_clear(e);
       g_clear_pointer(&e->drag_id,g_free);
       rrui_gtk_patch_editor_redraw(e);
@@ -396,6 +407,8 @@ static inline void rrui_gtk_patch_editor_long_press(GtkGestureLongPress *gesture
                                                     gdouble x,gdouble y,gpointer data) {
    (void)gesture;
    rrui_gtk_patch_editor_t *e=data;
+   if (e->group && e->backend.layout_end)
+      e->backend.layout_end(rrui_patch_group_moved(e->group),e->user);
    rrui_patch_cancel(&e->drag);
    e->marquee_active=FALSE;
    rrui_gtk_patch_editor_drag_clear(e);
@@ -404,6 +417,8 @@ static inline void rrui_gtk_patch_editor_long_press(GtkGestureLongPress *gesture
 static inline void rrui_gtk_patch_editor_destroy(GtkWidget *canvas,gpointer data) {
    rrui_gtk_patch_editor_t *e=data;
    g_object_set_data(G_OBJECT(canvas),"rrui-patch-editor",NULL);
+   if (e->group && e->backend.layout_end)
+      e->backend.layout_end(rrui_patch_group_moved(e->group),e->user);
    rrui_gtk_patch_editor_drag_clear(e);
    g_free(e->drag_id);
    g_free(e);

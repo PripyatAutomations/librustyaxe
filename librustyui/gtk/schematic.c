@@ -24,11 +24,22 @@ bool rrui_schematic_terminal(const rrui_schematic_node_t *n,unsigned id,
          return false;
       }
       rrui_pin_t pin={.side=anchor.side,.offset=anchor.offset};
-      if (!rrui_shape_pin_position(RRUI_SHAPE_RECT,n->bounds,&pin,&point->x,&point->y)) {
+      double x,y;
+      if (!rrui_shape_pin_position(RRUI_SHAPE_RECT,n->bounds,&pin,&x,&y)) {
          return false;
       }
-      const rrui_wire_direction_t dirs[]={RRUI_WIRE_WEST,RRUI_WIRE_EAST,RRUI_WIRE_NORTH,RRUI_WIRE_SOUTH};
-      *direction=dirs[anchor.side];
+      double u=(x-n->bounds.x)/n->bounds.w, v=(y-n->bounds.y)/n->bounds.h;
+      static const rrui_wire_direction_t dirs[]={RRUI_WIRE_WEST,RRUI_WIRE_EAST,RRUI_WIRE_NORTH,RRUI_WIRE_SOUTH};
+      rrui_wire_direction_t d=dirs[anchor.side];
+      for (unsigned turn=0;turn<(n->quarter_turns%4);turn++) {
+         double next=1.-v;
+         v=u;
+         u=next;
+         d=(d+1)%4;
+      }
+      point->x=n->bounds.x+u*n->bounds.w;
+      point->y=n->bounds.y+v*n->bounds.h;
+      *direction=d;
       return true;
    }
    return false;
@@ -141,16 +152,27 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
       /* Body sits inside the terminal envelope, leaving lead space. */
       rrui_shape_bounds_t body={b.x+10.,b.y+10.,b.w-20.,b.h-20.};
       cairo_set_source_rgb(cr,.12,.12,.12);
+      cairo_save(cr);
+      if (n->quarter_turns%4) {
+         /* Rotate in normalized envelope coordinates: terminals remain
+          * attached to the expected side, even on non-square symbols. */
+         cairo_translate(cr,b.x+b.w*.5,b.y+b.h*.5);
+         cairo_scale(cr,b.w,b.h);
+         cairo_rotate(cr,(n->quarter_turns%4)*G_PI/2.);
+         cairo_scale(cr,1./b.w,1./b.h);
+         cairo_translate(cr,-b.x-b.w*.5,-b.y-b.h*.5);
+      }
       rrui_schematic_symbol_path(ref,body,false,schematic_path,cr);
       cairo_stroke(cr);
       rrui_schematic_symbol_path(ref,body,true,schematic_path,cr);
       cairo_stroke(cr);
+      cairo_restore(cr);
       text_at(cr,n->label?n->label:n->id,b.x+b.w*.5,b.y-10.,true);
       for (size_t j=0;j<n->socket_count;j++) {
          rrui_wire_point_t p;
          rrui_wire_direction_t d;
          if (!rrui_schematic_terminal(n,n->sockets[j].socket_id,&p,&d)) continue;
-         terminal_stub(cr,p,d,terminal_length(ref,body,p,d));
+         terminal_stub(cr,p,d,n->quarter_turns%4 ? 10. : terminal_length(ref,body,p,d));
          const char *label=n->sockets[j].label;
          if (label && *label) {
             /* Place socket captions just outside the envelope, offset
