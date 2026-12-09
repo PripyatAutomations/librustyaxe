@@ -142,6 +142,14 @@ int main(void) {
    assert(!strcmp(viewer->edges[0].net_id,"source/74"));
    assert(near(viewer->blocks[1].x,265.));
    assert(viewer->nodes[1].quarter_turns==3);
+   rr_gtk_graph_edge_t trunk={.from=0,.to=1,.trunk_pair=TRUE};
+   assert(rrui_schematic_viewer_refresh(viewer,next,reordered,2,&trunk,1,NULL,NULL));
+   assert(viewer->edge_count==0);
+   assert(viewer->offpage_refs && viewer->offpage_refs->len==2);
+   const rrui_schematic_offpage_ref_t *ref=g_ptr_array_index(viewer->offpage_refs,0);
+   assert(!strcmp(ref->peer_id,"source"));
+   cairo_surface_t *recording=rrui_schematic_viewer_record(viewer);
+   assert(cairo_surface_status(recording)==CAIRO_STATUS_SUCCESS);
    rrui_schematic_viewer_free(viewer);
    GHashTable *settings=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
    rrui_schematic_storage_t adapter={.get=storage_get,.set=storage_set,.user=settings};
