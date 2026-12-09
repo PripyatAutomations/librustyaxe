@@ -1048,6 +1048,44 @@ static rrs_value_t *expression(eval_t *e);
 static rrs_value_t *typed_dictionary(eval_t *e);
 static bool property_block(eval_t *e, rrs_value_t *target, unsigned depth, bool literal);
 static void debug_call(rrs_vm_t *vm, const char *name, unsigned line, unsigned depth);
+/* A prior arm of an if/elsif chain already ran: consume later
+ * conditions without evaluating expressions or triggering side effects. */
+static bool skip_if_condition(eval_t *e) {
+   unsigned depth = 1;
+   char quote = 0;
+   while (ep(e)) {
+      char c = advance(e);
+      if (quote) {
+         if (c == '\\' && ep(e)) {
+            advance(e);
+         } else if (c == quote) {
+            quote = 0;
+         }
+      } else if (c == '"' || c == '\'') {
+         quote = c;
+      } else if (c == '#' || (c == '/' && ep(e) == '/')) {
+         while (ep(e) && ep(e) != '\n') {
+            advance(e);
+         }
+      } else if (c == '/' && ep(e) == '*') {
+         advance(e);
+         while (ep(e) && !(ep(e) == '*' && e->text[e->pos + 1] == '/')) {
+            advance(e);
+         }
+         if (!ep(e)) {
+            break;
+         }
+         advance(e);
+         advance(e);
+      } else if (c == '(') {
+         depth++;
+      } else if (c == ')' && !--depth) {
+         return true;
+      }
+   }
+   rrs_vm_raise(e->vm, "unclosed if condition");
+   return false;
+}
 static bool statements(eval_t *e, bool stop_on_brace);
 static rrs_value_t *call_script(eval_t *caller, function_def_t *fn, int argc, const rrs_value_t *const args[], variable_t *origins[]) {
    if (caller->vm->call_depth >= 64) {
@@ -2059,26 +2097,45 @@ static bool statement(eval_t *e) {
       }
    }
    if (keyword(e, "if")) {
-      if (!match(e, '(')) {
-         rrs_vm_raise(e->vm, "expected (");
-         return false;
-      }
-      rrs_value_t *condition = expression(e);
-      bool yes = rrs_value_bool(condition);
-      rrs_value_free(condition);
-      if (!match(e, ')')) {
-         rrs_vm_raise(e->vm, "expected )");
-         return false;
-      }
-      if (!execute_block(e, yes)) {
-         return false;
-      }
-      if (keyword(e, "else")) {
-         if (!execute_block(e, !yes)) {
+      bool taken = false;
+      for (;;) {
+         if (!match(e, '(')) {
+            rrs_vm_raise(e->vm, "expected ( after if/elsif");
             return false;
          }
+         bool run = false;
+         if (taken) {
+            if (!skip_if_condition(e)) {
+               return false;
+            }
+         } else {
+            rrs_value_t *condition = expression(e);
+            if (!condition) {
+               return false;
+            }
+            run = rrs_value_bool(condition);
+            rrs_value_free(condition);
+            if (!match(e, ')')) {
+               rrs_vm_raise(e->vm, "expected ) after if/elsif condition");
+               return false;
+            }
+         }
+         if (!execute_block(e, run)) {
+            return false;
+         }
+         taken = taken || run;
+         /* Both spellings require a braced block after the condition. */
+         if (keyword(e, "elsif")) {
+            continue;
+         }
+         if (keyword(e, "else")) {
+            if (keyword(e, "if")) {
+               continue;
+            }
+            return execute_block(e, !taken);
+         }
+         return true;
       }
-      return true;
    }
    if (keyword(e, "return")) {
       ws(e);
