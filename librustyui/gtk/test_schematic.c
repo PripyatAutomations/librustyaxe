@@ -4,6 +4,16 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+static void test_path(const rrui_path_command_t *p,void *user) {
+   if (!user) return;
+   cairo_t *cr=user;
+   switch (p->kind) {
+      case RRUI_PATH_MOVE: cairo_move_to(cr,p->x1,p->y1); break;
+      case RRUI_PATH_LINE: cairo_line_to(cr,p->x1,p->y1); break;
+      case RRUI_PATH_CLOSE: cairo_close_path(cr); break;
+      default: break;
+   }
+}
 static char *storage_get(const char *key,void *user) {
    const char *value=g_hash_table_lookup(user,key);
    return value?g_strdup(value):NULL;
@@ -53,6 +63,28 @@ int main(void) {
    assert(cairo_status(cr)==CAIRO_STATUS_SUCCESS);
    cairo_destroy(cr);
    cairo_surface_destroy(surface);
+   /* Plugin-defined CAD symbols are pure normalized paths, never code. */
+   const rrui_path_command_t custom_path[] = {
+      {.kind=RRUI_PATH_MOVE,.x1=0.,.y1=0.},
+      {.kind=RRUI_PATH_LINE,.x1=1.,.y1=0.},
+      {.kind=RRUI_PATH_LINE,.x1=.5,.y1=1.},
+      {.kind=RRUI_PATH_CLOSE}
+   };
+   rrui_schematic_spec_t custom={.symbol_ref="plugin:test/triangle",
+      .path=custom_path,.path_count=G_N_ELEMENTS(custom_path)};
+   cairo_surface_t *custom_surface=cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA,NULL);
+   cairo_t *custom_cr=cairo_create(custom_surface);
+   assert(rrui_schematic_spec_path(&custom,(rrui_shape_bounds_t){10.,20.,40.,60.},
+      false,test_path,custom_cr));
+   assert(cairo_status(custom_cr)==CAIRO_STATUS_SUCCESS);
+   cairo_destroy(custom_cr);
+   cairo_surface_destroy(custom_surface);
+   rrui_path_command_t bad_path={.kind=RRUI_PATH_LINE,.x1=NAN,.y1=.5};
+   custom.path=&bad_path;
+   custom.path_count=1;
+   /* Invalid path data must be rejected before any rendering callbacks. */
+   assert(!rrui_schematic_spec_path(&custom,(rrui_shape_bounds_t){10.,20.,40.,60.},
+      false,test_path,NULL));
    assert(sockets[0].socket_id==7 && sockets[1].socket_id==11);
    /* Topology refresh follows stable node IDs, not array indices. */
    rrui_schematic_viewer_t *viewer=g_new0(rrui_schematic_viewer_t,1);

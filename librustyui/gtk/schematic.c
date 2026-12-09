@@ -81,7 +81,8 @@ static double terminal_length(const rrui_schematic_spec_t *spec,rrui_shape_bound
     rrui_wire_point_t p,rrui_wire_direction_t d) {
    cairo_surface_t *surface=cairo_recording_surface_create(CAIRO_CONTENT_ALPHA,NULL);
    cairo_t *cr=cairo_create(surface);
-   rrui_schematic_spec_path(spec,body,false,schematic_path,cr);
+   if (!rrui_schematic_spec_path(spec,body,false,schematic_path,cr))
+      rrui_schematic_symbol_path("builtin:box",body,false,schematic_path,cr);
    cairo_set_line_width(cr,1.4);
    const int dx[]={1,0,-1,0},dy[]={0,1,0,-1};
    double limit=(d==RRUI_WIRE_EAST||d==RRUI_WIRE_WEST)?body.w+20.:body.h+20.;
@@ -196,7 +197,8 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
          cairo_scale(cr,1./b.w,1./b.h);
          cairo_translate(cr,-b.x-b.w*.5,-b.y-b.h*.5);
       }
-      rrui_schematic_spec_path(n->spec,body,false,schematic_path,cr);
+      if (!rrui_schematic_spec_path(n->spec,body,false,schematic_path,cr))
+         rrui_schematic_symbol_path("builtin:box",body,false,schematic_path,cr);
       cairo_stroke(cr);
       rrui_schematic_spec_path(n->spec,body,true,schematic_path,cr);
       cairo_stroke(cr);

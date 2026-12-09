@@ -508,8 +508,10 @@ static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
       map[i]=k;
       rrui_schematic_node_t *d=&v->nodes[k];
       d->id=g_strdup(ids[i]);d->label=g_strdup(n->title?n->title:ids[i]);
-      if (n->schematic && n->schematic->symbol_ref && *n->schematic->symbol_ref) {
-         v->specs[k].symbol_ref=g_strdup(n->schematic->symbol_ref);
+      if (n->schematic) {
+         v->specs[k].symbol_ref=g_strdup(n->schematic->symbol_ref &&
+            *n->schematic->symbol_ref?n->schematic->symbol_ref:
+            rrui_schematic_viewer_symbol(n->shape));
          if (n->schematic->pins && n->schematic->pin_count) {
             v->specs[k].pin_count=n->schematic->pin_count;
             v->specs[k].pins=g_memdup2(n->schematic->pins,
