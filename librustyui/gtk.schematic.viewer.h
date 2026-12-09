@@ -31,7 +31,7 @@ typedef struct {
    guint history_index;
    bool gesture_active;
    double *gesture_xy;
-   GtkWidget *undo_button, *redo_button;
+   GtkWidget *undo_button, *redo_button, *status_label;
 } rrui_schematic_viewer_t;
 static inline void rrui_schematic_viewer_clear_graph(rrui_schematic_viewer_t *v) {
    for (size_t i=0;i<v->count;i++) {
@@ -440,6 +440,11 @@ static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
    g_ptr_array_add(v->history,rrui_schematic_layout_capture(v));
    v->history_index=0;
    rrui_schematic_history_buttons(v);
+   if (v->status_label) {
+      char *note=g_strdup_printf("Documentation snapshot · layout only · %u unresolved connections omitted",v->omitted);
+      gtk_label_set_text(GTK_LABEL(v->status_label),note);
+      g_free(note);
+   }
    if (v->canvas) {
       rrui_gtk_patch_editor_t *editor=rrui_gtk_patch_editor_get(v->canvas);
       double w=1000.,h=700.;
@@ -496,7 +501,8 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_open_ex(GtkWindow *parent,con
    g_signal_connect(export_button,"clicked",G_CALLBACK(rrui_schematic_viewer_export),v);
    gtk_box_pack_start(GTK_BOX(bar),export_button,FALSE,FALSE,4);
    char *note=g_strdup_printf("Documentation snapshot · layout only · %u unresolved connections omitted",omitted);
-   gtk_box_pack_start(GTK_BOX(bar),gtk_label_new(note),FALSE,FALSE,4);
+   v->status_label=gtk_label_new(note);
+   gtk_box_pack_start(GTK_BOX(bar),v->status_label,FALSE,FALSE,4);
    g_free(note);
    rrui_gtk_patch_backend_t api={.nodes=rrui_schematic_viewer_nodes,.draw=rrui_schematic_viewer_draw,
       .hit=rrui_schematic_viewer_hit,.move_group=rrui_schematic_viewer_move_group,
