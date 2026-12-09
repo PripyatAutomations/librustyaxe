@@ -1197,7 +1197,13 @@ gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes, guint count, double 
          if (port->disabled) {
             continue;
          }
-         if (hypot(node->x + port->x - x, node->y + port->y - y) <= radius) {
+         /* Spare trunk channels are direction-neutral. Accept drops from
+          * either edge of the row (and on its caption), then let the host
+          * bind the actual direction from the connected terminal. */
+         const gboolean spare_row = node->trunk_rows && port->unbound &&
+            x >= node->x - radius && x <= node->x + RR_GTK_GRAPH_NODE_W + radius &&
+            fabs(node->y + port->y - y) <= MIN(radius, RRUI_TRUNK_ROW_HEIGHT * .5);
+         if (spare_row || hypot(node->x + port->x - x, node->y + port->y - y) <= radius) {
             *hit = (rr_gtk_graph_hit_t){.node = i, .port = p, .on_port = TRUE};
             return TRUE;
          }
