@@ -2534,21 +2534,23 @@ static void graph_highlight_clip_outside_nodes(cairo_t *cr, const rr_gtk_graph_n
    cairo_new_path(cr);
    cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
    cairo_rectangle(cr, x0 - 1., y0 - 1., x1 - x0 + 2., y1 - y0 + 2.);
+   /* graph_node_body_path resets the current path. Build silhouettes on
+    * a scratch context so the destination clip grows linearly instead of
+    * repeatedly copying the whole accumulated path for each block. */
+   cairo_surface_t *scratch_surface = cairo_image_surface_create(CAIRO_FORMAT_A8, 1, 1);
+   cairo_t *scratch = cairo_create(scratch_surface);
    for (guint i = 0; i < n_nodes; i++) {
       const rr_gtk_graph_node_t *n = &nodes[i];
-      if (!n->hidden && !n->ports_only) {
-         /* graph_node_body_path starts a fresh Cairo path. Preserve the
-          * accumulated even-odd clip before appending this silhouette. */
-         cairo_path_t *accumulated = cairo_copy_path(cr);
-         graph_node_body_path(cr, n);
-         cairo_path_t *shape = cairo_copy_path(cr);
-         cairo_new_path(cr);
-         if (accumulated) cairo_append_path(cr, accumulated);
-         if (shape) cairo_append_path(cr, shape);
-         if (accumulated) cairo_path_destroy(accumulated);
-         if (shape) cairo_path_destroy(shape);
+      if (n->hidden || n->ports_only) continue;
+      graph_node_body_path(scratch, n);
+      cairo_path_t *shape = cairo_copy_path(scratch);
+      if (shape) {
+         cairo_append_path(cr, shape);
+         cairo_path_destroy(shape);
       }
    }
+   cairo_destroy(scratch);
+   cairo_surface_destroy(scratch_surface);
    cairo_clip(cr);
    cairo_set_fill_rule(cr, CAIRO_FILL_RULE_WINDING);
 }
