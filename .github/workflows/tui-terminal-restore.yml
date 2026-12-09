@@ -25,5 +25,5 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cc -std=gnu11 -O1 -g -Wall -Wextra -Werror             -I. librustyui/tests/test_terminal_restore.c             -Lbuild/ui -lrustyui-curses -lrustyui -lutil             -Wl,-rpath,"$PWD/build/ui" -o /tmp/rrui-test-terminal-restore
-          LD_LIBRARY_PATH="$PWD/build/ui:$PWD/build:$PWD/build/script:${LD_LIBRARY_PATH:-}"             /tmp/rrui-test-terminal-restore
+          cc -std=gnu11 -O1 -g -Wall -Wextra -Werror -I. $(pkg-config --cflags glib-2.0 ncursesw) librustyui/tests/test_terminal_restore.c librustyui/tui/backend.curses.c $(pkg-config --libs glib-2.0 ncursesw) -lutil -lm -o /tmp/rrui-test-terminal-restore
+          /tmp/rrui-test-terminal-restore
