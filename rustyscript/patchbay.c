@@ -11,6 +11,7 @@ struct rrs_patch_graph {
    uint32_t next_page_id;
    rrs_patch_page_t pages[RRS_PATCH_MAX_PAGES];
    uint64_t revision;
+   uint64_t next_wire_id;
    rrs_patch_node_t node[RRS_PATCH_MAX_NODES];
    char peer[RRS_PATCH_MAX_NODES][RRS_PATCH_NAME_MAX];
    rrs_patch_link_t link[RRS_PATCH_MAX_LINKS];
@@ -56,6 +57,7 @@ rrs_patch_graph_t *rrs_patch_graph_new(void) {
       g->page_count = 1;
       g->pages[0].id = 1;
       g->next_page_id = 2;
+      g->next_wire_id = 1;
    }
    return g;
 }
@@ -393,6 +395,38 @@ bool rrs_patch_node_move(rrs_patch_graph_t *g, const char *id, double x, double 
    g->node[i].y = y;
    g->revision++;
    return true;
+}
+const rrs_patch_link_t *rrs_patch_link_find_id(const rrs_patch_graph_t *g, uint64_t wire_id) {
+   if (!g || !wire_id) return NULL;
+   for (size_t i = 0; i < g->links; i++)
+      if (g->link[i].wire_id == wire_id)
+         return &g->link[i];
+   return NULL;
+}
+bool rrs_patch_link_disconnect_id(rrs_patch_graph_t *g, uint64_t wire_id) {
+   if (!g || !wire_id) return false;
+   for (size_t i = 0; i < g->links; i++) {
+      if (g->link[i].wire_id != wire_id) continue;
+      memmove(&g->link[i], &g->link[i + 1], (g->links - i - 1) * sizeof(g->link[0]));
+      g->links--;
+      trunk_refresh(g);
+      g->revision++;
+      return true;
+   }
+   return false;
+}
+bool rrs_patch_link_set_muted_id(rrs_patch_graph_t *g, uint64_t wire_id, bool muted) {
+   if (!g || !wire_id) return false;
+   for (size_t i = 0; i < g->links; i++) {
+      rrs_patch_link_t *wire = &g->link[i];
+      if (wire->wire_id != wire_id) continue;
+      if (wire->muted != muted) {
+         wire->muted = muted;
+         g->revision++;
+      }
+      return true;
+   }
+   return false;
 }
 static bool link_has(const rrs_patch_link_t *w, const char *from, const char *out, const char *to, const char *in) {
    return !strcmp(w->from, from) && !strcmp(w->out, out) && !strcmp(w->to, to) && !strcmp(w->in, in);
@@ -763,8 +797,14 @@ bool rrs_patch_connect(rrs_patch_graph_t *g, const char *from, const char *out, 
    if (sink_peer != SIZE_MAX && !g->node[b].ports[q].role && src->role) {
       g->node[b].ports[q].role = g->node[sink_peer].ports[q].role = src->role;
    }
+   /* Explicit cable identity survives port ordering and mutation. */
+   if (!g->next_wire_id || g->next_wire_id == UINT64_MAX)
+      return false;
    rrs_patch_link_t *w = &g->link[g->links++];
-   *w = (rrs_patch_link_t){0};
+   *w = (rrs_patch_link_t){.wire_id = g->next_wire_id++,
+                           .source_socket = src->socket_id,
+                           .destination_socket = dst->socket_id,
+                           .signal_type = src->type};
    strcpy(w->from, from);
    strcpy(w->out, out);
    strcpy(w->to, to);
