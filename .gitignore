@@ -66,3 +66,13 @@ debian/tmp/
 /debian/librustyui-gtk1/
 /debian/librustyui-gtk-dev/
 /debian/*-dbgsym/
+
+# Generated Debian and build output (keep source packaging metadata tracked).
+/debian/.debhelper/
+*.deb
+*.udeb
+*.ddeb
+*.buildinfo
+*.changes
+__pycache__/
+*.py[cod]
