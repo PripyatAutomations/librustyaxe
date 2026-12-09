@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <math.h>
+#include <float.h>
 /* Boolean control plane primitives, intentionally independent of audio/GTK.
  * Gate evaluation never authorizes PTT: the downstream interlock remains
  * the sole authority for transmitter keying. */
@@ -268,5 +269,142 @@ static inline bool rr_voltage_render_pcm(const rr_voltage_signal_t *signal, floa
       }
    }
    return valid;
+}
+
+/* A polymorphic electrical socket carries Boolean (0/10 V), scalar CV,
+ * or sampled voltage. Audio promotion depends on the negotiated clock,
+ * NOT on whether the current buffer happens to be valid or present.
+ * A nonzero clock_id identifies a scheduler clock domain, not a pin name.
+ * Equal sample rates alone do not imply synchronization. */
+typedef struct {
+   uint32_t rate_hz;       /* zero for an unclocked scalar */
+   uint64_t clock_id;
+   uint64_t first_frame;   /* frame origin in this clock domain */
+} rr_voltage_clock_t;
+
+typedef struct {
+   rr_voltage_clock_t clock;
+   rr_voltage_signal_t signal;
+} rr_voltage_stream_t;
+
+static inline bool rr_voltage_clock_merge(rr_voltage_clock_t *out, rr_voltage_clock_t input) {
+   if (!out || (input.rate_hz == 0) != (input.clock_id == 0) ||
+       (out->rate_hz == 0) != (out->clock_id == 0)) {
+      return false;
+   }
+   if (!input.rate_hz) {
+      return true;
+   }
+   if (!out->rate_hz) {
+      *out = input;
+      return true;
+   }
+   return out->rate_hz == input.rate_hz && out->clock_id == input.clock_id &&
+          out->first_frame == input.first_frame;
+}
+
+static inline bool rr_voltage_stream_has_data(const rr_voltage_stream_t *stream, size_t frames) {
+   return stream && stream->signal.valid &&
+          (stream->clock.rate_hz ? stream->signal.samples && stream->signal.sample_count >= frames
+                                 : !stream->signal.samples);
+}
+
+typedef struct {
+   unsigned pin;
+   rr_voltage_stream_t stream;
+} rr_voltage_stream_wire_t;
+
+#define RR_VOLTAGE_STREAM_MAX_WIRES 128u
+
+/* Common gate executor for scalar and audio-rate sockets. Scalar wires
+ * broadcast across the block; any clocked wire promotes the output.
+ * Even a constant result from clocked inputs remains a sampled stream.
+ * A missing buffer invalidates output without demoting its clock.
+ * Mismatched clocks/origins must be resolved by the host, never by
+ * reusing a previous buffer. Scratch has frames entries and no aliases. */
+static inline bool rr_voltage_stream_gate(rr_gate_kind_t kind, unsigned inputs,
+                                           const rr_voltage_stream_wire_t *wires, size_t wire_count,
+                                           double threshold, size_t frames, float *scratch,
+                                           rr_voltage_stream_t *out) {
+   if (!out) {
+      return false;
+   }
+   *out = (rr_voltage_stream_t){.signal = rr_voltage_boolean(false, false)};
+   bool valid = wires && wire_count && wire_count <= RR_VOLTAGE_STREAM_MAX_WIRES && frames;
+   rr_voltage_wire_t values[RR_VOLTAGE_STREAM_MAX_WIRES];
+   if (!valid) {
+      goto fail;
+   }
+   for (size_t i = 0; i < wire_count; i++) {
+      if (!rr_voltage_clock_merge(&out->clock, wires[i].stream.clock)) {
+         goto fail;
+      }
+      valid &= rr_voltage_stream_has_data(&wires[i].stream, frames);
+      values[i] = (rr_voltage_wire_t){.pin = wires[i].pin, .signal = wires[i].stream.signal};
+   }
+   if (!valid) {
+      goto fail;
+   }
+   return rr_gate_evaluate_voltage_block(kind, inputs, values, wire_count, threshold, frames, scratch, &out->signal);
+fail:
+   if (scratch && frames <= SIZE_MAX / sizeof(*scratch)) {
+      for (size_t i = 0; i < frames; i++) {
+         scratch[i] = 0.f;
+      }
+   }
+   return false;
+}
+
+typedef enum {
+   RR_VOLTAGE_ADD, RR_VOLTAGE_SUBTRACT, RR_VOLTAGE_MULTIPLY
+} rr_voltage_math_t;
+
+/* Shared CV arithmetic / audio modulation. Multiplication is normalized
+ * by 10 V (10 V is unity, -10 V is inverted unity), preserving the
+ * virtual voltage scale. No implicit clipping: only the eventual PCM
+ * conversion saturates. Both scalar and sampled inputs are supported.
+ * Out scratch contains raw volts and must not alias either input. */
+static inline bool rr_voltage_stream_math(rr_voltage_math_t operation,
+                                           const rr_voltage_stream_t *a, const rr_voltage_stream_t *b,
+                                           size_t frames, float *scratch, rr_voltage_stream_t *out) {
+   if (!out) {
+      return false;
+   }
+   *out = (rr_voltage_stream_t){.signal = rr_voltage_constant(false, 0.)};
+   if (!a || !b || !rr_voltage_clock_merge(&out->clock, a->clock) ||
+       !rr_voltage_clock_merge(&out->clock, b->clock) || !frames ||
+       (unsigned)operation > RR_VOLTAGE_MULTIPLY ||
+       !rr_voltage_stream_has_data(a, frames) || !rr_voltage_stream_has_data(b, frames) ||
+       (out->clock.rate_hz && !scratch)) {
+      goto fail;
+   }
+   size_t count = out->clock.rate_hz ? frames : 1;
+   for (size_t i = 0; i < count; i++) {
+      double av, bv;
+      if (!rr_voltage_read(&a->signal, i, &av) || !rr_voltage_read(&b->signal, i, &bv)) {
+         goto fail;
+      }
+      double value = operation == RR_VOLTAGE_ADD ? av + bv :
+                     operation == RR_VOLTAGE_SUBTRACT ? av - bv : (av / RR_VOLTAGE_HIGH) * bv;
+      if (!isfinite(value) || (out->clock.rate_hz && fabs(value) > FLT_MAX)) {
+         goto fail;
+      }
+      if (out->clock.rate_hz) {
+         scratch[i] = (float)value;
+      } else {
+         out->signal = rr_voltage_constant(true, value);
+      }
+   }
+   if (out->clock.rate_hz) {
+      out->signal = rr_voltage_samples(scratch, frames, 1.);
+   }
+   return true;
+fail:
+   if (scratch && frames <= SIZE_MAX / sizeof(*scratch)) {
+      for (size_t i = 0; i < frames; i++) {
+         scratch[i] = 0.f;
+      }
+   }
+   return false;
 }
 #endif

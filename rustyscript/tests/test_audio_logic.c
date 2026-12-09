@@ -92,9 +92,48 @@ static void test_ringmod(void) {
       assert(out[i] == 0.f);
    }
 }
+static void test_stream_promotion(void) {
+   const float audio[] = {-1.f, .25f, .5f, 1.f};
+   const rr_voltage_clock_t clock = {48000, 1, 960};
+   rr_voltage_stream_t a = {.signal = rr_voltage_boolean(true, true)};
+   rr_voltage_stream_t b = {.signal = rr_voltage_constant(true, 2.5)};
+   rr_voltage_stream_t out;
+   float scratch[4];
+   assert(rr_voltage_stream_math(RR_VOLTAGE_MULTIPLY, &a, &b, 4, NULL, &out));
+   assert(!out.clock.rate_hz && !out.signal.samples && out.signal.constant == 2.5);
+   a.clock = clock;
+   a.signal = rr_voltage_pcm(audio, 4);
+   assert(rr_voltage_stream_math(RR_VOLTAGE_MULTIPLY, &a, &b, 4, scratch, &out));
+   assert(out.clock.rate_hz == 48000 && out.clock.first_frame == 960 && out.signal.samples == scratch);
+   assert(scratch[0] == -2.5f && scratch[3] == 2.5f);
+   rr_voltage_stream_wire_t wires[] = {{0, a}, {1, b}};
+   assert(rr_voltage_stream_gate(RR_GATE_OR, 2, wires, 2, 5., 4, scratch, &out));
+   assert(out.clock.rate_hz == 48000 && scratch[0] == 0 && scratch[1] == 0 && scratch[2] == 10 && scratch[3] == 10);
+   b.signal = rr_voltage_boolean(true, true);
+   wires[1].stream = b;
+   assert(rr_voltage_stream_gate(RR_GATE_OR, 2, wires, 2, 5., 4, scratch, &out));
+   assert(out.signal.samples == scratch && scratch[0] == 10 && scratch[3] == 10);
+   wires[0].stream.signal = rr_voltage_constant(false, 0.);
+   assert(!rr_voltage_stream_gate(RR_GATE_OR, 2, wires, 2, 5., 4, scratch, &out));
+   assert(out.clock.rate_hz == 48000 && !out.signal.valid && scratch[0] == 0 && scratch[3] == 0);
+   b.clock = clock;
+   b.signal = rr_voltage_pcm(audio, 4);
+   assert(rr_voltage_stream_math(RR_VOLTAGE_MULTIPLY, &a, &b, 4, scratch, &out));
+   assert(scratch[0] == 10 && scratch[2] == 2.5f && scratch[3] == 10);
+   b.clock.first_frame++;
+   assert(!rr_voltage_stream_math(RR_VOLTAGE_MULTIPLY, &a, &b, 4, scratch, &out));
+   assert(!out.signal.valid && scratch[0] == 0 && scratch[3] == 0);
+   b.clock = clock;
+   b.clock.clock_id++;
+   assert(!rr_voltage_stream_math(RR_VOLTAGE_ADD, &a, &b, 4, scratch, &out));
+   b.clock = clock;
+   b.clock.rate_hz = 44100;
+   assert(!rr_voltage_stream_math(RR_VOLTAGE_ADD, &a, &b, 4, scratch, &out));
+}
 int main(void) {
    test_voltage();
    test_ringmod();
+   test_stream_promotion();
    const bool expected[7][4] = {{0, 0, 0, 1}, {0, 1, 1, 1}, {0, 1, 1, 0}, {1, 0, 0, 0}, {1, 1, 1, 0}, {1, 0, 0, 0}, {1, 0, 0, 1}};
    for (int k = 0; k < 7; k++) {
       rr_gate_kind_t parsed;
