@@ -5,6 +5,8 @@
 #include <stdio.h>
 bool rrui_render_init(void);
 void rrui_render_fini(void);
+/* Best-effort shell termios restore, including atexit after partial cleanup. */
+void rrui_render_restore_shell(void);
 bool rrui_render_curses(void);
 void rrui_render_resize(int rows, int cols);
 void rrui_render_begin(void);
