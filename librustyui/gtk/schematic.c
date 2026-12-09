@@ -3,6 +3,7 @@
 #include <glib.h>
 #include <pango/pangocairo.h>
 #include <math.h>
+#include <string.h>
 
 bool rrui_schematic_terminal(const rrui_schematic_node_t *n,unsigned id,
     rrui_wire_point_t *point,rrui_wire_direction_t *direction) {
