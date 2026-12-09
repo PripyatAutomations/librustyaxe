@@ -90,6 +90,20 @@ jobs:
              $(pkg-config --libs gtk+-3.0 pangocairo) -lm \
              -o /tmp/rrui-gtk-render-test
           /tmp/rrui-gtk-render-test
+      - name: Execute schematic geometry and storage regression tests
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cc -std=gnu2x -O1 -Wall -Wextra -Wno-unused-parameter \
+             -Wno-missing-field-initializers -ffunction-sections -fdata-sections \
+             -Wl,--gc-sections -I. $(pkg-config --cflags gtk+-3.0 pangocairo) \
+             librustyui/gtk/test_schematic.c librustyui/gtk/schematic.c \
+             librustyui/gtk/renderer.c librustyui/core/shape.c \
+             librustyui/core/schematic.c librustyui/core/patchbay.c \
+             librustyui/core/patchbay.group.c librustyui/core/patchbay.wire.c \
+             $(pkg-config --libs gtk+-3.0 pangocairo) -lm \
+             -o /tmp/rrui-schematic-test
+          /tmp/rrui-schematic-test
       - name: Validate shared group movement and atomic shove
         shell: bash
         run: |
