@@ -5,6 +5,7 @@
 #include <librustyui/gtk.patchbay.editor.h>
 #include <librustyui/gtk.patchbay.render.h>
 #include <string.h>
+#include <cairo-svg.h>
 /* A documentation snapshot, deliberately independent of the live editor.
  * The host provides stable node keys and persistence callbacks. */
 typedef bool (*rrui_schematic_load_fn)(const char *scope,const char *id,double *x,double *y,void *user);
@@ -19,6 +20,8 @@ typedef struct {
    rrui_schematic_save_fn save;
    void *user;
    GtkWidget *canvas;
+   cairo_surface_t *drawing; /* Immutable graph-space recording, no selection/grid. */
+   unsigned omitted;
 } rrui_schematic_viewer_t;
 static inline void rrui_schematic_viewer_free(gpointer data) {
    rrui_schematic_viewer_t *v=data;
@@ -31,6 +34,7 @@ static inline void rrui_schematic_viewer_free(gpointer data) {
       g_free((gpointer)n->sockets);
    }
    g_free(v->nodes);g_free(v->specs);g_free(v->edges);g_free(v->blocks);
+   if (v->drawing) cairo_surface_destroy(v->drawing);
    g_free(v->scope);g_free(v);
 }
 static inline const char *rrui_schematic_viewer_symbol(rr_gtk_graph_shape_t shape) {
@@ -50,13 +54,78 @@ static inline size_t rrui_schematic_viewer_nodes(void *user,const rrui_patch_blo
    *out=v->blocks;
    return v->count;
 }
+/* Cache the complete vector drawing, including computed routes. Zoom,
+ * panning, grid toggles, selection and export reuse the same recording.
+ * Only actual geometry changes discard it. */
+static inline cairo_surface_t *rrui_schematic_viewer_record(rrui_schematic_viewer_t *v) {
+   if (!v->drawing) {
+      v->drawing=cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA,NULL);
+      cairo_t *cr=cairo_create(v->drawing);
+      rrui_gtk_schematic_draw(cr,v->nodes,v->count,v->edges,v->edge_count,true);
+      cairo_destroy(cr);
+   }
+   return v->drawing;
+}
 static inline void rrui_schematic_viewer_draw(cairo_t *cr,const rrui_patch_view_t *view,void *user) {
-   (void)view;
    rrui_schematic_viewer_t *v=user;
    rrui_gtk_patch_editor_t *e=rrui_gtk_patch_editor_get(v->canvas);
-   for (size_t i=0;i<v->count;i++)
-      v->nodes[i].selected=e && rrui_patch_selection_has(&e->selection,v->nodes[i].id);
-   rrui_gtk_schematic_draw(cr,v->nodes,v->count,v->edges,v->edge_count,true);
+   cairo_save(cr);
+   cairo_set_source_surface(cr,rrui_schematic_viewer_record(v),0.,0.);
+   cairo_paint(cr);
+   cairo_set_source_rgb(cr,.16,.45,.70);
+   cairo_set_line_width(cr,1.4/fmax(.1,view->zoom));
+   const double dash[]={3./fmax(.1,view->zoom),3./fmax(.1,view->zoom)};
+   cairo_set_dash(cr,dash,2,0.);
+   for (size_t i=0;e && i<v->count;i++) {
+      if (!rrui_patch_selection_has(&e->selection,v->nodes[i].id)) continue;
+      rrui_shape_bounds_t b=v->nodes[i].bounds;
+      cairo_rectangle(cr,b.x-3.,b.y-3.,b.w+6.,b.h+6.);
+      cairo_stroke(cr);
+   }
+   cairo_restore(cr);
+}
+static inline void rrui_schematic_viewer_export(GtkButton *button,gpointer user) {
+   rrui_schematic_viewer_t *v=user;
+   GtkWidget *top=gtk_widget_get_toplevel(GTK_WIDGET(button));
+   GtkWidget *dialog=gtk_file_chooser_dialog_new("Export schematic SVG",GTK_WINDOW(top),
+      GTK_FILE_CHOOSER_ACTION_SAVE,"Cancel",GTK_RESPONSE_CANCEL,"Export",GTK_RESPONSE_ACCEPT,NULL);
+   gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dialog),TRUE);
+   gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dialog),"schematic.svg");
+   if (gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      char *path=gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
+      if (path) {
+         cairo_surface_t *drawing=rrui_schematic_viewer_record(v);
+         double x,y,w,h;
+         cairo_recording_surface_ink_extents(drawing,&x,&y,&w,&h);
+         cairo_surface_t *svg=cairo_svg_surface_create(path,fmax(1.,w)+48.,fmax(1.,h)+80.);
+         cairo_t *cr=cairo_create(svg);
+         cairo_set_source_rgb(cr,1.,1.,1.);
+         cairo_paint(cr);
+         cairo_translate(cr,24.-x,24.-y);
+         cairo_set_source_surface(cr,drawing,0.,0.);
+         cairo_paint(cr);
+         cairo_set_source_rgb(cr,.2,.2,.2);
+         cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_NORMAL);
+         cairo_set_font_size(cr,10.);
+         cairo_move_to(cr,x,y+h+20.);
+         char *note=g_strdup_printf("Documentation snapshot; %u unsupported connections omitted.",v->omitted);
+         cairo_show_text(cr,note);
+         g_free(note);
+         cairo_status_t status=cairo_status(cr);
+         cairo_destroy(cr);
+         cairo_surface_finish(svg);
+         if (status==CAIRO_STATUS_SUCCESS) status=cairo_surface_status(svg);
+         cairo_surface_destroy(svg);
+         if (status!=CAIRO_STATUS_SUCCESS) {
+            GtkWidget *error=gtk_message_dialog_new(GTK_WINDOW(top),GTK_DIALOG_MODAL,GTK_MESSAGE_ERROR,
+               GTK_BUTTONS_CLOSE,"SVG export failed: %s",cairo_status_to_string(status));
+            gtk_dialog_run(GTK_DIALOG(error));
+            gtk_widget_destroy(error);
+         }
+         g_free(path);
+      }
+   }
+   gtk_widget_destroy(dialog);
 }
 static inline rrui_patch_target_t rrui_schematic_viewer_hit(double x,double y,const char **id,void *user) {
    rrui_schematic_viewer_t *v=user;
@@ -85,6 +154,11 @@ static inline bool rrui_schematic_viewer_move_group(const rrui_patch_block_t *bl
    for (size_t i=0;i<count;i++) {
       for (size_t j=0;j<v->count;j++) {
          if (strcmp(blocks[i].id,v->blocks[j].id)) continue;
+         if (v->blocks[j].x==blocks[i].x && v->blocks[j].y==blocks[i].y) break;
+         if (v->drawing) {
+            cairo_surface_destroy(v->drawing);
+            v->drawing=NULL;
+         }
          v->blocks[j].x=v->nodes[j].bounds.x=blocks[i].x;
          v->blocks[j].y=v->nodes[j].bounds.y=blocks[i].y;
          if (v->save) v->save(v->scope,blocks[i].id,blocks[i].x,blocks[i].y,v->user);
@@ -179,6 +253,7 @@ static inline void rrui_gtk_schematic_viewer_open(GtkWindow *parent,const char *
          e->pending||nodes[e->from].stale||nodes[e->to].stale||nodes[e->from].failed||nodes[e->to].failed};
    }
    g_free(map);
+   v->omitted=omitted;
    GtkWidget *window=gtk_window_new(GTK_WINDOW_TOPLEVEL);
    gtk_window_set_title(GTK_WINDOW(window),"Schematic — read-only snapshot");
    gtk_window_set_default_size(GTK_WINDOW(window),960,650);
@@ -196,6 +271,9 @@ static inline void rrui_gtk_schematic_viewer_open(GtkWindow *parent,const char *
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(snap_toggle),snap);
    g_signal_connect(snap_toggle,"toggled",G_CALLBACK(rrui_schematic_viewer_snap),v);
    gtk_box_pack_start(GTK_BOX(bar),snap_toggle,FALSE,FALSE,4);
+   GtkWidget *export_button=gtk_button_new_with_label("Export SVG…");
+   g_signal_connect(export_button,"clicked",G_CALLBACK(rrui_schematic_viewer_export),v);
+   gtk_box_pack_start(GTK_BOX(bar),export_button,FALSE,FALSE,4);
    char *note=g_strdup_printf("Documentation snapshot · layout only · %u unresolved connections omitted",omitted);
    gtk_box_pack_start(GTK_BOX(bar),gtk_label_new(note),FALSE,FALSE,4);
    g_free(note);

@@ -61,6 +61,28 @@ static void text_at(cairo_t *cr,const char *text,double x,double y,bool center) 
    pango_font_description_free(font);
    g_object_unref(l);
 }
+/* Stop the lead at the actual symbol outline, not an imaginary rectangle.
+ * The path is rebuilt in an isolated Cairo context so stroke sampling
+ * cannot consume the renderer's current path. */
+static double terminal_length(const char *ref,rrui_shape_bounds_t body,
+    rrui_wire_point_t p,rrui_wire_direction_t d) {
+   cairo_surface_t *surface=cairo_recording_surface_create(CAIRO_CONTENT_ALPHA,NULL);
+   cairo_t *cr=cairo_create(surface);
+   rrui_schematic_symbol_path(ref,body,false,schematic_path,cr);
+   cairo_set_line_width(cr,1.4);
+   const int dx[]={1,0,-1,0},dy[]={0,1,0,-1};
+   double limit=(d==RRUI_WIRE_EAST||d==RRUI_WIRE_WEST)?body.w+20.:body.h+20.;
+   double length=10.;
+   for (double t=0.;t<=limit*.5;t+=.5) {
+      if (cairo_in_stroke(cr,p.x-dx[d]*t,p.y-dy[d]*t)) {
+         length=t;
+         break;
+      }
+   }
+   cairo_destroy(cr);
+   cairo_surface_destroy(surface);
+   return length;
+}
 static void terminal_stub(cairo_t *cr,rrui_wire_point_t p,rrui_wire_direction_t d,double length) {
    const int dx[]={1,0,-1,0},dy[]={0,1,0,-1};
    cairo_move_to(cr,p.x,p.y);
@@ -128,7 +150,16 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
          rrui_wire_point_t p;
          rrui_wire_direction_t d;
          if (!rrui_schematic_terminal(n,n->sockets[j].socket_id,&p,&d)) continue;
-         terminal_stub(cr,p,d,10.);
+         terminal_stub(cr,p,d,terminal_length(ref,body,p,d));
+         const char *label=n->sockets[j].label;
+         if (label && *label) {
+            /* Place socket captions just outside the envelope, offset
+             * from the wire centerline. No connection semantics here. */
+            if (d==RRUI_WIRE_EAST || d==RRUI_WIRE_WEST)
+               text_at(cr,label,p.x+(d==RRUI_WIRE_EAST?14.:-14.),p.y-10.,true);
+            else
+               text_at(cr,label,p.x+14.,p.y+(d==RRUI_WIRE_SOUTH?12.:-12.),false);
+         }
          /* Small hollow terminal marks; not electrical junctions. */
          cairo_arc(cr,p.x,p.y,1.8,0.,2.*G_PI);
          cairo_stroke(cr);
