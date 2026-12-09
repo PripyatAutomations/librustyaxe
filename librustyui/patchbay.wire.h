@@ -57,8 +57,8 @@ static inline rrui_wire_route_t rrui_wire_route(rrui_wire_style_t style,
    /* Closely spaced, facing sockets have no room for the regular
     * orthogonal stems. Use the compact cubic bridge instead of routing
     * a cable all the way below both blocks and back up. */
-   if (style == RRUI_WIRE_CURVED ||
-       (style == RRUI_WIRE_AUTO && opposed && (gap < 28. || gap > 220.)))
+   if (style == RRUI_WIRE_CURVED || (opposed && gap < 28.) ||
+       (style == RRUI_WIRE_AUTO && opposed && gap > 220.))
       return r;
    const int facing = opposed && gap >= 28.;
    r.p[r.count++] = (rrui_wire_point_t){x0,y0};
