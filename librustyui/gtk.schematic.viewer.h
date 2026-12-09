@@ -33,8 +33,7 @@ typedef struct {
    double *gesture_xy;
    GtkWidget *undo_button, *redo_button;
 } rrui_schematic_viewer_t;
-static inline void rrui_schematic_viewer_free(gpointer data) {
-   rrui_schematic_viewer_t *v=data;
+static inline void rrui_schematic_viewer_clear_graph(rrui_schematic_viewer_t *v) {
    for (size_t i=0;i<v->count;i++) {
       rrui_schematic_node_t *n=&v->nodes[i];
       g_free((gpointer)n->id);
@@ -48,7 +47,16 @@ static inline void rrui_schematic_viewer_free(gpointer data) {
       g_free((gpointer)v->edges[i].net_label);
    }
    g_free(v->nodes);g_free(v->specs);g_free(v->edges);g_free(v->blocks);
-   if (v->drawing) cairo_surface_destroy(v->drawing);
+   v->nodes=NULL;v->specs=NULL;v->edges=NULL;v->blocks=NULL;
+   v->count=v->edge_count=0;
+   if (v->drawing) {
+      cairo_surface_destroy(v->drawing);
+      v->drawing=NULL;
+   }
+}
+static inline void rrui_schematic_viewer_free(gpointer data) {
+   rrui_schematic_viewer_t *v=data;
+   rrui_schematic_viewer_clear_graph(v);
    if (v->history) g_ptr_array_unref(v->history);
    g_free(v->gesture_xy);
    g_free(v->scope);g_free(v);
@@ -338,15 +346,28 @@ static inline unsigned rrui_schematic_viewer_port(const rr_gtk_graph_node_t *n,
    if (!p) p=rr_gtk_graph_find_port(n->ports,n->port_count,output,signal,0);
    return p?(unsigned)(p-n->ports)+1:0;
 }
-static inline void rrui_gtk_schematic_viewer_open_ex(GtkWindow *parent,const char *scope,
+/* Refresh from a newer graph snapshot without overwriting user-arranged
+ * symbol positions or rotations. The caller owns input arrays; the viewer
+ * copies everything it needs. A topology refresh invalidates old undo
+ * snapshots because their node-index sets are no longer meaningful. */
+typedef struct {
+   double x,y;
+   unsigned turns;
+} rrui_schematic_saved_location_t;
+static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
     const rr_gtk_graph_node_t *nodes,const char *const *ids,size_t count,
-    const rr_gtk_graph_edge_t *edges,size_t edge_count,bool snap,
-    rrui_schematic_load_fn load,rrui_schematic_save_fn save,
-    rrui_schematic_rotation_load_fn load_rotation,
-    rrui_schematic_rotation_save_fn save_rotation,void *user) {
-   if (!nodes || !ids || !count || count>512 || (edge_count&&!edges)) return;
-   rrui_schematic_viewer_t *v=g_new0(rrui_schematic_viewer_t,1);
-   v->scope=g_strdup(scope);v->save=save;v->save_rotation=save_rotation;v->user=user;
+    const rr_gtk_graph_edge_t *edges,size_t edge_count,
+    rrui_schematic_load_fn load,rrui_schematic_rotation_load_fn load_rotation) {
+   if (!v || v->gesture_active || !nodes || !ids || count>512 ||
+       (edge_count && !edges)) return false;
+   GHashTable *previous=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+   for (size_t i=0;i<v->count;i++) {
+      rrui_schematic_saved_location_t *pos=g_new(rrui_schematic_saved_location_t,1);
+      *pos=(rrui_schematic_saved_location_t){v->blocks[i].x,v->blocks[i].y,
+         v->nodes[i].quarter_turns};
+      g_hash_table_insert(previous,g_strdup(v->nodes[i].id),pos);
+   }
+   rrui_schematic_viewer_clear_graph(v);
    v->nodes=g_new0(rrui_schematic_node_t,count);
    v->specs=g_new0(rrui_schematic_spec_t,count);
    v->blocks=g_new0(rrui_patch_block_t,count);
@@ -373,8 +394,15 @@ static inline void rrui_gtk_schematic_viewer_open_ex(GtkWindow *parent,const cha
          ports[j].label=g_strdup(n->ports&&n->port_count?n->ports[j].name:((j%2)?"R":"L"));
       }
       double x=MAX(20.,n->x),y=MAX(20.,n->y);
-      if (load) load(scope,ids[i],&x,&y,user);
-      if (load_rotation) d->quarter_turns=load_rotation(scope,ids[i],user)%4;
+      rrui_schematic_saved_location_t *old=g_hash_table_lookup(previous,ids[i]);
+      if (old) {
+         x=old->x;
+         y=old->y;
+         d->quarter_turns=old->turns;
+      } else {
+         if (load) load(v->scope,ids[i],&x,&y,v->user);
+         if (load_rotation) d->quarter_turns=load_rotation(v->scope,ids[i],v->user)%4;
+      }
       double height=MAX(80.,20.+10.*d->socket_count);
       d->bounds=(rrui_shape_bounds_t){x,y,140.,height};
       v->blocks[k]=(rrui_patch_block_t){d->id,x,y,140.,height};
@@ -405,8 +433,38 @@ static inline void rrui_gtk_schematic_viewer_open_ex(GtkWindow *parent,const cha
    }
    g_free(map);
    v->omitted=omitted;
-   v->history=g_ptr_array_new_with_free_func(g_free);
+
+   g_hash_table_unref(previous);
+   if (!v->history) v->history=g_ptr_array_new_with_free_func(g_free);
+   else g_ptr_array_set_size(v->history,0);
    g_ptr_array_add(v->history,rrui_schematic_layout_capture(v));
+   v->history_index=0;
+   rrui_schematic_history_buttons(v);
+   if (v->canvas) {
+      rrui_gtk_patch_editor_t *editor=rrui_gtk_patch_editor_get(v->canvas);
+      double w=1000.,h=700.;
+      for (size_t i=0;i<v->count;i++) {
+         w=MAX(w,v->blocks[i].x+v->blocks[i].width+240.);
+         h=MAX(h,v->blocks[i].y+v->blocks[i].height+240.);
+      }
+      rrui_gtk_patch_editor_resize(editor,w,h);
+   }
+   return true;
+}
+static inline void rrui_gtk_schematic_viewer_open_ex(GtkWindow *parent,const char *scope,
+    const rr_gtk_graph_node_t *nodes,const char *const *ids,size_t count,
+    const rr_gtk_graph_edge_t *edges,size_t edge_count,bool snap,
+    rrui_schematic_load_fn load,rrui_schematic_save_fn save,
+    rrui_schematic_rotation_load_fn load_rotation,
+    rrui_schematic_rotation_save_fn save_rotation,void *user) {
+   if (!nodes || !ids || !count || count>512 || (edge_count&&!edges)) return;
+   rrui_schematic_viewer_t *v=g_new0(rrui_schematic_viewer_t,1);
+   v->scope=g_strdup(scope);v->save=save;v->save_rotation=save_rotation;v->user=user;
+   if (!rrui_schematic_viewer_refresh(v,nodes,ids,count,edges,edge_count,load,load_rotation)) {
+      rrui_schematic_viewer_free(v);
+      return;
+   }
+   unsigned omitted=v->omitted;
    GtkWidget *window=gtk_window_new(GTK_WINDOW_TOPLEVEL);
    gtk_window_set_title(GTK_WINDOW(window),"Schematic — read-only snapshot");
    gtk_window_set_default_size(GTK_WINDOW(window),960,650);
