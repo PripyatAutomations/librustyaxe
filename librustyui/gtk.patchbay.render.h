@@ -152,6 +152,7 @@ typedef struct {
    guint16 from_port, to_port;
    gboolean exact_from, exact_to; /* One-sided exact port, e.g. a trunk. */
    gboolean trunk_pair; /* Visual-only thick A/B link; never an executable cable. */
+   gboolean pending; /* Requested cable not confirmed by the live graph. */
 } rr_gtk_graph_edge_t;
 /* Enlarged Hybrid faceplate. All topology and pointer consumers share these
  * logical dimensions; the drawn wire still ends at the actual socket. */
