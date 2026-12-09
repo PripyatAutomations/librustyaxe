@@ -3,6 +3,7 @@
 #define RRUI_GTK_PATCHBAY_VIEW_H
 #include <gtk/gtk.h>
 #include <math.h>
+#include <stdbool.h>
 typedef enum {
    RRUI_VIEW_PATCHBAY, RRUI_VIEW_RACKBAY, RRUI_VIEW_SCHEMATIC, RRUI_VIEW_COUNT
 } rrui_gtk_patch_view_kind_t;
@@ -58,4 +59,35 @@ static inline GtkWidget *rrui_gtk_patch_grid_toggle(bool active,GCallback change
    if (changed) g_signal_connect(check,"toggled",changed,user);
    return check;
 }
+/* Host-neutral preference adapter. The host owns its configuration store.
+ * Read returns the effective preference (including its default). */
+typedef bool (*rrui_gtk_grid_read_fn)(void *user);
+typedef void (*rrui_gtk_grid_write_fn)(bool visible,void *user);
+typedef struct {
+   rrui_gtk_grid_read_fn read;
+   rrui_gtk_grid_write_fn write;
+   void *user;
+} rrui_gtk_grid_adapter_t;
+static inline void rrui_gtk_grid_adapter_changed(GtkToggleButton *button,gpointer data) {
+   rrui_gtk_grid_adapter_t *a=data;
+   if (a->write) a->write(gtk_toggle_button_get_active(button),a->user);
+}
+static inline void rrui_gtk_grid_adapter_map(GtkWidget *widget,gpointer data) {
+   rrui_gtk_grid_adapter_t *a=data;
+   if (!a->read) return;
+   g_signal_handlers_block_by_func(widget,G_CALLBACK(rrui_gtk_grid_adapter_changed),a);
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(widget),a->read(a->user));
+   g_signal_handlers_unblock_by_func(widget,G_CALLBACK(rrui_gtk_grid_adapter_changed),a);
+}
+static inline GtkWidget *rrui_gtk_patch_grid_control(rrui_gtk_grid_read_fn read,
+   rrui_gtk_grid_write_fn write,void *user) {
+   rrui_gtk_grid_adapter_t *a=g_new(rrui_gtk_grid_adapter_t,1);
+   *a=(rrui_gtk_grid_adapter_t){read,write,user};
+   GtkWidget *w=rrui_gtk_patch_grid_toggle(read?read(user):false,NULL,NULL);
+   g_object_set_data_full(G_OBJECT(w),"rrui-grid-adapter",a,g_free);
+   g_signal_connect(w,"toggled",G_CALLBACK(rrui_gtk_grid_adapter_changed),a);
+   g_signal_connect(w,"map",G_CALLBACK(rrui_gtk_grid_adapter_map),a);
+   return w;
+}
 #endif
+
