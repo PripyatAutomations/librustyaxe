@@ -1337,8 +1337,26 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    rrui_wire_route_t route=rrui_wire_route(style,x0,y0,x1,y1,sd,td,bottom,8.*lane);
    if (!route.count && !rrui_wire_curve_clear(x0,y0,x1,y1,graph_wire_sag,boxes,used))
       route=rrui_wire_route(RRUI_WIRE_ROUTED,x0,y0,x1,y1,sd,td,bottom,8.*lane);
-   if (route.count)
+   if (route.count) {
       route=rrui_wire_avoid(route,x0,y0,x1,y1,sd,td,8.*lane,boxes,used);
+      /* Include the endpoint faceplates in the maze. They are inset
+       * relative to the wire tips so terminal leads remain legal.
+       * The simple corridor path is accepted only when it also clears
+       * these faces. */
+      for (guint j=0;j<count;j++) {
+         const rr_gtk_graph_node_t *n=&nodes[j];
+         if ((j!=e->from && j!=e->to) || n->ports_only) continue;
+         boxes[used++]=(rrui_wire_obstacle_t){n->x-5.,n->y-10.,
+            n->x+RR_GTK_GRAPH_NODE_W+5.,n->y+rr_gtk_graph_node_height(n)+10.};
+      }
+      if (!rrui_wire_route_clear(&route,boxes,used)) {
+         rrui_wire_route_t maze=rrui_wire_maze((rrui_wire_point_t){x0,y0},
+            sd>0?RRUI_WIRE_EAST:RRUI_WIRE_WEST,
+            (rrui_wire_point_t){x1,y1},td>0?RRUI_WIRE_EAST:RRUI_WIRE_WEST,
+            boxes,used,12.+MIN(24.,8.*lane),24.,0.,0.,12000);
+         if (maze.count) route=maze;
+      }
+   }
    g_free(boxes);
    return route;
 }
