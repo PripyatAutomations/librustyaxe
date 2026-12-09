@@ -17,6 +17,18 @@ int main(void) {
    assert(r.count>=6);
    assert(r.p[1].x>a.x && r.p[1].y==a.y);
    assert(r.p[r.count-2].x<b.x && r.p[r.count-2].y==b.y);
+   /* Close facing connectors should use a short cubic bridge, not a
+    * six-segment U-shaped route far below both faceplates. */
+   for (unsigned style=RRUI_WIRE_AUTO; style<=RRUI_WIRE_ROUTED; style++) {
+      rrui_wire_route_t close=rrui_wire_route((rrui_wire_style_t)style,
+         220.,80.,242.,80.,1,-1,200.,0.);
+      assert(close.count==0);
+   }
+   /* Normal clearance still uses the compact orthogonal midline. */
+   rrui_wire_route_t normal=rrui_wire_route(RRUI_WIRE_ROUTED,
+      220.,80.,290.,80.,1,-1,200.,0.);
+   assert(normal.count==4);
+   assert(normal.p[1].y==80. && normal.p[2].y==80.);
    rrui_wire_point_t c={50,10},d={50,210};
    r=rrui_wire_maze(c,RRUI_WIRE_SOUTH,d,RRUI_WIRE_NORTH,NULL,0,10,20,0,0,10000);
    check(r,c,d,NULL,0);
