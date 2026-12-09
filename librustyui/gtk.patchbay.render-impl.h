@@ -97,6 +97,14 @@ GtkWidget *rr_gtk_graph_menu_item(GtkWidget *parent, const char *label, GCallbac
    return item;
 }
 static double graph_wire_sag;
+static rrui_wire_style_t graph_wire_styles[2] = {RRUI_WIRE_AUTO, RRUI_WIRE_CURVED};
+void rr_gtk_graph_set_wire_style(gboolean rackbay, rrui_wire_style_t style) {
+   if (style >= RRUI_WIRE_AUTO && style <= RRUI_WIRE_ROUTED)
+      graph_wire_styles[!!rackbay] = style;
+}
+rrui_wire_style_t rr_gtk_graph_wire_style(gboolean rackbay) {
+   return graph_wire_styles[!!rackbay];
+}
 static double graph_block_shadow_size = 1., graph_block_shadow_offset = 4.;
 static double graph_wire_shadow_size = 1., graph_wire_shadow_offset = 3.;
 static gboolean graph_shadows_enabled = TRUE;
@@ -1279,6 +1287,63 @@ static void graph_node_caption(cairo_t *cr, const char *text, double text_x, dou
    g_object_unref(layout);
    cairo_restore(cr);
 }
+/* Geometry shared by rendering and host wire selection. Explicit port
+ * coordinates are authoritative. Legacy edges use their resolved lanes. */
+rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guint count,
+    const rr_gtk_graph_edge_t *edges, guint edge_count, guint index) {
+   rrui_wire_route_t empty = {0};
+   if (!nodes || !edges || index >= edge_count) return empty;
+   const rr_gtk_graph_edge_t *e = &edges[index];
+   if (e->trunk_pair || e->from >= count || e->to >= count) return empty;
+   const rr_gtk_graph_node_t *a = &nodes[e->from], *b = &nodes[e->to];
+   /* Resolve named ports exactly as the cable painter does for PCM.
+    * Non-PCM legacy edges retain their existing curve until converted. */
+   if (e->kind != RR_GTK_GRAPH_NORMAL && !e->exact_ports) return empty;
+   const rr_gtk_graph_port_t *ap = NULL, *bp = NULL;
+   if (e->exact_ports || e->exact_from) {
+      if (!a->ports || e->from_port >= a->port_count) return empty;
+      ap = &a->ports[e->from_port];
+   } else {
+      ap = rr_gtk_graph_find_port(a->ports,a->port_count,TRUE,RR_GTK_GRAPH_SIGNAL_AUDIO,e->src_pin == RR_GTK_GRAPH_PIN_RIGHT);
+      if (!ap) ap = rr_gtk_graph_find_port(a->ports,a->port_count,TRUE,RR_GTK_GRAPH_SIGNAL_AUDIO,0);
+   }
+   if (e->exact_ports || e->exact_to) {
+      if (!b->ports || e->to_port >= b->port_count) return empty;
+      bp = &b->ports[e->to_port];
+   } else {
+      bp = rr_gtk_graph_find_port(b->ports,b->port_count,FALSE,RR_GTK_GRAPH_SIGNAL_AUDIO,e->dst_pin == RR_GTK_GRAPH_PIN_RIGHT);
+      if (!bp) bp = rr_gtk_graph_find_port(b->ports,b->port_count,FALSE,RR_GTK_GRAPH_SIGNAL_AUDIO,0);
+   }
+   int sd = !ap || ap->x >= RR_GTK_GRAPH_NODE_W*.5 ? 1 : -1;
+   int td = bp && bp->x >= RR_GTK_GRAPH_NODE_W*.5 ? 1 : -1;
+   double x0 = a->x+(ap?ap->x:RR_GTK_GRAPH_NODE_W)+sd*6.;
+   double x1 = b->x+(bp?bp->x:0.)+td*6.;
+   double y0 = ap?a->y+ap->y:pin_y(a,e->src_pin,FALSE);
+   double y1 = bp?b->y+bp->y:pin_y(b,e->dst_pin,FALSE);
+   unsigned lane = 0;
+   for (guint j=0; j<index; j++)
+      if (!edges[j].trunk_pair && edges[j].from==e->from && edges[j].to==e->to) lane++;
+   double bottom = MAX(a->y+rr_gtk_graph_node_height(a),b->y+rr_gtk_graph_node_height(b));
+   return rrui_wire_route(rr_gtk_graph_wire_style(rr_gtk_graph_rackbay_style()),x0,y0,x1,y1,sd,td,bottom,8.*lane);
+}
+static void graph_routed_path(cairo_t *cr, const rrui_wire_route_t *r) {
+   cairo_move_to(cr,r->p[0].x,r->p[0].y);
+   for (unsigned i=1; i+1<r->count; i++) {
+      const rrui_wire_point_t a=r->p[i-1], b=r->p[i], c=r->p[i+1];
+      double d0=hypot(b.x-a.x,b.y-a.y), d1=hypot(c.x-b.x,c.y-b.y);
+      if (d0 < .001 || d1 < .001) {
+         cairo_line_to(cr,b.x,b.y);
+         continue;
+      }
+      double radius=MIN(6.,MIN(d0,d1)*.5);
+      double x=b.x+(a.x-b.x)*radius/d0, y=b.y+(a.y-b.y)*radius/d0;
+      double ex=b.x+(c.x-b.x)*radius/d1, ey=b.y+(c.y-b.y)*radius/d1;
+      cairo_line_to(cr,x,y);
+      cairo_curve_to(cr,x+(b.x-x)*2./3.,y+(b.y-y)*2./3.,
+                     ex+(b.x-ex)*2./3.,ey+(b.y-ey)*2./3.,ex,ey);
+   }
+   cairo_line_to(cr,r->p[r->count-1].x,r->p[r->count-1].y);
+}
 static gboolean graph_highlight_paint;
 /* Wire-end markers are drawn in a separate foreground pass. */
 /* Single cable painter shared by the local and remote render order. */
@@ -1458,11 +1523,16 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       const gboolean target_right = bp && bp->x >= RR_GTK_GRAPH_NODE_W * .5;
       const double wire_sx = sx + (source_right ? 6. : -6.);
       const double wire_ex = ex + (target_right ? 6. : -6.);
-      rr_patchbay_wire_stem_controls(wire_sx, from_y, wire_ex, to_y, graph_wire_sag, &start, &end, &cx, &cy0, &cy1);
-      cairo_move_to(cr, wire_sx, from_y);
-      cairo_line_to(cr, start, from_y);
-      cairo_curve_to(cr, cx, cy0, cx, cy1, end, to_y);
-      cairo_line_to(cr, wire_ex, to_y);
+      rrui_wire_route_t route = rr_gtk_graph_wire_route(nodes,n_nodes,edges,n_edges,i);
+      if (route.count) {
+         graph_routed_path(cr,&route);
+      } else {
+         rr_patchbay_wire_stem_controls(wire_sx, from_y, wire_ex, to_y, graph_wire_sag, &start, &end, &cx, &cy0, &cy1);
+         cairo_move_to(cr, wire_sx, from_y);
+         cairo_line_to(cr, start, from_y);
+         cairo_curve_to(cr, cx, cy0, cx, cy1, end, to_y);
+         cairo_line_to(cr, wire_ex, to_y);
+      }
       if (graph_shadow_paint) {
          /* The path is the exact parent cable; its shadow width is scaled
           * from the parent's 2px stroke. In the separate background pass

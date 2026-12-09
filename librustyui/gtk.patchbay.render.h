@@ -11,6 +11,9 @@
 #include <gtk/gtk.h>
 #include <math.h>
 #include <librustyui/patchbay.trunk.h>
+#include <librustyui/patchbay.wire.h>
+void rr_gtk_graph_set_wire_style(gboolean rackbay, rrui_wire_style_t style);
+rrui_wire_style_t rr_gtk_graph_wire_style(gboolean rackbay);
 /* Aesthetic cable droop in logical canvas units, not part of DSP routing. */
 void rr_gtk_graph_set_wire_sag(double sag);
 double rr_gtk_graph_wire_sag(void);
@@ -154,6 +157,7 @@ typedef struct {
    gboolean trunk_pair; /* Visual-only thick A/B link; never an executable cable. */
    gboolean pending; /* Requested cable not confirmed by the live graph. */
 } rr_gtk_graph_edge_t;
+rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guint count, const rr_gtk_graph_edge_t *edges, guint edge_count, guint index);
 /* Enlarged Hybrid faceplate. All topology and pointer consumers share these
  * logical dimensions; the drawn wire still ends at the actual socket. */
 /* Rackbay modules occupy integral 40px rack units; a 5U faceplate
