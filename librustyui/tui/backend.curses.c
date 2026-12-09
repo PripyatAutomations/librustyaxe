@@ -20,13 +20,20 @@ static struct termios shell_termios;
 static bool shell_termios_valid;
 
 void rrui_render_restore_shell(void) {
-   if (!shell_termios_valid) return;
+   if (!shell_termios_valid) {
+      return;
+   }
+
    /* stdin can be redirected or closed during shutdown. Prefer the original
     * descriptor, then the controlling tty if it is still accessible. */
-   if (tcsetattr(STDIN_FILENO,TCSANOW,&shell_termios)==0) return;
-   int tty=open("/dev/tty",O_RDWR|O_NOCTTY);
-   if (tty>=0) {
-      (void)tcsetattr(tty,TCSANOW,&shell_termios);
+   if (tcsetattr(STDIN_FILENO, TCSANOW, &shell_termios) == 0) {
+      return;
+   }
+
+   int tty = open("/dev/tty", O_RDWR | O_NOCTTY);
+
+   if (tty >= 0) {
+      (void)tcsetattr(tty, TCSANOW, &shell_termios);
       close(tty);
    }
 }
