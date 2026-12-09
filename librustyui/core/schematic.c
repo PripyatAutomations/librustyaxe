@@ -80,3 +80,69 @@ bool rrui_schematic_pin_resolve(const rrui_schematic_spec_t *spec, unsigned sock
       ((double)ordinal+1.)/((double)count+1.)};
    return true;
 }
+
+/* Schematic marks are normalized to a symbol's body. Electrical and DSP
+ * meaning is supplied by the existing block definition and socket IDs. */
+static void schematic_line(rrui_path_fn emit, void *user, rrui_shape_bounds_t b,
+   double x0, double y0, double x1, double y1) {
+   rrui_path_command_t p = {.kind=RRUI_PATH_MOVE,.x1=b.x+x0*b.w,.y1=b.y+y0*b.h};
+   emit(&p,user);
+   p.kind=RRUI_PATH_LINE;
+   p.x1=b.x+x1*b.w;
+   p.y1=b.y+y1*b.h;
+   emit(&p,user);
+}
+bool rrui_schematic_symbol_path(const char *ref, rrui_shape_bounds_t b,
+   bool markings, rrui_path_fn emit, void *user) {
+   if (!emit || !isfinite(b.x) || !isfinite(b.y) || !isfinite(b.w) ||
+       !isfinite(b.h) || b.w<=0. || b.h<=0. ||
+       !isfinite(b.x+b.w) || !isfinite(b.y+b.h)) {
+      return false;
+   }
+   const rrui_schematic_symbol_t *s=rrui_schematic_symbol_find(ref);
+   if (!rrui_shape_path(s->shape,b,markings,emit,user)) {
+      return false;
+   }
+   if (!markings) {
+      return true;
+   }
+#define LINE(a,b0,c,d) schematic_line(emit,user,b,a,b0,c,d)
+   if (!strcmp(s->ref,"builtin:mixer")) {
+      LINE(.30,.30,.70,.70);
+      LINE(.30,.70,.70,.30);
+   } else if (!strcmp(s->ref,"builtin:source")) {
+      rrui_path_command_t p={.kind=RRUI_PATH_MOVE,.x1=b.x+.18*b.w,.y1=b.y+.50*b.h};
+      emit(&p,user);
+      p=(rrui_path_command_t){RRUI_PATH_CUBIC,b.x+.29*b.w,b.y+.10*b.h,
+          b.x+.39*b.w,b.y+.10*b.h,b.x+.50*b.w,b.y+.50*b.h};
+      emit(&p,user);
+      p=(rrui_path_command_t){RRUI_PATH_CUBIC,b.x+.61*b.w,b.y+.90*b.h,
+          b.x+.71*b.w,b.y+.90*b.h,b.x+.82*b.w,b.y+.50*b.h};
+      emit(&p,user);
+   } else if (!strcmp(s->ref,"builtin:timer")) {
+      LINE(.16,.65,.35,.65);
+      LINE(.35,.65,.35,.35);
+      LINE(.35,.35,.65,.35);
+      LINE(.65,.35,.65,.65);
+      LINE(.65,.65,.84,.65);
+   } else if (!strcmp(s->ref,"builtin:switch")) {
+      LINE(.15,.25,.30,.25);
+      LINE(.15,.75,.30,.75);
+      LINE(.70,.50,.85,.50);
+      LINE(.32,.25,.70,.50);
+   } else if (!strcmp(s->ref,"builtin:filter")) {
+      LINE(.18,.72,.38,.35);
+      LINE(.38,.35,.62,.35);
+      LINE(.62,.35,.82,.72);
+   } else if (!strcmp(s->ref,"builtin:display")) {
+      LINE(.13,.22,.87,.22);
+      LINE(.13,.78,.87,.78);
+      LINE(.13,.22,.13,.78);
+      LINE(.87,.22,.87,.78);
+      LINE(.21,.55,.38,.42);
+      LINE(.38,.42,.52,.65);
+      LINE(.52,.65,.78,.34);
+   }
+#undef LINE
+   return true;
+}

@@ -25,4 +25,8 @@ bool rrui_schematic_anchor_parse(const char *notation, rrui_pin_side_t *side, do
  * or output group, not the entire socket array. */
 bool rrui_schematic_pin_resolve(const rrui_schematic_spec_t *spec, unsigned socket_id,
    rrui_pin_direction_t direction, size_t ordinal, size_t count, rrui_schematic_pin_t *out);
+/* Emit CAD-style paths, not patchbay faceplates. Outline and markings
+ * are emitted separately so backends can choose stroke/fill treatment. */
+bool rrui_schematic_symbol_path(const char *ref, rrui_shape_bounds_t bounds,
+   bool markings, rrui_path_fn emit, void *user);
 #endif

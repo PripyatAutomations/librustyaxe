@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: MIT */
+#ifndef RRUI_GTK_SCHEMATIC_H
+#define RRUI_GTK_SCHEMATIC_H
+#include <cairo.h>
+#include <librustyui/schematic.h>
+#include <librustyui/patchbay.wire.h>
+typedef struct {
+   unsigned socket_id;
+   const char *label;
+   rrui_pin_direction_t direction;
+   unsigned signal_type;
+} rrui_schematic_socket_t;
+typedef struct {
+   const char *id, *label;
+   rrui_shape_bounds_t bounds;
+   const rrui_schematic_spec_t *spec;
+   const rrui_schematic_socket_t *sockets;
+   size_t socket_count;
+   bool selected;
+} rrui_schematic_node_t;
+typedef struct {
+   size_t source, target;
+   unsigned source_socket, target_socket;
+   bool inactive;
+} rrui_schematic_edge_t;
+/* Caller owns topology and layout. This API never mutates either. */
+bool rrui_schematic_terminal(const rrui_schematic_node_t *node, unsigned socket_id,
+   rrui_wire_point_t *point, rrui_wire_direction_t *direction);
+void rrui_gtk_schematic_draw(cairo_t *cr, const rrui_schematic_node_t *nodes,
+   size_t count, const rrui_schematic_edge_t *edges, size_t edge_count,
+   bool monochrome);
+#endif

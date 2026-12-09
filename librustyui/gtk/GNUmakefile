@@ -30,8 +30,12 @@ $(BUILD_DIR)/renderer.o: renderer.c ../gtk.patchbay.render.h ../gtk.patchbay.ren
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(GTK_CFLAGS) $(CFLAGS) -fPIC -c $< -o $@
 
-$(REAL_LIB): $(BUILD_DIR)/renderer.o $(UI_LIB)
-	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $< $(GTK_LIBS)
+$(BUILD_DIR)/schematic.o: schematic.c ../gtk.schematic.h ../schematic.h ../patchbay.wire.h $(UI_LIB)
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(GTK_CFLAGS) $(CFLAGS) -fPIC -c $< -o $@
+
+$(REAL_LIB): $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(UI_LIB)
+	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(GTK_LIBS)
 	ln -sfn $(notdir $@) $(BUILD_DIR)/$(SONAME)
 	ln -sfn $(SONAME) $(BUILD_DIR)/librustyui-gtk.so
 
@@ -51,7 +55,7 @@ $(BUILD_DIR)/test_controls.o: test_controls.c ../gtk.patchbay.controls.h ../patc
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(GTK_CFLAGS) $(CFLAGS) -fPIC -c $< -o $@
 
-check: $(BUILD_DIR)/renderer.o $(BUILD_DIR)/test_editor.o $(BUILD_DIR)/test_controls.o
+check: $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(BUILD_DIR)/test_editor.o $(BUILD_DIR)/test_controls.o
 	@echo "RustyUI GTK renderer and embeddable editor compile independently of RustyRig"
 
 install: all
