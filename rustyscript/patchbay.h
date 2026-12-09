@@ -45,6 +45,9 @@ typedef struct {
    char from[RRS_PATCH_NAME_MAX], out[RRS_PATCH_NAME_MAX];
    char to[RRS_PATCH_NAME_MAX], in[RRS_PATCH_NAME_MAX];
    bool muted; /* Cable-specific bypass, not a block-wide disconnection. */
+   uint64_t wire_id; /* Stable graph-local identity; never an array index. */
+   uint32_t source_socket, destination_socket; /* Module-local stable IDs, or 0 for legacy named ports. */
+   uint32_t signal_type; /* Resolved concrete type; independent of labels/roles. */
 } rrs_patch_link_t;
 /* Delivery is synchronous and borrowed: consumers copy or consume data
  * before returning. Execution stays in C and never depends on a GUI. */
@@ -134,6 +137,13 @@ bool rrs_patch_connect(rrs_patch_graph_t *graph, const char *from, const char *o
 bool rrs_patch_disconnect(rrs_patch_graph_t *graph, const char *from, const char *out, const char *to, const char *in);
 /* Return false when the exact cable does not exist. */
 bool rrs_patch_link_set_muted(rrs_patch_graph_t *graph, const char *from, const char *out, const char *to, const char *in, bool muted);
+/* First-class cables can be selected, disconnected, and muted by ID after
+ * node/port list reordering. IDs survive graph copy, undo, and restore.
+ * IDs are scoped to one graph and are never reused within that graph. */
+const rrs_patch_link_t *rrs_patch_link_find_id(const rrs_patch_graph_t *graph, uint64_t wire_id);
+bool rrs_patch_link_disconnect_id(rrs_patch_graph_t *graph, uint64_t wire_id);
+bool rrs_patch_link_set_muted_id(rrs_patch_graph_t *graph, uint64_t wire_id, bool muted);
+
 size_t rrs_patch_node_count(const rrs_patch_graph_t *graph);
 size_t rrs_patch_link_count(const rrs_patch_graph_t *graph);
 const rrs_patch_node_t *rrs_patch_node_at(const rrs_patch_graph_t *graph, size_t index);
