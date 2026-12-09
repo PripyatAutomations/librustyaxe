@@ -773,6 +773,8 @@ bool rrs_patch_connect(rrs_patch_graph_t *g, const char *from, const char *out, 
          return false;
       }
    }
+   if (!g->next_wire_id || g->next_wire_id == UINT64_MAX)
+      return false;
    if (bind_src) {
       trunk_bind(g, a, p, dst->type, dst->role, RRS_PATCH_OUTPUT);
    }
@@ -798,8 +800,6 @@ bool rrs_patch_connect(rrs_patch_graph_t *g, const char *from, const char *out, 
       g->node[b].ports[q].role = g->node[sink_peer].ports[q].role = src->role;
    }
    /* Explicit cable identity survives port ordering and mutation. */
-   if (!g->next_wire_id || g->next_wire_id == UINT64_MAX)
-      return false;
    rrs_patch_link_t *w = &g->link[g->links++];
    *w = (rrs_patch_link_t){.wire_id = g->next_wire_id++,
                            .source_socket = src->socket_id,
