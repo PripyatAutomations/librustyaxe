@@ -17,6 +17,7 @@
 #include <librustyui/patchbay.group.h>
 #include <librustyui/gtk.patchbay.page.h>
 #include <librustyui/gtk.patchbay.controls.h>
+#include <librustyui/gtk.patchbay.view.h>
 
 typedef struct rrui_gtk_patch_editor rrui_gtk_patch_editor_t;
 typedef enum {
@@ -50,11 +51,19 @@ typedef struct {
    /* Validate and persist the ENTIRE selected move as one transaction.
     * The host may reject the batch; no partial graph edits are permitted. */
    bool (*move_group)(const rrui_patch_block_t *blocks, size_t count, void *user);
+   /* View-specific persistence/geometry are host-owned. Schematic moves
+    * must update only its presentation layout. Return false to reject
+    * a view change before any editor state is modified. */
+   bool (*view_changed)(rrui_gtk_patch_view_kind_t kind,void *user);
+   void (*grid_changed)(rrui_gtk_patch_view_kind_t kind,bool visible,void *user);
 } rrui_gtk_patch_backend_t;
 
 struct rrui_gtk_patch_editor {
    GtkWidget *canvas;
    rrui_patch_view_t view;
+   rrui_gtk_patch_view_kind_t kind;
+   rrui_patch_view_t saved_views[RRUI_VIEW_COUNT];
+   bool grid_visible[RRUI_VIEW_COUNT];
    rrui_patch_drag_t drag;
    rrui_patch_selection_t selection;
    rrui_gtk_patch_backend_t backend;
@@ -90,6 +99,8 @@ static inline gboolean rrui_gtk_patch_editor_draw(GtkWidget *canvas,cairo_t *cr,
    cairo_save(cr);
    cairo_translate(cr,-e->view.x,-e->view.y);
    cairo_scale(cr,e->view.zoom,e->view.zoom);
+   if (e->kind!=RRUI_VIEW_RACKBAY && e->grid_visible[e->kind])
+      rrui_gtk_patch_grid_draw(cr,e->view.grid,e->view.zoom,e->kind==RRUI_VIEW_SCHEMATIC);
    if(e->backend.draw)e->backend.draw(cr,&e->view,e->user);
    if(e->marquee_active) {
       double x=fmin(e->marquee_x0,e->marquee_x1);
@@ -160,13 +171,13 @@ static inline void rrui_gtk_patch_editor_select_action(GtkMenuItem *item,gpointe
 static inline void rrui_gtk_patch_editor_page_action(GtkMenuItem *item,gpointer data) {
    (void)item;
    rrui_gtk_patch_editor_t *e=data;
-   if(e->backend.command)e->backend.command(RRUI_GTK_PATCH_PAGE_PROPERTIES,NULL,0,0,e->user);
+   if(e->kind!=RRUI_VIEW_SCHEMATIC && e->backend.command)e->backend.command(RRUI_GTK_PATCH_PAGE_PROPERTIES,NULL,0,0,e->user);
 }
 static inline void rrui_gtk_patch_editor_menu_action(GtkMenuItem *item,gpointer data) {
    rrui_gtk_patch_editor_t *e=data;
    rrui_gtk_patch_command_t cmd=
       (rrui_gtk_patch_command_t)GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rrui-menu-action"));
-   if(e->backend.command)e->backend.command(cmd,NULL,e->drag.start_x,e->drag.start_y,e->user);
+   if(e->kind!=RRUI_VIEW_SCHEMATIC && e->backend.command)e->backend.command(cmd,NULL,e->drag.start_x,e->drag.start_y,e->user);
 }
 static inline void rrui_gtk_patch_editor_menu(rrui_gtk_patch_editor_t *e,double sx,double sy,
                                                GdkEvent *event) {
@@ -174,12 +185,13 @@ static inline void rrui_gtk_patch_editor_menu(rrui_gtk_patch_editor_t *e,double 
    rrui_patch_to_graph(&e->view,sx,sy,&gx,&gy);
    e->drag.start_x=gx; e->drag.start_y=gy;
    GtkWidget *menu=gtk_menu_new();
-   rrui_gtk_patch_menu_item(menu,"Add",RRUI_GTK_PATCH_ADD,
-       G_CALLBACK(rrui_gtk_patch_editor_menu_action),e);
+   if (e->kind!=RRUI_VIEW_SCHEMATIC)
+      rrui_gtk_patch_menu_item(menu,"Add",RRUI_GTK_PATCH_ADD,
+         G_CALLBACK(rrui_gtk_patch_editor_menu_action),e);
    rrui_gtk_patch_view_menu(menu,
        G_CALLBACK(rrui_gtk_patch_editor_zoom_action),
        G_CALLBACK(rrui_gtk_patch_editor_select_action),
-       G_CALLBACK(rrui_gtk_patch_editor_page_action),e);
+       e->kind==RRUI_VIEW_SCHEMATIC?NULL:G_CALLBACK(rrui_gtk_patch_editor_page_action),e);
    rrui_gtk_patch_menu_item(menu,"Refresh",RRUI_GTK_PATCH_REFRESH,
        G_CALLBACK(rrui_gtk_patch_editor_menu_action),e);
    gtk_widget_show_all(menu);
@@ -259,6 +271,7 @@ static inline gboolean rrui_gtk_patch_editor_press(GtkWidget *canvas,GdkEventBut
    (void)canvas;
    rrui_gtk_patch_editor_t *e=data;
    if(event->type==GDK_2BUTTON_PRESS && event->button==GDK_BUTTON_PRIMARY){
+      if (e->kind==RRUI_VIEW_SCHEMATIC) return TRUE;
       double x=0.,y=0.;const char *id=NULL;
       rrui_patch_to_graph(&e->view,event->x,event->y,&x,&y);
       if(e->backend.hit && e->backend.hit(x,y,&id,e->user)==RRUI_PATCH_BLOCK &&
@@ -276,6 +289,8 @@ static inline gboolean rrui_gtk_patch_editor_press(GtkWidget *canvas,GdkEventBut
    rrui_patch_to_graph(&e->view,event->x,event->y,&gx,&gy);
    const char *id=NULL;
    rrui_patch_target_t target=e->backend.hit?e->backend.hit(gx,gy,&id,e->user):RRUI_PATCH_EMPTY;
+   if (e->kind==RRUI_VIEW_SCHEMATIC && target!=RRUI_PATCH_BLOCK)
+      target=RRUI_PATCH_EMPTY;
    g_clear_pointer(&e->drag_id,g_free);
    rrui_gtk_patch_editor_drag_clear(e);
    if(target==RRUI_PATCH_BLOCK && id && *id){
@@ -393,12 +408,39 @@ static inline void rrui_gtk_patch_editor_destroy(GtkWidget *canvas,gpointer data
    g_free(e->drag_id);
    g_free(e);
 }
+/* Switch view without sharing viewport state or retaining stale drag IDs.
+ * Hosts must opt in to schematic mode and supply separate presentation
+ * positions. No executable graph command is dispatched here. */
+static inline bool rrui_gtk_patch_editor_set_view(rrui_gtk_patch_editor_t *e,rrui_gtk_patch_view_kind_t kind) {
+   if (!e || (unsigned)kind>=RRUI_VIEW_COUNT) return false;
+   if (kind==e->kind) return true;
+   if (!e->backend.view_changed || !e->backend.view_changed(kind,e->user)) return false;
+   rrui_patch_cancel(&e->drag);
+   rrui_gtk_patch_editor_drag_clear(e);
+   g_clear_pointer(&e->drag_id,g_free);
+   e->marquee_active=FALSE;
+   rrui_patch_selection_clear(&e->selection);
+   e->saved_views[e->kind]=e->view;
+   e->kind=kind;
+   e->view=e->saved_views[kind];
+   rrui_gtk_patch_editor_redraw(e);
+   return true;
+}
+static inline void rrui_gtk_patch_editor_set_grid(rrui_gtk_patch_editor_t *e,bool visible) {
+   if (!e || e->kind==RRUI_VIEW_RACKBAY || e->grid_visible[e->kind]==visible) return;
+   e->grid_visible[e->kind]=visible;
+   if (e->backend.grid_changed) e->backend.grid_changed(e->kind,visible,e->user);
+   rrui_gtk_patch_editor_redraw(e);
+}
 static inline GtkWidget *rrui_gtk_patch_editor_new(const rrui_gtk_patch_backend_t *backend,
                                                    void *user) {
    if(!backend || !backend->draw)return NULL;
    rrui_gtk_patch_editor_t *e=g_new0(rrui_gtk_patch_editor_t,1);
    e->backend=*backend;e->user=user;
    rrui_patch_view_init(&e->view);
+   e->view.grid=20.;
+   for (unsigned i=0;i<RRUI_VIEW_COUNT;i++) e->saved_views[i]=e->view;
+   e->grid_visible[RRUI_VIEW_SCHEMATIC]=true;
    e->move_policy=(rrui_patch_group_policy_t){
       .grid=16.,.zoom=1.,.snap=true,.max_step_px=24.,
       .push_threshold=28.,.obstacles=RRUI_PATCH_HYBRID,

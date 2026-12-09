@@ -29,6 +29,7 @@ int main(void) {
        !rrui_gtk_patch_owner_header_hit(&frame,frame.x+10.,frame.y+8.) ||
        rrui_gtk_patch_owner_header_hit(&frame,frame.x+frame.width+1.,frame.y+8.))
       return 2;
+   if (strcmp(rrui_gtk_patch_view_name(RRUI_VIEW_SCHEMATIC),"schematic")) return 3;
    if (!api.nodes || !api.draw || !api.move_group) return 1;
    return 0;
 }
