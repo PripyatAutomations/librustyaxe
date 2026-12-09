@@ -187,13 +187,13 @@ fail:
    return false;
 }
 
-/* Voltage-controlled gain, 0 V = mute, 10 V = unity. Audio-rate control
- * permits choppers, ring-like gating and amplitude modulation. Negative
- * values mute; voltages above 10 V are clamped. Invalid data mutes the whole
- * block. Caller supplies interleaved normalized PCM; in-place is allowed
+/* Shared sample-rate multiplication. Unipolar mode is a VCA (0..10 V),
+ * bipolar mode is a ring modulator (-10..10 V). Control is clamped to the
+ * selected range. Invalid control data mutes the entire block; nonfinite
+ * carrier samples are silenced individually. Caller supplies interleaved normalized PCM; in-place is allowed
  * except that control.samples must not alias output. */
-static inline bool rr_voltage_vca(const rr_voltage_signal_t *control, const float *input,
-                                  float *output, size_t frames, unsigned channels) {
+static inline bool rr_voltage_modulate(const rr_voltage_signal_t *control, const float *input,
+                                       float *output, size_t frames, unsigned channels, bool bipolar) {
    if (!output || !channels || frames > SIZE_MAX / sizeof(float) / channels) {
       return false;
    }
@@ -205,14 +205,65 @@ static inline bool rr_voltage_vca(const rr_voltage_signal_t *control, const floa
       if (!valid) {
          break;
       }
-      float gain = volts <= RR_VOLTAGE_LOW ? 0.0f :
+      const double minimum = bipolar ? -RR_VOLTAGE_HIGH : RR_VOLTAGE_LOW;
+      float gain = volts <= minimum ? (bipolar ? -1.0f : 0.0f) :
                    volts >= RR_VOLTAGE_HIGH ? 1.0f : (float)(volts / RR_VOLTAGE_HIGH);
       for (unsigned ch = 0; ch < channels; ch++) {
-         output[i * channels + ch] = gain ? input[i * channels + ch] * gain : 0.0f;
+         const float sample = input[i * channels + ch];
+         output[i * channels + ch] = gain && isfinite(sample) ? sample * gain : 0.0f;
       }
    }
    if (!valid) {
       for (size_t i = 0; i < frames * channels; i++) {
+         output[i] = 0.0f;
+      }
+   }
+   return valid;
+}
+
+static inline bool rr_voltage_vca(const rr_voltage_signal_t *control, const float *input,
+                                  float *output, size_t frames, unsigned channels) {
+   return rr_voltage_modulate(control, input, output, frames, channels, false);
+}
+
+/* Four-quadrant multiplier (ring modulator): +/-10 V gives +/-unity.
+ * Use rr_voltage_pcm() for a normalized mono modulating audio stream.
+ * 0 V silences, negative voltage reverses polarity. Stereo carrier channels
+ * share the same modulator; no rectification or DC offset is applied.
+ * Streams must already share a clock and frame origin. No stale-buffer
+ * reuse, resampling or allocation occurs here. Same aliasing rules as VCA. */
+static inline bool rr_voltage_ringmod(const rr_voltage_signal_t *modulator, const float *carrier,
+                                      float *output, size_t frames, unsigned channels) {
+   return rr_voltage_modulate(modulator, carrier, output, frames, channels, true);
+}
+
+/* Render a mono virtual voltage signal into normalized PCM. Explicit affine
+ * mapping allows 0/10 V logic to remain unipolar (offset 0, gain 1) or to
+ * become a bipolar square wave (offset -1, gain 2). Offset is in normalized
+ * PCM units, applied after scaling. Invalid input mutes the entire output.
+ * Source samples and output must not overlap except for exact in-place use. */
+static inline bool rr_voltage_render_pcm(const rr_voltage_signal_t *signal, float *output,
+                                         size_t frames, double gain, double offset) {
+   if (!output || frames > SIZE_MAX / sizeof(*output)) {
+      return false;
+   }
+   bool valid = isfinite(gain) && isfinite(offset) && signal && signal->valid &&
+                (!signal->samples || signal->sample_count >= frames);
+   for (size_t i = 0; valid && i < frames; i++) {
+      double volts;
+      valid = rr_voltage_read(signal, i, &volts);
+      if (!valid) {
+         break;
+      }
+      const double value = (volts / RR_VOLTAGE_HIGH) * gain + offset;
+      if (!isfinite(value)) {
+         valid = false;
+         break;
+      }
+      output[i] = value < -1.0 ? -1.0f : value > 1.0 ? 1.0f : (float)value;
+   }
+   if (!valid) {
+      for (size_t i = 0; i < frames; i++) {
          output[i] = 0.0f;
       }
    }

@@ -50,8 +50,51 @@ static void test_voltage(void) {
    assert(rr_voltage_vca(&wires[1].signal, pcm, out, 4, 2));
    assert(out[0] == .25f && out[1] == -.25f);
 }
+static void test_ringmod(void) {
+   const float carrier[] = {1.f, -.5f, .5f, -.5f, .25f, -.25f, -.75f, .75f};
+   const float mod[] = {-1.f, -.5f, 0.f, 1.f};
+   rr_voltage_signal_t m = rr_voltage_pcm(mod, 4);
+   float out[8];
+   assert(rr_voltage_ringmod(&m, carrier, out, 4, 2));
+   const float expected[] = {-1.f, .5f, -.25f, .25f, 0.f, 0.f, -.75f, .75f};
+   for (unsigned i = 0; i < 8; i++) {
+      assert(out[i] == expected[i]);
+   }
+   /* True ring modulation, not an envelope follower: a negative carrier
+    * times a negative modulator yields positive PCM. */
+   m = rr_voltage_constant(true, -20.);
+   assert(rr_voltage_ringmod(&m, carrier, out, 4, 2));
+   assert(out[0] == -1.f && out[1] == .5f);
+   assert(rr_voltage_vca(&m, carrier, out, 4, 2));
+   for (unsigned i = 0; i < 8; i++) {
+      assert(out[i] == 0.f);
+   }
+   const float invalid[] = {1.f, NAN, 1.f, 1.f};
+   m = rr_voltage_pcm(invalid, 4);
+   assert(!rr_voltage_ringmod(&m, carrier, out, 4, 2));
+   for (unsigned i = 0; i < 8; i++) {
+      assert(out[i] == 0.f);
+   }
+   m = rr_voltage_pcm(mod, 3);
+   assert(!rr_voltage_ringmod(&m, carrier, out, 4, 2));
+   m = rr_voltage_pcm(mod, 4);
+   assert(rr_voltage_render_pcm(&m, out, 4, 1., 0.));
+   for (unsigned i = 0; i < 4; i++) {
+      assert(out[i] == mod[i]);
+   }
+   const float gate[] = {0.f, 10.f, 10.f, 0.f};
+   m = rr_voltage_samples(gate, 4, 1.);
+   assert(rr_voltage_render_pcm(&m, out, 4, 2., -1.));
+   assert(out[0] == -1.f && out[1] == 1.f && out[2] == 1.f && out[3] == -1.f);
+   m = rr_voltage_boolean(false, false);
+   assert(!rr_voltage_render_pcm(&m, out, 4, 2., -1.));
+   for (unsigned i = 0; i < 4; i++) {
+      assert(out[i] == 0.f);
+   }
+}
 int main(void) {
    test_voltage();
+   test_ringmod();
    const bool expected[7][4] = {{0, 0, 0, 1}, {0, 1, 1, 1}, {0, 1, 1, 0}, {1, 0, 0, 0}, {1, 1, 1, 0}, {1, 0, 0, 0}, {1, 0, 0, 1}};
    for (int k = 0; k < 7; k++) {
       rr_gate_kind_t parsed;
