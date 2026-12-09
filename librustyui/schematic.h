@@ -18,6 +18,10 @@ typedef struct {
    const char *symbol_ref;
    const rrui_schematic_pin_t *pins;
    size_t pin_count;
+   /* Optional plugin-authored CAD path in normalized 0..1 symbol space.
+    * Never evaluated as script; copied into the viewer snapshot. */
+   const rrui_path_command_t *path;
+   size_t path_count;
 } rrui_schematic_spec_t;
 const rrui_schematic_symbol_t *rrui_schematic_symbol_find(const char *ref);
 bool rrui_schematic_anchor_parse(const char *notation, rrui_pin_side_t *side, double *offset);
@@ -29,4 +33,6 @@ bool rrui_schematic_pin_resolve(const rrui_schematic_spec_t *spec, unsigned sock
  * are emitted separately so backends can choose stroke/fill treatment. */
 bool rrui_schematic_symbol_path(const char *ref, rrui_shape_bounds_t bounds,
    bool markings, rrui_path_fn emit, void *user);
+bool rrui_schematic_spec_path(const rrui_schematic_spec_t *spec,
+   rrui_shape_bounds_t bounds,bool markings,rrui_path_fn emit,void *user);
 #endif

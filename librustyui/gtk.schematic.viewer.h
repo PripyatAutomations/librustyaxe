@@ -43,6 +43,7 @@ static inline void rrui_schematic_viewer_clear_graph(rrui_schematic_viewer_t *v)
       g_free((gpointer)n->sockets);
       g_free((gpointer)v->specs[i].symbol_ref);
       g_free((gpointer)v->specs[i].pins);
+      g_free((gpointer)v->specs[i].path);
    }
    for (size_t i=0;i<v->edge_count;i++) {
       g_free((gpointer)v->edges[i].net_id);
@@ -373,6 +374,11 @@ static inline bool rrui_schematic_viewer_update_if_same(rrui_schematic_viewer_t 
       if (pins!=dst->spec->pin_count) return false;
       if (pins && memcmp(src->schematic->pins,dst->spec->pins,
           pins*sizeof(*src->schematic->pins))) return false;
+      size_t paths=src->schematic && src->schematic->path &&
+         src->schematic->path_count<=512?src->schematic->path_count:0;
+      if (paths!=dst->spec->path_count) return false;
+      if (paths && memcmp(src->schematic->path,dst->spec->path,
+          paths*sizeof(*src->schematic->path))) return false;
       for (size_t k=0;k<ports;k++) {
          unsigned id=src->ports&&src->port_count&&src->ports[k].socket_id?
             src->ports[k].socket_id:(unsigned)(k+1);
@@ -508,6 +514,12 @@ static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
             v->specs[k].pin_count=n->schematic->pin_count;
             v->specs[k].pins=g_memdup2(n->schematic->pins,
                n->schematic->pin_count*sizeof(*n->schematic->pins));
+         }
+         if (n->schematic->path && n->schematic->path_count<=512 &&
+             n->schematic->path_count) {
+            v->specs[k].path_count=n->schematic->path_count;
+            v->specs[k].path=g_memdup2(n->schematic->path,
+               n->schematic->path_count*sizeof(*n->schematic->path));
          }
       } else {
          v->specs[k].symbol_ref=g_strdup(rrui_schematic_viewer_symbol(n->shape));

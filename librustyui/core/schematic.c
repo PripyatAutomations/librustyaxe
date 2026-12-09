@@ -146,3 +146,50 @@ bool rrui_schematic_symbol_path(const char *ref, rrui_shape_bounds_t b,
 #undef LINE
    return true;
 }
+
+/* Interpret plugin line-art as pure bounded geometry; reject malformed
+ * commands before emitting any partial path into a renderer. The host may
+ * supply paths from plugins or RustyScript, but this API never runs them. */
+bool rrui_schematic_spec_path(const rrui_schematic_spec_t *spec,
+    rrui_shape_bounds_t b,bool markings,rrui_path_fn emit,void *user) {
+   if (!spec || !spec->path || !spec->path_count) {
+      return rrui_schematic_symbol_path(spec?spec->symbol_ref:NULL,b,markings,emit,user);
+   }
+   if (!emit || spec->path_count>512 || !isfinite(b.x) || !isfinite(b.y) ||
+       !isfinite(b.w) || !isfinite(b.h) || b.w<=0. || b.h<=0. ||
+       !isfinite(b.x+b.w) || !isfinite(b.y+b.h)) return false;
+   for (size_t i=0;i<spec->path_count;i++) {
+      const rrui_path_command_t *p=&spec->path[i];
+      if (p->kind>RRUI_PATH_CLOSE) return false;
+      unsigned pairs=0;
+      if (p->kind==RRUI_PATH_MOVE || p->kind==RRUI_PATH_LINE) pairs=1;
+      else if (p->kind==RRUI_PATH_CUBIC) pairs=3;
+      else if (p->kind==RRUI_PATH_ARC) pairs=2;
+      const double xy[]={p->x1,p->y1,p->x2,p->y2,p->x3,p->y3};
+      for (unsigned j=0;j<pairs*2;j++) {
+         if (!isfinite(xy[j]) || xy[j]<0. || xy[j]>1.) return false;
+      }
+      if (p->kind==RRUI_PATH_ARC &&
+          (!isfinite(p->x3) || !isfinite(p->y3) ||
+           p->x2<=0. || p->y2<=0.)) return false;
+   }
+   if (markings) return true;
+   for (size_t i=0;i<spec->path_count;i++) {
+      rrui_path_command_t p=spec->path[i];
+      if (p.kind!=RRUI_PATH_CLOSE) {
+         p.x1=b.x+p.x1*b.w;
+         p.y1=b.y+p.y1*b.h;
+         if (p.kind==RRUI_PATH_CUBIC) {
+            p.x2=b.x+p.x2*b.w;
+            p.y2=b.y+p.y2*b.h;
+            p.x3=b.x+p.x3*b.w;
+            p.y3=b.y+p.y3*b.h;
+         } else if (p.kind==RRUI_PATH_ARC) {
+            p.x2*=b.w;
+            p.y2*=b.h;
+         }
+      }
+      emit(&p,user);
+   }
+   return true;
+}
