@@ -2110,7 +2110,7 @@ static void foreach_cleanup(eval_t *e, variable_t *saved) {
 static bool statement(eval_t *e) {
    if (keyword(e, "break")) {
       if (!e->loop_depth && !e->switch_depth) {
-         rrs_vm_raise(e->vm, "break outside loop or switch");
+         rrs_vm_raise(e->vm, "break outside while loop or switch");
          return false;
       }
       e->flow = RRS_FLOW_BREAK;
