@@ -48,7 +48,7 @@ PTT checks. Neither creation nor display grants transmit permission.
 
 ## Existing RustyRig GTK adapter
 
-`rustyrig-fw/rrclient/gtk/gtk.graph.c` currently translates RustyUI's
+`rustyrig-client/rrclient/gtk/gtk.graph.c` currently translates RustyUI's
 backend-neutral paths, label/pin layouts, and signal colors into Cairo/Pango.
 It is shared by Client Routing and Srv Routing. The GTK context-sensitive
 legend uses the same shared definitions. Wire curves and hit testing use
@@ -72,6 +72,74 @@ renderer rather than painted in duplicated patchbay drawing code.
 
 The legacy Rackbay face is intentionally a **different style** (recessed
 metal sockets), but shares socket coordinates, types, and routing semantics.
+
+## Schematic view, stable sockets and plugin symbols
+
+The schematic is an alternate **presentation of the same authoritative graph**,
+not a second connection editor. The shared implementation is in
+`gtk.schematic.viewer.h`, `gtk.schematic.h`, `schematic.h`, and
+`gtk.schematic.storage.h`.
+
+* The host passes a graph snapshot to `rrui_gtk_schematic_viewer_widget_new`
+  to embed it in a tab or `rrui_gtk_schematic_viewer_open_ex` to open a window.
+  Both use the same viewer. A prepared snapshot can be constructed with
+  `rrui_schematic_viewer_refresh` and displayed later using
+  `rrui_gtk_schematic_viewer_window_from_snapshot`, avoiding GTK window
+  creation inside a canvas draw callback.
+* A `rr_gtk_graph_port_t.socket_id` is its **stable, module-local ID**;
+  zero denotes a legacy port whose array index is the provisional fallback.
+  Port captions and array indices are not stable identities. A schematic net
+  is identified by the source block ID **and source socket ID**, never by
+  matching a caption.
+* An optional `rr_gtk_graph_node_t.schematic` points to a
+  `rrui_schematic_spec_t`. Its `symbol_ref` is a namespaced identifier,
+  `pins` declare terminal positions (`W:25`, `E:50`, etc.), and optional
+  `path` contains normalized CAD drawing commands. The shared viewer **copies**
+  these arrays before retaining the graph. Invalid path commands are rejected
+  and the renderer falls back to a box.
+* A paired trunk is shown by **labeled peer references**, not a fabricated
+  electrical cable. If the host has not provided a destination page, the
+  display uses the stable peer ID rather than guessing its location.
+* The layout is local presentation state. Position and quarter-turn rotation
+  are stored by `rrui_schematic_storage_t` using a host-provided get/set
+  adapter. Layout drag changes are persisted once on release, not per mouse
+  event. Ctrl+Z and Ctrl+Shift+Z operate on schematic history without changing
+  the executable graph. During movement the vector preview suppresses
+  expensive cable routing and redraws the final maze routes on release.
+* `rrui_schematic_viewer_refresh` preserves positions and rotations by stable
+  block ID across topology changes. An unchanged topology retains its layout
+  undo history; a changed node set starts a fresh history.
+* The renderer draws CAD-style line art and can export SVG. A separately
+  toggled 20-unit alignment grid does not alter snap-to-grid behavior.
+
+For a plugin-defined symbol:
+
+```c
+static const rrui_schematic_pin_t pins[] = {
+   {.socket_id=7, .side=RRUI_PIN_LEFT, .offset=.25},
+   {.socket_id=8, .side=RRUI_PIN_RIGHT, .offset=.75}
+};
+static const rrui_path_command_t outline[] = {
+   {.kind=RRUI_PATH_MOVE, .x1=0., .y1=.5},
+   {.kind=RRUI_PATH_LINE, .x1=.5, .y1=0.},
+   {.kind=RRUI_PATH_LINE, .x1=1., .y1=.5},
+   {.kind=RRUI_PATH_CLOSE}
+};
+static const rrui_schematic_spec_t schematic = {
+   .symbol_ref="example:my-effect",
+   .pins=pins, .pin_count=2,
+   .path=outline, .path_count=4
+};
+/* Assign node.schematic=&schematic; and port.socket_id=7/8 in the adapter. */
+```
+
+The plugin provides declarative geometry only; rendering does not run
+RustyScript or mutate PTT/PCM/serial connections. The host still validates
+actual graph edits and permissions independently.
+
+GTK schematic checks run in the `gtk-patchbay-renderer.yml` workflow. The
+standalone runtime regression exercises terminal rotation, stable sockets,
+layout refresh, persistence, CAD paths and paired trunk references.
 
 ## Help and page semantics
 
