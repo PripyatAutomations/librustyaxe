@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+#include <librustyui/patchbay.wire.h>
+#include <assert.h>
+#include <stdio.h>
+static void check(rrui_wire_route_t r,rrui_wire_point_t a,rrui_wire_point_t b,
+                  const rrui_wire_obstacle_t *o,unsigned n) {
+   assert(r.count>=2);
+   assert(r.p[0].x==a.x && r.p[0].y==a.y);
+   assert(r.p[r.count-1].x==b.x && r.p[r.count-1].y==b.y);
+   assert(rrui_wire_route_clear(&r,o,n));
+}
+int main(void) {
+   rrui_wire_point_t a={10,50},b={210,50};
+   rrui_wire_obstacle_t wall[]={{80,0,120,100},{140,80,180,150}};
+   rrui_wire_route_t r=rrui_wire_maze(a,RRUI_WIRE_EAST,b,RRUI_WIRE_WEST,wall,2,10,20,0,0,10000);
+   check(r,a,b,wall,2);
+   assert(r.count>=6);
+   assert(r.p[1].x>a.x && r.p[1].y==a.y);
+   assert(r.p[r.count-2].x<b.x && r.p[r.count-2].y==b.y);
+   rrui_wire_point_t c={50,10},d={50,210};
+   r=rrui_wire_maze(c,RRUI_WIRE_SOUTH,d,RRUI_WIRE_NORTH,NULL,0,10,20,0,0,10000);
+   check(r,c,d,NULL,0);
+   assert(r.count==2);
+   assert(rrui_wire_route_distance(&r,55,100)==5.);
+   r=rrui_wire_maze(a,RRUI_WIRE_EAST,b,RRUI_WIRE_WEST,wall,2,10,20,0,0,1);
+   assert(!r.count);
+   rrui_wire_obstacle_t blocked={15,40,35,60};
+   r=rrui_wire_maze(a,RRUI_WIRE_EAST,b,RRUI_WIRE_WEST,&blocked,1,10,20,0,0,10000);
+   assert(!r.count);
+   puts("patchbay wire maze: PASS");
+   return 0;
+}

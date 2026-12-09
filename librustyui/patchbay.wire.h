@@ -4,6 +4,7 @@
 #ifndef RRUI_PATCHBAY_WIRE_H
 #define RRUI_PATCHBAY_WIRE_H
 #include <math.h>
+#include <stddef.h>
 #include <librustyui/patchbay.style.h>
 static inline void rr_patchbay_wire_controls(double x0, double y0, double x1, double y1, double sag,
                                               double *cx, double *cy0, double *cy1) {
@@ -44,7 +45,9 @@ typedef enum {
    RRUI_WIRE_AUTO, RRUI_WIRE_CURVED, RRUI_WIRE_ROUTED
 } rrui_wire_style_t;
 typedef struct { double x, y; } rrui_wire_point_t;
-typedef struct { rrui_wire_point_t p[6]; unsigned count; } rrui_wire_route_t;
+#define RRUI_WIRE_MAX_POINTS 128
+typedef struct { rrui_wire_point_t p[RRUI_WIRE_MAX_POINTS]; unsigned count; } rrui_wire_route_t;
+typedef enum { RRUI_WIRE_EAST, RRUI_WIRE_SOUTH, RRUI_WIRE_WEST, RRUI_WIRE_NORTH } rrui_wire_direction_t;
 static inline rrui_wire_route_t rrui_wire_route(rrui_wire_style_t style,
     double x0, double y0, double x1, double y1, int sd, int td,
     double bottom, double lane) {
@@ -119,6 +122,16 @@ static inline int rrui_wire_curve_clear(double x0,double y0,double x1,double y1,
    }
    return 1;
 }
+/* Coordinate-compressed orthogonal A*. The caller supplies expanded
+ * obstacles, outward terminal directions and a finite search budget.
+ * Returns an empty route on failure; never changes signal topology.
+ * min_x/min_y bound the drawable canvas; use negative values for a
+ * schematic sheet with an arbitrary coordinate origin. */
+rrui_wire_route_t rrui_wire_maze(rrui_wire_point_t start, rrui_wire_direction_t source,
+    rrui_wire_point_t end, rrui_wire_direction_t target,
+    const rrui_wire_obstacle_t *boxes, unsigned count,
+    double lead, double bend_cost, double min_x, double min_y,
+    unsigned budget);
 /* Bounded corridor search: consider upper/lower obstacle boundaries
  * and endpoint-facing vertical lanes. Pick the shortest clear route.
  * No graph edits, heap allocation or routing state are needed. */

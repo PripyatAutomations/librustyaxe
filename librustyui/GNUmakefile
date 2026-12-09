@@ -23,7 +23,7 @@ ifeq ($(shell $(PKG_CONFIG) --exists $(DEPS) && echo yes),)
 $(error RustyUI TUI requires development packages: $(DEPS))
 endif
 endif
-CORE_SOURCES := core/action.c core/action.script.c core/action.patchbay.c core/groups.c core/tree.c core/layout.c core/shape.c core/patchbay.c core/patchbay.history.c core/patchbay.group.c core/patchbay.blocks.c core/patchbay.trunk.c core/canvas.c core/form.c core/workspace.c core/theme.c core/confirm.c
+CORE_SOURCES := core/action.c core/action.script.c core/action.patchbay.c core/groups.c core/tree.c core/layout.c core/shape.c core/patchbay.c core/patchbay.history.c core/patchbay.group.c core/patchbay.blocks.c core/patchbay.trunk.c core/patchbay.wire.c core/canvas.c core/form.c core/workspace.c core/theme.c core/confirm.c
 CURSES_SOURCES := tui/theme.palette.c tui/backend.curses.c tui/form.c tui/canvas.c tui/tui.c tui/tui.completion.c tui/tui.keys.c tui/tui.theme.c tui/tui.window.c vendor/libtermkey/termkey.c vendor/libtermkey/driver-csi.c vendor/libtermkey/driver-ti.c
 OBJECTS := $(addprefix $(BUILD_DIR)/,$(CORE_SOURCES:.c=.o))
 CURSES_OBJECTS := $(addprefix $(BUILD_DIR)/,$(CURSES_SOURCES:.c=.o))
@@ -39,7 +39,7 @@ CURSES_SONAME := librustyui-curses.so.$(SOVERSION)
 CURSES_PC := $(BUILD_DIR)/librustyui-curses.pc
 UI_CFLAGS := -std=gnu2x -I$(REPO_ROOT) -I$(REPO_ROOT)/rustyscript -I$(CURDIR)/vendor/libtermkey -I$(AXE_BUILD_DIR)/include -I$(AXE_BUILD_DIR)/generated $(shell $(PKG_CONFIG) --cflags $(DEPS))
 UI_LIBS := -L$(SCRIPT_BUILD_DIR) -lrustyscript -L$(AXE_BUILD_DIR) -lrustyaxe $(shell $(PKG_CONFIG) --libs glib-2.0 gio-2.0) -lbsd -pthread -lm
-TESTS := $(addprefix $(BUILD_DIR)/,test_layout test_form test_workspace test_canvas test_shape test_patchbay test_patchbay_history test_action test_action_patchbay test_patchbay_group test_patchbay_blocks test_patchbay_arrange test_patchbay_style test_patchbay_trunk test_tree test_groups test_confirm)
+TESTS := $(addprefix $(BUILD_DIR)/,test_layout test_form test_workspace test_canvas test_shape test_patchbay test_patchbay_history test_action test_action_patchbay test_patchbay_group test_patchbay_blocks test_patchbay_arrange test_patchbay_style test_patchbay_wire test_patchbay_trunk test_tree test_groups test_confirm)
 ifeq ($(WITH_CURSES),true)
 TESTS += $(addprefix $(BUILD_DIR)/,test_mirc test_completion_labels test_input)
 TEST_BACKEND := -lrustyui-curses
