@@ -10,6 +10,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <termios.h>
+#include <fcntl.h>
 #include <locale.h>
 #include <ncurses.h>
 static SCREEN *screen;
@@ -17,6 +18,19 @@ static char *saved_term;
 static bool term_promoted;
 static struct termios shell_termios;
 static bool shell_termios_valid;
+
+void rrui_render_restore_shell(void) {
+   if (!shell_termios_valid) return;
+   /* stdin can be redirected or closed during shutdown. Prefer the original
+    * descriptor, then the controlling tty if it is still accessible. */
+   if (tcsetattr(STDIN_FILENO,TCSANOW,&shell_termios)==0) return;
+   int tty=open("/dev/tty",O_RDWR|O_NOCTTY);
+   if (tty>=0) {
+      (void)tcsetattr(tty,TCSANOW,&shell_termios);
+      close(tty);
+   }
+}
+
 static GHashTable *pairs;
 static int next_pair = 1, fg = -1, bg = -1;
 static attr_t attrs;
@@ -388,9 +402,7 @@ bool rrui_render_init(void) {
    if (!screen) {
       g_free(original);
       g_free(original_ct);
-      if (shell_termios_valid) {
-         tcsetattr(STDIN_FILENO, TCSANOW, &shell_termios);
-      }
+      rrui_render_restore_shell();
       shell_termios_valid = false;
       return false;
    }
@@ -496,10 +508,9 @@ void rrui_render_fini(void) {
       g_clear_pointer(&saved_term, g_free);
       term_promoted = false;
    }
-   if (shell_termios_valid) {
-      tcsetattr(STDIN_FILENO, TCSANOW, &shell_termios);
-   }
-   shell_termios_valid = false;
+   rrui_render_restore_shell();
+   /* Keep the original shell snapshot available to tui's atexit safety
+    * net even if a later shutdown callback corrupts termios again. */
    if (pairs) {
       g_hash_table_destroy(pairs);
       pairs = NULL;
