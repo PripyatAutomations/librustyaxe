@@ -2357,8 +2357,9 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                   cairo_arc(cr, n->x + 33., y - 3., 2.8, 0, 2. * G_PI);
                   cairo_fill(cr);
                   if (n->notch_tracks[i].hz > 0.)
-                     g_snprintf(status, sizeof(status), "%u %-3s %4.0f Hz %-4s",
-                                i + 1, kind, n->notch_tracks[i].hz, state);
+                     g_snprintf(status, sizeof(status), "%u %-3s %4.0f <%.0f> Hz %-4s",
+                                i + 1, kind, n->notch_tracks[i].hz,
+                                n->notch_tracks[i].width_hz, state);
                   else
                      g_snprintf(status, sizeof(status), "%u ---  ---- Hz FREE", i + 1);
                   cairo_set_source_rgb(cr, .86, .9, .93);
