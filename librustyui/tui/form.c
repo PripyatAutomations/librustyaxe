@@ -903,6 +903,14 @@ static void digit_click(rrui_form_t *f, hit_t h, int column) {
    }
 }
 bool rrui_tui_key(TermKey *tk, const TermKeyKey *key) {
+   /* Ctrl+C belongs to the hosting application (exit confirmation), even
+    * while a RustyUI form is focused. Otherwise forms consume this key
+    * before the host's input dispatcher can ask for confirmation. */
+   if (key && key->type == TERMKEY_TYPE_UNICODE &&
+       (key->modifiers & TERMKEY_KEYMOD_CTRL) &&
+       (key->code.codepoint == 'c' || key->code.codepoint == 'C' ||
+        key->code.codepoint == 3))
+      return false;
    tab_form_t *tab = !active ? tab_find(tui_active_window()) : NULL;
    if (tab) {
       if (key->modifiers & TERMKEY_KEYMOD_ALT) {
