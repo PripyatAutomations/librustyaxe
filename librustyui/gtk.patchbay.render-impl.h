@@ -1233,12 +1233,17 @@ gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes, guint count, double 
       if (!node->hidden) {
          const double height = rr_gtk_graph_node_height(node);
          if (x >= node->x && x <= node->x + RR_GTK_GRAPH_NODE_W && y >= node->y && y <= node->y + height) {
-            cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_A8, 1, 1);
-            cairo_t *cr = cairo_create(surface);
-            graph_node_body_path(cr, node);
-            const gboolean inside = cairo_in_fill(cr, x, y);
-            cairo_destroy(cr);
-            cairo_surface_destroy(surface);
+            /* Most patchbay blocks are rectangles. Avoid allocating a Cairo
+             * surface and context on every pointer-motion hit test. */
+            gboolean inside = node->shape == RR_GTK_GRAPH_SHAPE_RECT;
+            if (!inside) {
+               cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_A8, 1, 1);
+               cairo_t *cr = cairo_create(surface);
+               graph_node_body_path(cr, node);
+               inside = cairo_in_fill(cr, x, y);
+               cairo_destroy(cr);
+               cairo_surface_destroy(surface);
+            }
             if (inside) {
                *hit = (rr_gtk_graph_hit_t){.node = i};
                return TRUE;
@@ -1385,6 +1390,25 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    double bottom = MAX(a->y+rr_gtk_graph_node_height(a),b->y+rr_gtk_graph_node_height(b));
    rrui_wire_style_t style=rr_gtk_graph_wire_style(rr_gtk_graph_rackbay_style());
    if (style == RRUI_WIRE_CURVED) return empty;
+   /* Adjacent, facing sockets with a clear horizontal corridor need no
+    * maze, heap allocation or cache-key construction. Their normal cubic
+    * is both shorter and visually stable when the blocks are dragged.
+    * Keep this restricted to near-horizontal links so sagging or crossing
+    * paths still get obstacle routing as usual. */
+   if (style == RRUI_WIRE_AUTO && sd == 1 && td == -1 &&
+       x1 > x0 && fabs(y1-y0) < 1. && x1-x0 < 220.) {
+      gboolean clear = TRUE;
+      for (guint j=0; j<count; j++) {
+         if (j==e->from || j==e->to || nodes[j].hidden || nodes[j].ports_only) continue;
+         const rr_gtk_graph_node_t *n=&nodes[j];
+         if (n->x-10. < x1 && n->x+RR_GTK_GRAPH_NODE_W+10. > x0 &&
+             n->y-10. < y0 && n->y+rr_gtk_graph_node_height(n)+10. > y0) {
+            clear = FALSE;
+            break;
+         }
+      }
+      if (clear && graph_wire_sag == 0.) return empty;
+   }
    rrui_wire_obstacle_t *boxes=g_new(rrui_wire_obstacle_t,count);
    unsigned used=0;
    for (guint j=0;j<count;j++) {
