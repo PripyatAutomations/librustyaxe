@@ -55,8 +55,12 @@ $(BUILD_DIR)/test_controls.o: test_controls.c ../gtk.patchbay.controls.h ../patc
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(GTK_CFLAGS) $(CFLAGS) -fPIC -c $< -o $@
 
-check: $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(BUILD_DIR)/test_editor.o $(BUILD_DIR)/test_controls.o
-	@echo "RustyUI GTK renderer and embeddable editor compile independently of RustyRig"
+$(BUILD_DIR)/test_schematic: test_schematic.c $(REAL_LIB)
+	$(CC) $(CPPFLAGS) $(GTK_CFLAGS) $(CFLAGS) -o $@ $< -L$(BUILD_DIR) $(GTK_LIBS) -lrustyui-gtk
+
+check: $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(BUILD_DIR)/test_editor.o $(BUILD_DIR)/test_controls.o $(BUILD_DIR)/test_schematic
+	@LD_LIBRARY_PATH="$(abspath $(BUILD_DIR)):$(abspath $(UI_BUILD_DIR)):$LD_LIBRARY_PATH" $(BUILD_DIR)/test_schematic
+	@echo "RustyUI GTK renderer, schematic and embeddable editor verified independently of RustyRig"
 
 install: all
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
