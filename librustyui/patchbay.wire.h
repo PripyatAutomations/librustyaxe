@@ -71,6 +71,85 @@ static inline rrui_wire_route_t rrui_wire_route(rrui_wire_style_t style,
    r.p[r.count++] = (rrui_wire_point_t){x1,y1};
    return r;
 }
+/* Orthogonal clearance test. Rectangles are already expanded by the
+ * caller to allow for stroke width and rounded corners. Touching a
+ * clearance boundary is legal. */
+typedef struct { double left, top, right, bottom; } rrui_wire_obstacle_t;
+static inline int rrui_wire_segment_clear(rrui_wire_point_t a, rrui_wire_point_t b,
+    const rrui_wire_obstacle_t *boxes, unsigned count) {
+   for (unsigned i = 0; i < count; i++) {
+      const rrui_wire_obstacle_t *o = &boxes[i];
+      if (a.x == b.x) {
+         if (a.x > o->left && a.x < o->right &&
+             fmax(a.y,b.y) > o->top && fmin(a.y,b.y) < o->bottom)
+            return 0;
+      } else if (a.y == b.y) {
+         if (a.y > o->top && a.y < o->bottom &&
+             fmax(a.x,b.x) > o->left && fmin(a.x,b.x) < o->right)
+            return 0;
+      } else {
+         return 0;
+      }
+   }
+   return 1;
+}
+static inline int rrui_wire_route_clear(const rrui_wire_route_t *r,
+    const rrui_wire_obstacle_t *boxes, unsigned count) {
+   for (unsigned i = 1; i < r->count; i++) {
+      if (!rrui_wire_segment_clear(r->p[i-1],r->p[i],boxes,count))
+         return 0;
+   }
+   return r->count > 1;
+}
+/* Test the ordinary curve as a polyline against expanded rectangles.
+ * This is deliberately conservative near corners. */
+static inline int rrui_wire_curve_clear(double x0,double y0,double x1,double y1,
+    double sag,const rrui_wire_obstacle_t *boxes,unsigned count) {
+   double px=x0,py=y0;
+   for (unsigned i=1;i<=32;i++) {
+      double x,y;
+      rr_patchbay_wire_point(x0,y0,x1,y1,sag,i/32.,&x,&y);
+      for (unsigned j=0;j<count;j++) {
+         const rrui_wire_obstacle_t *o=&boxes[j];
+         if (fmax(px,x)>o->left && fmin(px,x)<o->right &&
+             fmax(py,y)>o->top && fmin(py,y)<o->bottom)
+            return 0;
+      }
+      px=x;py=y;
+   }
+   return 1;
+}
+/* Bounded corridor search: consider upper/lower obstacle boundaries
+ * and endpoint-facing vertical lanes. Pick the shortest clear route.
+ * No graph edits, heap allocation or routing state are needed. */
+static inline rrui_wire_route_t rrui_wire_avoid(rrui_wire_route_t initial,
+    double x0,double y0,double x1,double y1,int sd,int td,double lane,
+    const rrui_wire_obstacle_t *boxes,unsigned count) {
+   if (rrui_wire_route_clear(&initial,boxes,count)) return initial;
+   rrui_wire_route_t best={0};
+   double cost=HUGE_VAL;
+   double lead=12.+fabs(lane);
+   double a=x0+sd*lead,b=x1+td*lead;
+   for (unsigned k=0;k<2*count+2;k++) {
+      double y;
+      if (k==0) y=fmin(y0,y1)-lead;
+      else if (k==1) y=fmax(y0,y1)+lead;
+      else {
+         const rrui_wire_obstacle_t *o=&boxes[(k-2)/2];
+         y=(k%2)?o->bottom+lead:o->top-lead;
+      }
+      if (y<0.) continue;
+      rrui_wire_route_t candidate={.p={{x0,y0},{a,y0},{a,y},{b,y},{b,y1},{x1,y1}},.count=6};
+      if (!rrui_wire_route_clear(&candidate,boxes,count)) continue;
+      double length=2.*lead+fabs(y-y0)+fabs(b-a)+fabs(y-y1);
+      if (length<cost) {
+         best=candidate;
+         cost=length;
+      }
+   }
+   if (best.count) return best;
+   return initial;
+}
 static inline double rrui_wire_route_distance(const rrui_wire_route_t *r, double x, double y) {
    double best = HUGE_VAL;
    for (unsigned i = 1; i < r->count; i++) {
