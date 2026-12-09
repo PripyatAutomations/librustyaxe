@@ -53,10 +53,14 @@ static inline rrui_wire_route_t rrui_wire_route(rrui_wire_style_t style,
     double bottom, double lane) {
    rrui_wire_route_t r = {0};
    const double gap = (x1 - x0) * sd;
-   const int facing = sd == -td && gap >= 28.;
+   const int opposed = sd == -td && gap >= 0.;
+   /* Closely spaced, facing sockets have no room for the regular
+    * orthogonal stems. Use the compact cubic bridge instead of routing
+    * a cable all the way below both blocks and back up. */
    if (style == RRUI_WIRE_CURVED ||
-       (style == RRUI_WIRE_AUTO && facing && gap > 220.))
+       (style == RRUI_WIRE_AUTO && opposed && (gap < 28. || gap > 220.)))
       return r;
+   const int facing = opposed && gap >= 28.;
    r.p[r.count++] = (rrui_wire_point_t){x0,y0};
    if (facing) {
       double mid = x0 + sd * fmax(12., fmin(gap - 12., gap * .5 + lane));
