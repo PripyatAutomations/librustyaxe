@@ -25,6 +25,10 @@ rr_control_graph_t *rr_control_graph_new(void);
 rr_control_graph_t *rr_control_graph_copy(const rr_control_graph_t *source);
 void rr_control_graph_free(rr_control_graph_t *g);
 bool rr_control_graph_source_add(rr_control_graph_t *g, const char *name);
+/* Explicit voltage producers opt in here; never reinterpret a raw number
+ * carrying Hz/dB or infer permission from a voltage. Legacy Boolean sources
+ * use the same backing voltage (0/10 V). */
+bool rr_control_graph_source_set_voltage(rr_control_graph_t *g, const char *name, bool valid, double volts);
 bool rr_control_graph_source_set(rr_control_graph_t *g, const char *name, bool valid, bool high);
 bool rr_control_graph_source_remove(rr_control_graph_t *g, const char *name);
 bool rr_control_graph_gate_add(rr_control_graph_t *g, const char *name, rr_gate_kind_t kind, unsigned inputs);
@@ -36,5 +40,8 @@ bool rr_control_graph_disconnect(rr_control_graph_t *g, const char *from, const 
 bool rr_control_graph_connect_ports(rr_control_graph_t *g, const char *from, const char *out_port, const char *to, const char *in_port);
 bool rr_control_graph_disconnect_ports(rr_control_graph_t *g, const char *from, const char *out_port, const char *to, const char *in_port);
 bool rr_control_graph_output(rr_control_graph_t *g, const char *name, bool *valid, bool *high);
+/* Return the exact voltage for a source and 0/10 V for a logic gate.
+ * Unknown/stale inputs are invalid, with 0 V returned for safety. */
+bool rr_control_graph_output_voltage(rr_control_graph_t *g, const char *name, bool *valid, double *volts);
 size_t rr_control_graph_wire_count(const rr_control_graph_t *g);
 #endif

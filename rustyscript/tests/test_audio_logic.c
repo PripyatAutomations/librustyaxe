@@ -3,7 +3,55 @@
 #include <assert.h>
 #include <stdio.h>
 #include <math.h>
+static void test_voltage(void) {
+   rr_voltage_signal_t high = rr_voltage_boolean(true, true);
+   rr_voltage_signal_t low = rr_voltage_boolean(true, false);
+   rr_voltage_signal_t invalid = rr_voltage_boolean(false, true);
+   double voltage = -1.;
+   assert(rr_voltage_read(&high, 200, &voltage) && voltage == 10.);
+   assert(rr_voltage_read(&low, 0, &voltage) && voltage == 0.);
+   assert(!rr_voltage_read(&invalid, 0, &voltage) && voltage == 0.);
+   bool logic = false;
+   assert(rr_voltage_logic(6., true, 4., 6., &logic) && logic);
+   assert(rr_voltage_logic(5., true, 4., 6., &logic) && logic);
+   assert(rr_voltage_logic(4., true, 4., 6., &logic) && !logic);
+   assert(rr_voltage_logic(5., true, 4., 6., &logic) && !logic);
+   assert(!rr_voltage_logic(NAN, true, 4., 6., &logic) && !logic);
+
+   const float wave[] = {-1.f, .49f, .5f, 1.f};
+   float scratch[4] = {0};
+   rr_voltage_wire_t wires[] = {{0, high}, {1, low}};
+   rr_voltage_signal_t result;
+   assert(rr_gate_evaluate_voltage_block(RR_GATE_XOR, 2, wires, 2, 5., 4, NULL, &result));
+   assert(!result.samples && result.constant == 10.);
+   wires[1].signal = rr_voltage_pcm(wave, 4);
+   assert(rr_gate_evaluate_voltage_block(RR_GATE_AND, 2, wires, 2, 5., 4, scratch, &result));
+   assert(result.samples == scratch && scratch[0] == 0 && scratch[1] == 0 && scratch[2] == 10 && scratch[3] == 10);
+   float pcm[] = {1.f, -1.f, .5f, -.5f, .25f, -.25f, .75f, -.75f};
+   float out[8];
+   assert(rr_voltage_vca(&result, pcm, out, 4, 2));
+   assert(out[0] == 0 && out[1] == 0 && out[2] == 0 && out[3] == 0);
+   assert(out[4] == pcm[4] && out[5] == pcm[5] && out[6] == pcm[6] && out[7] == pcm[7]);
+   assert(rr_gate_evaluate_voltage_block(RR_GATE_XOR, 2, wires, 2, 5., 4, scratch, &result));
+   assert(scratch[0] == 10 && scratch[1] == 10 && scratch[2] == 0 && scratch[3] == 0);
+   assert(!rr_gate_evaluate_voltage_block(RR_GATE_NOT, 1, NULL, 0, 5., 4, scratch, &result));
+   assert(!result.valid && scratch[0] == 0 && scratch[3] == 0);
+   float bad[] = {1.f, 1.f, NAN, 1.f};
+   wires[1].signal = rr_voltage_pcm(bad, 4);
+   assert(!rr_gate_evaluate_voltage_block(RR_GATE_NAND, 2, wires, 2, 5., 4, scratch, &result));
+   assert(!result.valid && scratch[0] == 0 && scratch[3] == 0);
+   assert(!rr_voltage_vca(&result, pcm, out, 4, 2));
+   for (unsigned i = 0; i < 8; i++) {
+      assert(out[i] == 0);
+   }
+   wires[1].signal = rr_voltage_pcm(wave, 3);
+   assert(!rr_gate_evaluate_voltage_block(RR_GATE_OR, 2, wires, 2, 5., 4, scratch, &result));
+   wires[1].signal = rr_voltage_constant(true, 2.5);
+   assert(rr_voltage_vca(&wires[1].signal, pcm, out, 4, 2));
+   assert(out[0] == .25f && out[1] == -.25f);
+}
 int main(void) {
+   test_voltage();
    const bool expected[7][4] = {{0, 0, 0, 1}, {0, 1, 1, 1}, {0, 1, 1, 0}, {1, 0, 0, 0}, {1, 1, 1, 0}, {1, 0, 0, 0}, {1, 0, 0, 1}};
    for (int k = 0; k < 7; k++) {
       rr_gate_kind_t parsed;

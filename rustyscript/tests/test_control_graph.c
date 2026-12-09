@@ -55,7 +55,29 @@ static void test_named_ports(void) {
    rr_control_graph_free(g);
 }
 
+static void test_voltage_graph(void) {
+   rr_control_graph_t *g = rr_control_graph_new();
+   assert(g && rr_control_graph_source_add(g, "cv"));
+   assert(rr_control_graph_source_add(g, "constant"));
+   assert(rr_control_graph_gate_add(g, "gate", RR_GATE_AND, 2));
+   assert(rr_control_graph_connect(g, "cv", "gate", 0));
+   assert(rr_control_graph_connect(g, "constant", "gate", 1));
+   assert(rr_control_graph_source_set(g, "constant", true, true));
+   assert(rr_control_graph_source_set_voltage(g, "cv", true, 4.99));
+   bool valid, high;
+   double voltage;
+   assert(rr_control_graph_output_voltage(g, "constant", &valid, &voltage) && valid && voltage == 10.);
+   assert(rr_control_graph_output_voltage(g, "cv", &valid, &voltage) && valid && voltage == 4.99);
+   assert(rr_control_graph_output(g, "gate", &valid, &high) && valid && !high);
+   assert(rr_control_graph_source_set_voltage(g, "cv", true, 5.));
+   assert(rr_control_graph_output_voltage(g, "gate", &valid, &voltage) && valid && voltage == 10.);
+   assert(rr_control_graph_source_set_voltage(g, "cv", true, NAN));
+   assert(rr_control_graph_output_voltage(g, "gate", &valid, &voltage) && !valid && voltage == 0.);
+   assert(rr_control_graph_output_voltage(g, "cv", &valid, &voltage) && !valid && voltage == 0.);
+   rr_control_graph_free(g);
+}
 int main(void) {
+   test_voltage_graph();
    test_named_ports();
    test_source_capacity();
    rr_control_graph_t *g = rr_control_graph_new();

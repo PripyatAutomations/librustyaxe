@@ -46,7 +46,8 @@ bool rr_control_graph_port_index(const char *name, bool *output, unsigned *index
 }
 typedef struct {
    char name[RR_CONTROL_NAME_LEN];
-   bool gate, valid, high;
+   bool gate, valid;
+   double volts;
    rr_gate_kind_t kind;
    unsigned inputs;
 } control_node_t;
@@ -101,14 +102,17 @@ bool rr_control_graph_source_add(rr_control_graph_t *g, const char *name) {
    g->n_sources++;
    return true;
 }
-bool rr_control_graph_source_set(rr_control_graph_t *g, const char *name, bool valid, bool high) {
+bool rr_control_graph_source_set_voltage(rr_control_graph_t *g, const char *name, bool valid, double volts) {
    int i = lookup(g, name);
    if (i < 0 || g->nodes[i].gate) {
       return false;
    }
-   g->nodes[i].valid = valid;
-   g->nodes[i].high = valid && high;
+   g->nodes[i].valid = valid && isfinite(volts);
+   g->nodes[i].volts = g->nodes[i].valid ? volts : RR_VOLTAGE_LOW;
    return true;
+}
+bool rr_control_graph_source_set(rr_control_graph_t *g, const char *name, bool valid, bool high) {
+   return rr_control_graph_source_set_voltage(g, name, valid, high ? RR_VOLTAGE_HIGH : RR_VOLTAGE_LOW);
 }
 bool rr_control_graph_gate_add(rr_control_graph_t *g, const char *name, rr_gate_kind_t kind, unsigned inputs) {
    if (!g || !valid_name(name) || lookup(g, name) >= 0 || g->n_gates == RR_CONTROL_MAX_GATES || !kind_inputs(kind, inputs)) {
@@ -137,7 +141,7 @@ bool rr_control_graph_gate_configure(rr_control_graph_t *g, const char *name, rr
    g->nodes[i].kind = kind;
    g->nodes[i].inputs = inputs;
    g->nodes[i].valid = false;
-   g->nodes[i].high = false;
+   g->nodes[i].volts = RR_VOLTAGE_LOW;
    return true;
 }
 static bool reaches_visit(const rr_control_graph_t *g, unsigned at, unsigned target, bool visited[RR_CONTROL_MAX_GATES + RR_CONTROL_MAX_SOURCES]) {
@@ -257,8 +261,7 @@ static bool evaluate(rr_control_graph_t *g, unsigned at, evaluation_t *cache, bo
    control_node_t *n = &g->nodes[at];
    bool value = false, valid = false;
    if (!n->gate) {
-      valid = n->valid;
-      value = valid && n->high;
+      valid = rr_voltage_logic(n->volts, n->valid, RR_VOLTAGE_LOGIC_THRESHOLD, RR_VOLTAGE_LOGIC_THRESHOLD, &value);
    } else {
       rr_gate_wire_t in[RR_CONTROL_MAX_WIRES];
       unsigned count = 0;
@@ -279,7 +282,7 @@ static bool evaluate(rr_control_graph_t *g, unsigned at, evaluation_t *cache, bo
    cache->high[at] = valid && value;
    if (n->gate) {
       n->valid = cache->valid[at];
-      n->high = cache->high[at];
+      n->volts = cache->high[at] ? RR_VOLTAGE_HIGH : RR_VOLTAGE_LOW;
    }
    *high = cache->high[at];
    return valid;
@@ -299,6 +302,26 @@ bool rr_control_graph_output(rr_control_graph_t *g, const char *name, bool *vali
    *valid = evaluate(g, (unsigned)i, &cache, high);
    if (!*valid) {
       *high = false;
+   }
+   return true;
+}
+bool rr_control_graph_output_voltage(rr_control_graph_t *g, const char *name, bool *valid, double *volts) {
+   if (volts) {
+      *volts = RR_VOLTAGE_LOW;
+   }
+   if (valid) {
+      *valid = false;
+   }
+   int index = lookup(g, name);
+   if (index < 0 || !valid || !volts) {
+      return false;
+   }
+   bool high;
+   if (!rr_control_graph_output(g, name, valid, &high)) {
+      return false;
+   }
+   if (*valid) {
+      *volts = g->nodes[index].volts;
    }
    return true;
 }

@@ -194,8 +194,7 @@ fail:
  * except that control.samples must not alias output. */
 static inline bool rr_voltage_vca(const rr_voltage_signal_t *control, const float *input,
                                   float *output, size_t frames, unsigned channels) {
-   if (!output || !channels || channels > SIZE_MAX / sizeof(float) ||
-       frames > SIZE_MAX / channels / sizeof(float)) {
+   if (!output || !channels || frames > SIZE_MAX / sizeof(float) / channels) {
       return false;
    }
    bool valid = input && control && control->valid &&
