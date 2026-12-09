@@ -451,18 +451,18 @@ static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
    }
    return true;
 }
-static inline void rrui_gtk_schematic_viewer_open_ex(GtkWindow *parent,const char *scope,
+static inline GtkWidget *rrui_gtk_schematic_viewer_open_ex(GtkWindow *parent,const char *scope,
     const rr_gtk_graph_node_t *nodes,const char *const *ids,size_t count,
     const rr_gtk_graph_edge_t *edges,size_t edge_count,bool snap,
     rrui_schematic_load_fn load,rrui_schematic_save_fn save,
     rrui_schematic_rotation_load_fn load_rotation,
     rrui_schematic_rotation_save_fn save_rotation,void *user) {
-   if (!nodes || !ids || !count || count>512 || (edge_count&&!edges)) return;
+   if (!nodes || !ids || !count || count>512 || (edge_count&&!edges)) return NULL;
    rrui_schematic_viewer_t *v=g_new0(rrui_schematic_viewer_t,1);
    v->scope=g_strdup(scope);v->save=save;v->save_rotation=save_rotation;v->user=user;
    if (!rrui_schematic_viewer_refresh(v,nodes,ids,count,edges,edge_count,load,load_rotation)) {
       rrui_schematic_viewer_free(v);
-      return;
+      return NULL;
    }
    unsigned omitted=v->omitted;
    GtkWidget *window=gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -521,6 +521,7 @@ static inline void rrui_gtk_schematic_viewer_open_ex(GtkWindow *parent,const cha
    g_object_unref(css);
    g_object_set_data_full(G_OBJECT(window),"rrui-schematic-viewer",v,rrui_schematic_viewer_free);
    gtk_widget_show_all(window);
+   return window;
 }
 /* Preserve existing callers; view-specific rotation persistence is
  * opt-in, without requiring executable graph schema changes. */
