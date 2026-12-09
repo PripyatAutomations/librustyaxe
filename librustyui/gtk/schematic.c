@@ -7,7 +7,8 @@
 
 bool rrui_schematic_terminal(const rrui_schematic_node_t *n,unsigned id,
     rrui_wire_point_t *point,rrui_wire_direction_t *direction) {
-   if (!n || !point || !direction || !n->sockets || !id) {
+   if (!n || !point || !direction || !n->sockets || !id ||
+       !(n->bounds.w>0.) || !(n->bounds.h>0.)) {
       return false;
    }
    for (size_t i=0;i<n->socket_count;i++) {

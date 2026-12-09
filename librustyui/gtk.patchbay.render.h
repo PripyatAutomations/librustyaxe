@@ -12,6 +12,7 @@
 #include <math.h>
 #include <librustyui/patchbay.trunk.h>
 #include <librustyui/patchbay.wire.h>
+#include <librustyui/schematic.h>
 void rr_gtk_graph_set_wire_style(gboolean rackbay, rrui_wire_style_t style);
 rrui_wire_style_t rr_gtk_graph_wire_style(gboolean rackbay);
 /* Aesthetic cable droop in logical canvas units, not part of DSP routing. */
@@ -108,6 +109,7 @@ typedef struct {
                        * Appended to preserve existing positional initializers. */
    gboolean unbound;  /* Trunk spare: neutral but wire-hit-testable. */
    guint role;        /* Semantic signal role; COS must not look like PTT. */
+   guint32 socket_id; /* Stable typed socket identity, 0 for legacy ports. */
 } rr_gtk_graph_port_t;
 
 /* Script-authored Rackbay face controls. Metadata only until a typed
@@ -144,6 +146,7 @@ typedef struct {
    /* Runtime observation, never a routing/edit permission. Zero means that
     * the host has no observation; do not imply readiness from a saved wire. */
    guint8 runtime_led; /* 0 unknown, 1 ready, 2 opening, 3 failed, 4 idle/off */
+   const rrui_schematic_spec_t *schematic; /* Borrowed symbol/pin metadata; optional. */
 } rr_gtk_graph_node_t;
 typedef enum { RR_GTK_GRAPH_PIN_DEFAULT, RR_GTK_GRAPH_PIN_LEFT, RR_GTK_GRAPH_PIN_RIGHT } rr_gtk_graph_pin_t;
 typedef struct {

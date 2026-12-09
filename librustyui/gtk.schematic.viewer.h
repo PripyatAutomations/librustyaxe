@@ -41,6 +41,8 @@ static inline void rrui_schematic_viewer_clear_graph(rrui_schematic_viewer_t *v)
       for (size_t j=0;j<n->socket_count;j++)
          g_free((gpointer)n->sockets[j].label);
       g_free((gpointer)n->sockets);
+      g_free((gpointer)v->specs[i].symbol_ref);
+      g_free((gpointer)v->specs[i].pins);
    }
    for (size_t i=0;i<v->edge_count;i++) {
       g_free((gpointer)v->edges[i].net_id);
@@ -332,7 +334,8 @@ static inline unsigned rrui_schematic_viewer_port(const rr_gtk_graph_node_t *n,
    bool exact=e->exact_ports || (output?e->exact_from:e->exact_to);
    if (exact) {
       unsigned i=output?e->from_port:e->to_port;
-      return n->ports && i<n->port_count && n->ports[i].output==output ? i+1 : 0;
+      if (!n->ports || i>=n->port_count || n->ports[i].output!=output) return 0;
+      return n->ports[i].socket_id ? n->ports[i].socket_id : i+1;
    }
    rr_gtk_graph_signal_t signal=e->kind==RR_GTK_GRAPH_NUMBER?RR_GTK_GRAPH_SIGNAL_NUMBER:
       (e->kind==RR_GTK_GRAPH_CONTROL||e->kind==RR_GTK_GRAPH_COS)?RR_GTK_GRAPH_SIGNAL_BOOLEAN:RR_GTK_GRAPH_SIGNAL_AUDIO;
@@ -344,7 +347,7 @@ static inline unsigned rrui_schematic_viewer_port(const rr_gtk_graph_node_t *n,
    }
    const rr_gtk_graph_port_t *p=rr_gtk_graph_find_port(n->ports,n->port_count,output,signal,ordinal);
    if (!p) p=rr_gtk_graph_find_port(n->ports,n->port_count,output,signal,0);
-   return p?(unsigned)(p-n->ports)+1:0;
+   return p?(p->socket_id?p->socket_id:(unsigned)(p-n->ports)+1):0;
 }
 /* Refresh from a newer graph snapshot without overwriting user-arranged
  * symbol positions or rotations. The caller owns input arrays; the viewer
@@ -381,13 +384,23 @@ static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
       map[i]=k;
       rrui_schematic_node_t *d=&v->nodes[k];
       d->id=g_strdup(ids[i]);d->label=g_strdup(n->title?n->title:ids[i]);
-      v->specs[k].symbol_ref=rrui_schematic_viewer_symbol(n->shape);
+      if (n->schematic && n->schematic->symbol_ref && *n->schematic->symbol_ref) {
+         v->specs[k].symbol_ref=g_strdup(n->schematic->symbol_ref);
+         if (n->schematic->pins && n->schematic->pin_count) {
+            v->specs[k].pin_count=n->schematic->pin_count;
+            v->specs[k].pins=g_memdup2(n->schematic->pins,
+               n->schematic->pin_count*sizeof(*n->schematic->pins));
+         }
+      } else {
+         v->specs[k].symbol_ref=g_strdup(rrui_schematic_viewer_symbol(n->shape));
+      }
       d->spec=&v->specs[k];
       d->socket_count=n->ports&&n->port_count?n->port_count:4;
       rrui_schematic_socket_t *ports=g_new0(rrui_schematic_socket_t,d->socket_count);
       d->sockets=ports;
       for (size_t j=0;j<d->socket_count;j++) {
-         ports[j].socket_id=j+1;
+         ports[j].socket_id=n->ports&&n->port_count&&n->ports[j].socket_id?
+            n->ports[j].socket_id:(unsigned)(j+1);
          ports[j].direction=n->ports&&n->port_count?(n->ports[j].output?RRUI_PIN_OUTPUT:RRUI_PIN_INPUT):
             (j>=2?RRUI_PIN_OUTPUT:RRUI_PIN_INPUT);
          ports[j].signal_type=n->ports&&n->port_count?n->ports[j].signal+1:RR_GTK_GRAPH_SIGNAL_AUDIO+1;
@@ -427,9 +440,13 @@ static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
        * belongs to the sender, never derived from the receiver name.
        * Synthetic legacy socket indices remain explicitly provisional. */
       link->net_id=g_strdup_printf("%s/%u",ids[e->from],a);
-      const rrui_schematic_socket_t *source=&v->nodes[map[e->from]].sockets[a-1];
-      if (source->label && *source->label)
-         link->net_label=g_strdup(source->label);
+      const rrui_schematic_node_t *sender=&v->nodes[map[e->from]];
+      for (size_t k=0;k<sender->socket_count;k++) {
+         if (sender->sockets[k].socket_id!=a) continue;
+         if (sender->sockets[k].label && *sender->sockets[k].label)
+            link->net_label=g_strdup(sender->sockets[k].label);
+         break;
+      }
    }
    g_free(map);
    v->omitted=omitted;
