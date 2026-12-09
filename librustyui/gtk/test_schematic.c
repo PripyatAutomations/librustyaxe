@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: MIT */
-#include <librustyui/gtk.schematic.h>
+#include <librustyui/gtk.schematic.viewer.h>
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 static int near(double a,double b) {
    return fabs(a-b)<.001;
 }
@@ -46,6 +47,34 @@ int main(void) {
    cairo_destroy(cr);
    cairo_surface_destroy(surface);
    assert(sockets[0].socket_id==7 && sockets[1].socket_id==11);
+   /* Topology refresh follows stable node IDs, not array indices. */
+   rrui_schematic_viewer_t *viewer=g_new0(rrui_schematic_viewer_t,1);
+   viewer->scope=g_strdup("test/page1");
+   rr_gtk_graph_node_t graph[2] = {
+      {.x=20.,.y=30.,.title="Source"},
+      {.x=300.,.y=30.,.title="Sink"}
+   };
+   const char *ids[]={"source","sink"};
+   rr_gtk_graph_edge_t link={.from=0,.to=1,.kind=RR_GTK_GRAPH_NORMAL};
+   assert(rrui_schematic_viewer_refresh(viewer,graph,ids,2,&link,1,NULL,NULL));
+   assert(viewer->count==2 && viewer->edge_count==1);
+   assert(viewer->edges[0].net_id != NULL);
+   viewer->blocks[0].x=245.;
+   viewer->nodes[0].bounds.x=245.;
+   viewer->nodes[0].quarter_turns=3;
+   rr_gtk_graph_node_t next[]={
+      {.x=310.,.y=50.,.title="Sink revised"},
+      {.x=30.,.y=40.,.title="Source revised"}
+   };
+   const char *reordered[]={"sink","source"};
+   rr_gtk_graph_edge_t changed={.from=1,.to=0,.kind=RR_GTK_GRAPH_NORMAL};
+   assert(rrui_schematic_viewer_refresh(viewer,next,reordered,2,&changed,1,NULL,NULL));
+   assert(viewer->count==2 && viewer->edge_count==1);
+   assert(near(viewer->blocks[1].x,245.));
+   assert(viewer->nodes[1].quarter_turns==3);
+   assert(!strcmp(viewer->nodes[1].label,"Source revised"));
+   assert(viewer->history->len==1);
+   rrui_schematic_viewer_free(viewer);
    puts("RustyUI schematic geometry: PASS");
    return 0;
 }
