@@ -1324,7 +1324,23 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    for (guint j=0; j<index; j++)
       if (!edges[j].trunk_pair && edges[j].from==e->from && edges[j].to==e->to) lane++;
    double bottom = MAX(a->y+rr_gtk_graph_node_height(a),b->y+rr_gtk_graph_node_height(b));
-   return rrui_wire_route(rr_gtk_graph_wire_style(rr_gtk_graph_rackbay_style()),x0,y0,x1,y1,sd,td,bottom,8.*lane);
+   rrui_wire_style_t style=rr_gtk_graph_wire_style(rr_gtk_graph_rackbay_style());
+   if (style == RRUI_WIRE_CURVED) return empty;
+   rrui_wire_obstacle_t *boxes=g_new(rrui_wire_obstacle_t,count);
+   unsigned used=0;
+   for (guint j=0;j<count;j++) {
+      const rr_gtk_graph_node_t *n=&nodes[j];
+      if (n->hidden || n->ports_only || j==e->from || j==e->to) continue;
+      boxes[used++]=(rrui_wire_obstacle_t){n->x-10.,n->y-10.,
+         n->x+RR_GTK_GRAPH_NODE_W+10.,n->y+rr_gtk_graph_node_height(n)+10.};
+   }
+   rrui_wire_route_t route=rrui_wire_route(style,x0,y0,x1,y1,sd,td,bottom,8.*lane);
+   if (!route.count && !rrui_wire_curve_clear(x0,y0,x1,y1,graph_wire_sag,boxes,used))
+      route=rrui_wire_route(RRUI_WIRE_ROUTED,x0,y0,x1,y1,sd,td,bottom,8.*lane);
+   if (route.count)
+      route=rrui_wire_avoid(route,x0,y0,x1,y1,sd,td,8.*lane,boxes,used);
+   g_free(boxes);
+   return route;
 }
 static void graph_routed_path(cairo_t *cr, const rrui_wire_route_t *r) {
    cairo_move_to(cr,r->p[0].x,r->p[0].y);
