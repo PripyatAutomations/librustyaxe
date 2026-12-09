@@ -23,6 +23,9 @@ typedef struct {
    size_t source, target;
    unsigned source_socket, target_socket;
    bool inactive;
+   /* Optional stable net identity and human-facing name. Crossing paths
+    * are never implicitly joined. Both are borrowed from the host. */
+   const char *net_id, *net_label;
 } rrui_schematic_edge_t;
 /* Caller owns topology and layout. This API never mutates either. */
 bool rrui_schematic_terminal(const rrui_schematic_node_t *node, unsigned socket_id,

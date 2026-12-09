@@ -43,6 +43,10 @@ static inline void rrui_schematic_viewer_free(gpointer data) {
          g_free((gpointer)n->sockets[j].label);
       g_free((gpointer)n->sockets);
    }
+   for (size_t i=0;i<v->edge_count;i++) {
+      g_free((gpointer)v->edges[i].net_id);
+      g_free((gpointer)v->edges[i].net_label);
+   }
    g_free(v->nodes);g_free(v->specs);g_free(v->edges);g_free(v->blocks);
    if (v->drawing) cairo_surface_destroy(v->drawing);
    if (v->history) g_ptr_array_unref(v->history);
@@ -377,8 +381,18 @@ static inline void rrui_gtk_schematic_viewer_open_ex(GtkWindow *parent,const cha
          omitted++;
          continue;
       }
-      v->edges[v->edge_count++]=(rrui_schematic_edge_t){map[e->from],map[e->to],a,b,
-         e->pending||nodes[e->from].stale||nodes[e->to].stale||nodes[e->from].failed||nodes[e->to].failed};
+      rrui_schematic_edge_t *link=&v->edges[v->edge_count++];
+      *link=(rrui_schematic_edge_t){.source=map[e->from],.target=map[e->to],
+         .source_socket=a,.target_socket=b,
+         .inactive=e->pending||nodes[e->from].stale||nodes[e->to].stale||
+            nodes[e->from].failed||nodes[e->to].failed};
+      /* The normalized source terminal is the net identity; the label
+       * belongs to the sender, never derived from the receiver name.
+       * Synthetic legacy socket indices remain explicitly provisional. */
+      link->net_id=g_strdup_printf("%s/%u",ids[e->from],a);
+      const rrui_schematic_socket_t *source=&v->nodes[map[e->from]].sockets[a-1];
+      if (source->label && *source->label)
+         link->net_label=g_strdup(source->label);
    }
    g_free(map);
    v->omitted=omitted;

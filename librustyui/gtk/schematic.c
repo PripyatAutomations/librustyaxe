@@ -145,6 +145,38 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
    }
    g_free(boxes);
    cairo_set_dash(cr,NULL,0,0.);
+   /* Fanout junctions are meaningful only for the SAME net and same
+    * physical terminal. Cable crossings never create connectivity.
+    * A host may omit net IDs: in that case no junction is inferred. */
+   for (size_t i=0;i<edge_count;i++) {
+      const rrui_schematic_edge_t *e=&edges[i];
+      if (!e->net_id || !*e->net_id || e->source>=count) continue;
+      bool seen=false;
+      size_t siblings=0;
+      for (size_t j=0;j<edge_count;j++) {
+         const rrui_schematic_edge_t *other=&edges[j];
+         if (!other->net_id || strcmp(e->net_id,other->net_id)) continue;
+         if (other->source!=e->source || other->source_socket!=e->source_socket)
+            continue;
+         if (j<i) seen=true;
+         siblings++;
+      }
+      if (seen) continue;
+      rrui_wire_point_t p;
+      rrui_wire_direction_t direction;
+      if (!rrui_schematic_terminal(&nodes[e->source],e->source_socket,&p,&direction)) continue;
+      const int dx[]={1,0,-1,0},dy[]={0,1,0,-1};
+      if (siblings>1) {
+         cairo_set_source_rgb(cr,.12,.12,.12);
+         cairo_arc(cr,p.x+5.*dx[direction],p.y+5.*dy[direction],3.,0.,2.*G_PI);
+         cairo_fill(cr);
+      }
+      if (e->net_label && *e->net_label) {
+         cairo_set_source_rgb(cr,.12,.12,.12);
+         text_at(cr,e->net_label,p.x+16.*dx[direction],
+                 p.y+16.*dy[direction]-10.,true);
+      }
+   }
    for (size_t i=0;i<count;i++) {
       const rrui_schematic_node_t *n=&nodes[i];
       rrui_shape_bounds_t b=n->bounds;
