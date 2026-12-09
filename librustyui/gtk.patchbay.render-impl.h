@@ -1302,7 +1302,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          cairo_restore(cr);
          continue;
       }
-      const gboolean inactive = a->failed || a->stale || b->failed || b->stale;
+      const gboolean inactive = e->pending || a->failed || a->stale || b->failed || b->stale;
       gboolean bypass = e->kind == RR_GTK_GRAPH_BYPASS;
       gboolean control = e->kind == RR_GTK_GRAPH_CONTROL;
       gboolean cos = e->kind == RR_GTK_GRAPH_COS;
