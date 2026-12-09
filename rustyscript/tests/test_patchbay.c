@@ -275,12 +275,27 @@ static void test_numeric_sockets(void) {
    assert(!rrs_patch_socket_connect(g, "plugin.source", 45, "plugin.sink", 20));
    assert(!rrs_patch_socket_connect(g, "plugin.sink", 19, "plugin.source", 45));
    assert(rrs_patch_socket_connect(g, "plugin.source", 45, "plugin.sink", 19));
+   const rrs_patch_link_t *first = rrs_patch_link_at(g, 0);
+   assert(first && first->wire_id && first->source_socket == 45 &&
+          first->destination_socket == 19 && first->signal_type == RR_SIGNAL_NUMBER);
+   uint64_t id = first->wire_id;
    assert(rrs_patch_socket_set_label(g, "plugin.sink", 19, "Renamed input"));
    assert(!strcmp(rrs_patch_socket_find(g, "plugin.sink", 19)->label, "Renamed input"));
+   assert(rrs_patch_link_find_id(g, id) != NULL);
+   assert(rrs_patch_link_set_muted_id(g, id, true));
+   assert(rrs_patch_link_find_id(g, id)->muted);
+   assert(rrs_patch_link_set_muted_id(g, id, false));
+   assert(!rrs_patch_link_set_muted_id(g, id + 1000, false));
    assert(rrs_patch_link_count(g) == 1);
    rrs_patch_graph_t *snapshot = rrs_patch_graph_copy(g);
-   assert(snapshot && rrs_patch_socket_disconnect(g, "plugin.source", 45, "plugin.sink", 19));
+   assert(snapshot && rrs_patch_link_disconnect_id(g, id));
+   assert(!rrs_patch_link_find_id(g, id));
    assert(rrs_patch_graph_restore(g, snapshot));
+   assert(rrs_patch_link_find_id(g, id));
+   assert(rrs_patch_link_disconnect_id(g, id));
+   assert(!rrs_patch_link_disconnect_id(g, id));
+   assert(rrs_patch_socket_connect(g, "plugin.source", 45, "plugin.sink", 19));
+   assert(rrs_patch_link_at(g, 0)->wire_id != id);
    assert(rrs_patch_socket_disconnect(g, "plugin.source", 45, "plugin.sink", 19));
    rrs_patch_graph_free(snapshot);
    rrs_patch_graph_free(g);
