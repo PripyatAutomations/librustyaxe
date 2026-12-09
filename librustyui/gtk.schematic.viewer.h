@@ -30,6 +30,7 @@ typedef struct {
    GPtrArray *history;
    guint history_index;
    bool gesture_active;
+   bool preview_without_wires;
    double *gesture_xy;
    GtkWidget *undo_button, *redo_button, *status_label;
 } rrui_schematic_viewer_t;
@@ -88,7 +89,9 @@ static inline cairo_surface_t *rrui_schematic_viewer_record(rrui_schematic_viewe
    if (!v->drawing) {
       v->drawing=cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA,NULL);
       cairo_t *cr=cairo_create(v->drawing);
-      rrui_gtk_schematic_draw(cr,v->nodes,v->count,v->edges,v->edge_count,true);
+      rrui_gtk_schematic_draw(cr,v->nodes,v->count,
+         v->preview_without_wires?NULL:v->edges,
+         v->preview_without_wires?0:v->edge_count,true);
       cairo_destroy(cr);
    }
    return v->drawing;
@@ -254,6 +257,14 @@ static inline void rrui_schematic_viewer_layout_end(bool moved,void *user) {
    rrui_schematic_viewer_t *v=user;
    if (!v->gesture_active) return;
    v->gesture_active=false;
+   if (v->preview_without_wires) {
+      v->preview_without_wires=false;
+      if (v->drawing) {
+         cairo_surface_destroy(v->drawing);
+         v->drawing=NULL;
+      }
+      rrui_gtk_patch_editor_redraw(rrui_gtk_patch_editor_get(v->canvas));
+   }
    if (moved && v->gesture_xy) {
       for (size_t i=0;i<v->count;i++) {
          if (v->blocks[i].x!=v->gesture_xy[3*i] ||
@@ -304,6 +315,9 @@ static inline bool rrui_schematic_viewer_move_group(const rrui_patch_block_t *bl
       for (size_t j=0;j<v->count;j++) {
          if (strcmp(blocks[i].id,v->blocks[j].id)) continue;
          if (v->blocks[j].x==blocks[i].x && v->blocks[j].y==blocks[i].y) break;
+         /* Wires disappear only during an actual move; they are restored
+          * on release once the final positions are known. */
+         v->preview_without_wires=v->gesture_active;
          if (v->drawing) {
             cairo_surface_destroy(v->drawing);
             v->drawing=NULL;
@@ -495,6 +509,7 @@ static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
       g_hash_table_insert(previous,g_strdup(v->nodes[i].id),pos);
    }
    rrui_schematic_viewer_clear_graph(v);
+   v->preview_without_wires=false;
    v->nodes=g_new0(rrui_schematic_node_t,count);
    v->specs=g_new0(rrui_schematic_spec_t,count);
    v->blocks=g_new0(rrui_patch_block_t,count);
