@@ -4,6 +4,10 @@ on:
   push:
     paths:
       - 'librustyui/gtk.patchbay.render.h'
+      - 'librustyui/gtk.schematic.h'
+      - 'librustyui/gtk.schematic.viewer.h'
+      - 'librustyui/schematic.h'
+      - 'librustyui/core/schematic.c'
       - 'librustyui/gtk.patchbay.editor.h'
       - 'librustyui/gtk.patchbay.controls.h'
       - 'librustyui/gtk.patchbay.page.h'
@@ -11,6 +15,10 @@ on:
       - 'librustyui/core/patchbay.group.c'
       - 'librustyui/tests/test_patchbay_group.c'
       - 'librustyui/gtk.patchbay.render-impl.h'
+      - 'librustyui/gtk.schematic.h'
+      - 'librustyui/gtk.schematic.viewer.h'
+      - 'librustyui/schematic.h'
+      - 'librustyui/core/schematic.c'
       - 'librustyui/patchbay.wire.h'
       - 'librustyui/gtk/**'
       - 'librustyui/shape.h'
@@ -48,6 +56,12 @@ jobs:
           cc -std=gnu2x -Wall -Wextra -Werror -Wno-unused-parameter \
              -I. $(pkg-config --cflags gtk+-3.0 pangocairo) \
              -fsyntax-only librustyui/gtk/test_controls.c
+          cc -std=gnu2x -Wall -Wextra -Werror -Wno-unused-parameter \
+             -I. $(pkg-config --cflags gtk+-3.0 pangocairo) \
+             -fsyntax-only librustyui/gtk/schematic.c
+          cc -std=gnu2x -Wall -Wextra -Werror -Wno-unused-parameter \
+             -I. $(pkg-config --cflags gtk+-3.0 pangocairo) \
+             -fsyntax-only librustyui/gtk/test_schematic.c
       - name: Run canonical GTK gesture parser tests
         run: |
           set -euxo pipefail
