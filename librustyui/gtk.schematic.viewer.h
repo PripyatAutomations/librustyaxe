@@ -605,7 +605,9 @@ static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
    }
    return true;
 }
-static inline GtkWidget *rrui_gtk_schematic_viewer_open_ex(GtkWindow *parent,const char *scope,
+/* Standalone or inline embedding uses this exact same GTK controller and
+ * layout model. The returned widget owns the schematic snapshot. */
+static inline GtkWidget *rrui_gtk_schematic_viewer_widget_new(const char *scope,
     const rr_gtk_graph_node_t *nodes,const char *const *ids,size_t count,
     const rr_gtk_graph_edge_t *edges,size_t edge_count,bool snap,
     rrui_schematic_load_fn load,rrui_schematic_save_fn save,
@@ -619,15 +621,7 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_open_ex(GtkWindow *parent,con
       return NULL;
    }
    unsigned omitted=v->omitted;
-   GtkWidget *window=gtk_window_new(GTK_WINDOW_TOPLEVEL);
-   gtk_window_set_title(GTK_WINDOW(window),"Schematic — read-only snapshot");
-   gtk_window_set_default_size(GTK_WINDOW(window),960,650);
-   if (parent) {
-      gtk_window_set_transient_for(GTK_WINDOW(window),parent);
-      gtk_window_set_destroy_with_parent(GTK_WINDOW(window),TRUE);
-   }
    GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
-   gtk_container_add(GTK_CONTAINER(window),box);
    GtkWidget *bar=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
    gtk_box_pack_start(GTK_BOX(box),bar,FALSE,FALSE,4);
    GtkWidget *grid=rrui_gtk_patch_grid_toggle(true,G_CALLBACK(rrui_schematic_viewer_grid),v);
@@ -674,7 +668,32 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_open_ex(GtkWindow *parent,con
    gtk_css_provider_load_from_data(css,"drawingarea { background-color: #f5f4ec; }",-1,NULL);
    gtk_style_context_add_provider(gtk_widget_get_style_context(v->canvas),GTK_STYLE_PROVIDER(css),GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
    g_object_unref(css);
-   g_object_set_data_full(G_OBJECT(window),"rrui-schematic-viewer",v,rrui_schematic_viewer_free);
+   g_object_set_data_full(G_OBJECT(box),"rrui-schematic-viewer",v,rrui_schematic_viewer_free);
+   gtk_widget_show_all(box);
+   return box;
+}
+/* The floating window is just a thin container for the embeddable viewer.
+ * Keeping the snapshot lifetime on the child allows in-tab presentations
+ * to reuse the same implementation without a second editor. */
+static inline GtkWidget *rrui_gtk_schematic_viewer_open_ex(GtkWindow *parent,const char *scope,
+    const rr_gtk_graph_node_t *nodes,const char *const *ids,size_t count,
+    const rr_gtk_graph_edge_t *edges,size_t edge_count,bool snap,
+    rrui_schematic_load_fn load,rrui_schematic_save_fn save,
+    rrui_schematic_rotation_load_fn load_rotation,
+    rrui_schematic_rotation_save_fn save_rotation,void *user) {
+   GtkWidget *box=rrui_gtk_schematic_viewer_widget_new(scope,nodes,ids,count,
+      edges,edge_count,snap,load,save,load_rotation,save_rotation,user);
+   if (!box) return NULL;
+   GtkWidget *window=gtk_window_new(GTK_WINDOW_TOPLEVEL);
+   gtk_window_set_title(GTK_WINDOW(window),"Schematic — read-only topology");
+   gtk_window_set_default_size(GTK_WINDOW(window),960,650);
+   if (parent) {
+      gtk_window_set_transient_for(GTK_WINDOW(window),parent);
+      gtk_window_set_destroy_with_parent(GTK_WINDOW(window),TRUE);
+   }
+   gtk_container_add(GTK_CONTAINER(window),box);
+   g_object_set_data(G_OBJECT(window),"rrui-schematic-viewer",
+      g_object_get_data(G_OBJECT(box),"rrui-schematic-viewer"));
    gtk_widget_show_all(window);
    return window;
 }
