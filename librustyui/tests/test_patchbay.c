@@ -56,6 +56,25 @@ int main(void) {
    assert(!rrui_patch_wire_compatible(5, true, 7, false));
    assert(!rrui_patch_wire_compatible(5, false, 5, true));
    assert(!rrui_patch_wire_compatible(5, true, 5, true));
+   rrui_patch_wire_ref_t pending = {
+      .uuid = "d67c85c8-76e5-4e9e-bc27-64006f2c9001",
+      .source = "plugin.23", .destination = "plugin.7",
+      .source_port = 12, .destination_port = 91,
+      .signal_type = 17, .state = RRUI_PATCH_WIRE_PENDING
+   };
+   rrui_patch_wire_ref_t same = pending;
+   assert(rrui_patch_wire_ref_valid(&pending));
+   assert(rrui_patch_wire_ref_equal(&pending, &same));
+   same.destination_port++;
+   assert(rrui_patch_wire_ref_equal(&pending, &same)); /* UUID, not position */
+   assert(rrui_patch_wire_ref_compatible(17, 17, true, false));
+   assert(!rrui_patch_wire_ref_compatible(17, 17, true, true));
+   assert(!rrui_patch_wire_ref_compatible(17, 3, true, false));
+   assert(rrui_patch_wire_ref_observe(&pending, false, true, false, false, false) == RRUI_PATCH_WIRE_OFFLINE);
+   assert(rrui_patch_wire_ref_observe(&pending, true, true, false, false, false) == RRUI_PATCH_WIRE_PENDING);
+   assert(rrui_patch_wire_ref_observe(&pending, true, true, true, false, false) == RRUI_PATCH_WIRE_LIVE);
+   assert(rrui_patch_wire_ref_observe(&pending, true, true, false, true, false) == RRUI_PATCH_WIRE_REJECTED);
+   assert(rrui_patch_wire_ref_observe(&pending, true, true, true, false, true) == RRUI_PATCH_WIRE_DISABLED);
    rrui_patch_edge_delta(495, 150, 500, 300, 40, 20, &dx, &dy);
    assert(dx > 0 && dx <= 20 && dy == 0);
    rrui_patch_edge_delta(5, 5, 500, 300, 40, 20, &dx, &dy);
