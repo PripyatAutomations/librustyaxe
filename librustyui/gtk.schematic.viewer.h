@@ -214,15 +214,24 @@ static inline void rrui_schematic_layout_apply(rrui_schematic_viewer_t *v,const 
    }
    if (changed) rrui_gtk_patch_editor_redraw(rrui_gtk_patch_editor_get(v->canvas));
 }
-static inline void rrui_schematic_viewer_history_action(GtkButton *button,gpointer user) {
-   rrui_schematic_viewer_t *v=user;
-   if (!v->history || v->gesture_active) return;
-   bool undo=GTK_WIDGET(button)==v->undo_button;
+static inline bool rrui_schematic_viewer_history_step(rrui_schematic_viewer_t *v,bool undo) {
+   if (!v->history || v->gesture_active) return false;
    if (undo && v->history_index) v->history_index--;
    else if (!undo && v->history_index+1<v->history->len) v->history_index++;
-   else return;
+   else return false;
    rrui_schematic_layout_apply(v,g_ptr_array_index(v->history,v->history_index));
    rrui_schematic_history_buttons(v);
+   return true;
+}
+static inline bool rrui_schematic_viewer_undo(void *user) {
+   return rrui_schematic_viewer_history_step(user,true);
+}
+static inline bool rrui_schematic_viewer_redo(void *user) {
+   return rrui_schematic_viewer_history_step(user,false);
+}
+static inline void rrui_schematic_viewer_history_action(GtkButton *button,gpointer user) {
+   rrui_schematic_viewer_t *v=user;
+   rrui_schematic_viewer_history_step(v,GTK_WIDGET(button)==v->undo_button);
 }
 static inline void rrui_schematic_viewer_layout_begin(void *user) {
    rrui_schematic_viewer_t *v=user;
@@ -434,7 +443,8 @@ static inline void rrui_gtk_schematic_viewer_open_ex(GtkWindow *parent,const cha
    rrui_gtk_patch_backend_t api={.nodes=rrui_schematic_viewer_nodes,.draw=rrui_schematic_viewer_draw,
       .hit=rrui_schematic_viewer_hit,.move_group=rrui_schematic_viewer_move_group,
       .view_changed=rrui_schematic_viewer_mode,.layout_begin=rrui_schematic_viewer_layout_begin,
-      .layout_end=rrui_schematic_viewer_layout_end};
+      .layout_end=rrui_schematic_viewer_layout_end,
+      .layout_undo=rrui_schematic_viewer_undo,.layout_redo=rrui_schematic_viewer_redo};
    v->canvas=rrui_gtk_patch_editor_new(&api,v);
    rrui_gtk_patch_editor_t *editor=rrui_gtk_patch_editor_get(v->canvas);
    rrui_gtk_patch_editor_set_view(editor,RRUI_VIEW_SCHEMATIC);

@@ -61,6 +61,9 @@ typedef struct {
     * happen once per completed gesture. */
    void (*layout_begin)(void *user);
    void (*layout_end)(bool moved,void *user);
+   /* Optional layout history actions, never graph-configuration history. */
+   bool (*layout_undo)(void *user);
+   bool (*layout_redo)(void *user);
 } rrui_gtk_patch_backend_t;
 
 struct rrui_gtk_patch_editor {
@@ -274,6 +277,12 @@ static inline gboolean rrui_gtk_patch_editor_key(GtkWidget *canvas,
          break;
       case RRUI_GTK_PATCH_KEY_SELECT_ALL:
          rrui_gtk_patch_editor_select(e,RRUI_PATCH_SELECT_ALL);
+         break;
+      case RRUI_GTK_PATCH_KEY_UNDO:
+         if (!e->backend.layout_undo || !e->backend.layout_undo(e->user)) return FALSE;
+         break;
+      case RRUI_GTK_PATCH_KEY_REDO:
+         if (!e->backend.layout_redo || !e->backend.layout_redo(e->user)) return FALSE;
          break;
       default: return FALSE;
    }
