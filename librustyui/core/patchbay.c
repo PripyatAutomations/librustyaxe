@@ -194,6 +194,31 @@ void rrui_patch_autopan_velocity(double cursor_x, double cursor_y,
 bool rrui_patch_wire_compatible(unsigned source_type, bool source_output, unsigned target_type, bool target_output) {
    return source_type != 0 && source_type == target_type && source_output && !target_output;
 }
+bool rrui_patch_wire_ref_valid(const rrui_patch_wire_ref_t *wire) {
+   return wire && wire->uuid[0] && memchr(wire->uuid, 0, sizeof(wire->uuid)) &&
+          wire->source[0] && memchr(wire->source, 0, sizeof(wire->source)) &&
+          wire->destination[0] && memchr(wire->destination, 0, sizeof(wire->destination)) &&
+          wire->signal_type != 0;
+}
+bool rrui_patch_wire_ref_equal(const rrui_patch_wire_ref_t *a, const rrui_patch_wire_ref_t *b) {
+   return rrui_patch_wire_ref_valid(a) && rrui_patch_wire_ref_valid(b) &&
+          !strcmp(a->uuid, b->uuid);
+}
+bool rrui_patch_wire_ref_compatible(unsigned source_type, unsigned destination_type,
+                                   bool source_output, bool destination_output) {
+   return rrui_patch_wire_compatible(source_type, source_output, destination_type,
+                                     destination_output);
+}
+rrui_patch_wire_state_t rrui_patch_wire_ref_observe(rrui_patch_wire_ref_t *wire,
+                                                    bool source_online, bool destination_online,
+                                                    bool confirmed, bool rejected, bool disabled) {
+   if (!wire) return RRUI_PATCH_WIRE_REJECTED;
+   wire->state = disabled ? RRUI_PATCH_WIRE_DISABLED :
+                 rejected ? RRUI_PATCH_WIRE_REJECTED :
+                 !source_online || !destination_online ? RRUI_PATCH_WIRE_OFFLINE :
+                 confirmed ? RRUI_PATCH_WIRE_LIVE : RRUI_PATCH_WIRE_PENDING;
+   return wire->state;
+}
 void rrui_patch_selection_clear(rrui_patch_selection_t *selection) {
    if (selection) {
       selection->count = 0;
