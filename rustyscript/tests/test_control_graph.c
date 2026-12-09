@@ -76,7 +76,59 @@ static void test_voltage_graph(void) {
    assert(rr_control_graph_output_voltage(g, "cv", &valid, &voltage) && !valid && voltage == 0.);
    rr_control_graph_free(g);
 }
+static void test_sampled_control_graph(void) {
+   rr_control_graph_t *g = rr_control_graph_new();
+   assert(g && rr_control_graph_source_add(g, "a") && rr_control_graph_source_add(g, "b"));
+   assert(rr_control_graph_source_add(g, "enable"));
+   assert(rr_control_graph_source_set(g, "enable", true, true));
+   assert(rr_control_graph_source_clock(g, "a", 48000, 1));
+   assert(rr_control_graph_source_clock(g, "b", 48000, 1));
+   assert(rr_control_graph_math_add(g, "multiply", RR_VOLTAGE_MULTIPLY));
+   assert(rr_control_graph_gate_add(g, "gate", RR_GATE_AND, 2));
+   assert(rr_control_graph_connect(g, "a", "multiply", 0));
+   assert(rr_control_graph_connect(g, "b", "multiply", 1));
+   assert(rr_control_graph_connect(g, "multiply", "gate", 0));
+   assert(rr_control_graph_connect(g, "enable", "gate", 1));
+   assert(!rr_control_graph_connect(g, "enable", "multiply", 0));
+   assert(!rr_control_graph_source_clock(g, "b", 16000, 2));
+   assert(!rr_control_graph_source_set(g, "b", true, true));
+   rr_voltage_clock_t clock;
+   assert(rr_control_graph_clock(g, "gate", &clock) && clock.rate_hz == 48000 && clock.clock_id == 1);
+   bool valid, high;
+   assert(rr_control_graph_output(g, "gate", &valid, &high) && !valid && !high);
+   clock.first_frame = 960;
+   const float a[] = {1.f, -1.f, .5f, -.5f}, b[] = {-1.f, -1.f, .5f, -1.f};
+   rr_control_stream_input_t inputs[] = {{"a", {clock, rr_voltage_pcm(a, 4)}}, {"b", {clock, rr_voltage_pcm(b, 4)}}};
+   float scratch[8];
+   rr_control_frame_t frame;
+   rr_voltage_stream_t output;
+   assert(rr_control_graph_process(g, clock, 4, inputs, 2, scratch, 8, &frame));
+   assert(rr_control_frame_output(&frame, "multiply", &output) && output.signal.valid && output.clock.first_frame == 960);
+   assert(output.signal.samples[0] == -10.f && output.signal.samples[1] == 10.f &&
+          output.signal.samples[2] == 2.5f && output.signal.samples[3] == 5.f);
+   assert(rr_control_frame_output(&frame, "gate", &output) && output.signal.valid);
+   assert(output.signal.samples[0] == 0.f && output.signal.samples[1] == 10.f &&
+          output.signal.samples[2] == 0.f && output.signal.samples[3] == 10.f);
+   inputs[1].stream.clock.first_frame++;
+   assert(rr_control_graph_process(g, clock, 4, inputs, 2, scratch, 8, &frame));
+   assert(rr_control_frame_output(&frame, "gate", &output) && !output.signal.valid && output.clock.rate_hz == 48000);
+   assert(rr_control_graph_process(g, clock, 4, inputs, 1, scratch, 8, &frame));
+   assert(rr_control_frame_output(&frame, "multiply", &output) && !output.signal.valid && output.clock.rate_hz == 48000);
+   assert(!rr_control_graph_process(g, clock, 4, inputs, 2, scratch, 7, &frame) && !frame.count);
+   assert(rr_control_graph_disconnect(g, "b", "multiply", 1));
+   assert(rr_control_graph_source_clock(g, "b", 0, 0));
+   assert(rr_control_graph_source_set_voltage(g, "b", true, -5.));
+   assert(rr_control_graph_connect(g, "b", "multiply", 1));
+   assert(rr_control_graph_process(g, clock, 4, inputs, 1, scratch, 8, &frame));
+   assert(rr_control_frame_output(&frame, "multiply", &output) && output.signal.samples[0] == -5.f);
+   assert(rr_control_graph_source_clock(g, "a", 0, 0));
+   assert(rr_control_graph_source_set_voltage(g, "a", true, 4.));
+   double volts;
+   assert(rr_control_graph_output_voltage(g, "multiply", &valid, &volts) && valid && volts == -2.);
+   rr_control_graph_free(g);
+}
 int main(void) {
+   test_sampled_control_graph();
    test_voltage_graph();
    test_named_ports();
    test_source_capacity();

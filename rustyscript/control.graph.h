@@ -30,6 +30,12 @@ bool rr_control_graph_source_add(rr_control_graph_t *g, const char *name);
  * use the same backing voltage (0/10 V). */
 bool rr_control_graph_source_set_voltage(rr_control_graph_t *g, const char *name, bool valid, double volts);
 bool rr_control_graph_source_set(rr_control_graph_t *g, const char *name, bool valid, bool high);
+/* A sampled source declares its scheduler domain at patch time; missing
+ * buffers never demote it to scalar. rate=clock_id=0 returns to scalar.
+ * Changes and connections reject incompatible downstream clock domains. */
+bool rr_control_graph_source_clock(rr_control_graph_t *g, const char *name, uint32_t rate_hz, uint64_t clock_id);
+bool rr_control_graph_clock(const rr_control_graph_t *g, const char *name, rr_voltage_clock_t *clock);
+bool rr_control_graph_math_add(rr_control_graph_t *g, const char *name, rr_voltage_math_t operation);
 bool rr_control_graph_source_remove(rr_control_graph_t *g, const char *name);
 bool rr_control_graph_gate_add(rr_control_graph_t *g, const char *name, rr_gate_kind_t kind, unsigned inputs);
 bool rr_control_graph_gate_configure(rr_control_graph_t *g, const char *name, rr_gate_kind_t kind, unsigned inputs);
@@ -44,4 +50,26 @@ bool rr_control_graph_output(rr_control_graph_t *g, const char *name, bool *vali
  * Unknown/stale inputs are invalid, with 0 V returned for safety. */
 bool rr_control_graph_output_voltage(rr_control_graph_t *g, const char *name, bool *valid, double *volts);
 size_t rr_control_graph_wire_count(const rr_control_graph_t *g);
+
+/* Same topology as the scalar control graph, evaluated once per scheduler
+ * interval. Each input is a named borrowed block from this exact clock
+ * and frame origin; scalar sources use saved voltage values. All sampled
+ * node outputs borrow caller scratch until the next invocation. There
+ * is no allocation, IO, stale-buffer reuse or hidden sample-rate conversion.
+ * A scalar-only invocation uses clock={0}, frames=1, no scratch. */
+#define RR_CONTROL_MAX_NODES (RR_CONTROL_MAX_GATES + RR_CONTROL_MAX_SOURCES)
+typedef struct {
+   const char *name;
+   rr_voltage_stream_t stream;
+} rr_control_stream_input_t;
+typedef struct {
+   unsigned count;
+   char names[RR_CONTROL_MAX_NODES][RR_CONTROL_NAME_LEN];
+   rr_voltage_stream_t values[RR_CONTROL_MAX_NODES];
+} rr_control_frame_t;
+bool rr_control_graph_process(const rr_control_graph_t *g, rr_voltage_clock_t clock,
+                              size_t frames, const rr_control_stream_input_t *inputs,
+                              size_t input_count, float *scratch, size_t scratch_samples,
+                              rr_control_frame_t *out);
+bool rr_control_frame_output(const rr_control_frame_t *frame, const char *name, rr_voltage_stream_t *out);
 #endif

@@ -46,8 +46,10 @@ bool rr_control_graph_port_index(const char *name, bool *output, unsigned *index
 }
 typedef struct {
    char name[RR_CONTROL_NAME_LEN];
-   bool gate, valid;
+   bool gate, valid, math;
    double volts;
+   rr_voltage_clock_t clock;
+   rr_voltage_math_t operation;
    rr_gate_kind_t kind;
    unsigned inputs;
 } control_node_t;
@@ -104,7 +106,7 @@ bool rr_control_graph_source_add(rr_control_graph_t *g, const char *name) {
 }
 bool rr_control_graph_source_set_voltage(rr_control_graph_t *g, const char *name, bool valid, double volts) {
    int i = lookup(g, name);
-   if (i < 0 || g->nodes[i].gate) {
+   if (i < 0 || g->nodes[i].gate || g->nodes[i].clock.rate_hz) {
       return false;
    }
    g->nodes[i].valid = valid && isfinite(volts);
@@ -129,7 +131,7 @@ bool rr_control_graph_gate_add(rr_control_graph_t *g, const char *name, rr_gate_
 }
 bool rr_control_graph_gate_configure(rr_control_graph_t *g, const char *name, rr_gate_kind_t kind, unsigned inputs) {
    int i = lookup(g, name);
-   if (i < 0 || !g->nodes[i].gate || !kind_inputs(kind, inputs)) {
+   if (i < 0 || !g->nodes[i].gate || g->nodes[i].math || !kind_inputs(kind, inputs)) {
       return false;
    }
    /* A lower input count may not silently drop existing wires. */
@@ -163,6 +165,93 @@ static bool reaches(const rr_control_graph_t *g, unsigned at, unsigned target) {
    bool seen[RR_CONTROL_MAX_GATES + RR_CONTROL_MAX_SOURCES] = {0};
    return reaches_visit(g, at, target, seen);
 }
+/* Stable topological schedule plus negotiated clock propagation. Every
+ * connected input contributes its clock even if its payload is invalid.
+ * Independent subgraphs may run on different scheduler domains. */
+static bool clock_plan(const rr_control_graph_t *g, unsigned *order, rr_voltage_clock_t *clocks) {
+   if (!g || g->n_nodes > RR_CONTROL_MAX_NODES || g->n_wires > RR_CONTROL_MAX_WIRES) {
+      return false;
+   }
+   unsigned pending[RR_CONTROL_MAX_NODES] = {0};
+   unsigned queued = 0;
+   memset(clocks, 0, RR_CONTROL_MAX_NODES * sizeof(*clocks));
+   for (unsigned i = 0; i < g->n_nodes; i++) {
+      clocks[i] = g->nodes[i].clock;
+   }
+   for (unsigned i = 0; i < g->n_wires; i++) {
+      const control_wire_t *w = &g->wires[i];
+      if (w->src >= g->n_nodes || w->dst >= g->n_nodes) {
+         return false;
+      }
+      pending[w->dst]++;
+   }
+   for (unsigned i = 0; i < g->n_nodes; i++) {
+      if (!pending[i]) {
+         order[queued++] = i;
+      }
+   }
+   for (unsigned i = 0; i < queued; i++) {
+      const unsigned at = order[i];
+      for (unsigned j = 0; j < g->n_wires; j++) {
+         const control_wire_t *w = &g->wires[j];
+         if (w->src != at) {
+            continue;
+         }
+         if (!rr_voltage_clock_merge(&clocks[w->dst], clocks[at])) {
+            return false;
+         }
+         if (!--pending[w->dst]) {
+            order[queued++] = w->dst;
+         }
+      }
+   }
+   return queued == g->n_nodes;
+}
+bool rr_control_graph_source_clock(rr_control_graph_t *g, const char *name, uint32_t rate_hz, uint64_t clock_id) {
+   const int index = lookup(g, name);
+   if (index < 0 || g->nodes[index].gate || (rate_hz == 0) != (clock_id == 0) ||
+       (rate_hz && (rate_hz < 8000 || rate_hz > 192000))) {
+      return false;
+   }
+   control_node_t *node = &g->nodes[index];
+   if (node->clock.rate_hz == rate_hz && node->clock.clock_id == clock_id) {
+      return true;
+   }
+   const rr_voltage_clock_t old = node->clock;
+   node->clock = (rr_voltage_clock_t){.rate_hz = rate_hz, .clock_id = clock_id};
+   unsigned order[RR_CONTROL_MAX_NODES];
+   rr_voltage_clock_t clocks[RR_CONTROL_MAX_NODES];
+   if (!clock_plan(g, order, clocks)) {
+      node->clock = old;
+      return false;
+   }
+   node->valid = false;
+   node->volts = 0.;
+   return true;
+}
+bool rr_control_graph_clock(const rr_control_graph_t *g, const char *name, rr_voltage_clock_t *clock) {
+   if (!clock) {
+      return false;
+   }
+   *clock = (rr_voltage_clock_t){0};
+   const int index = lookup(g, name);
+   unsigned order[RR_CONTROL_MAX_NODES];
+   rr_voltage_clock_t clocks[RR_CONTROL_MAX_NODES];
+   if (index < 0 || !clock_plan(g, order, clocks)) {
+      return false;
+   }
+   *clock = clocks[index];
+   return true;
+}
+bool rr_control_graph_math_add(rr_control_graph_t *g, const char *name, rr_voltage_math_t operation) {
+   if ((unsigned)operation > RR_VOLTAGE_MULTIPLY || !rr_control_graph_gate_add(g, name, RR_GATE_AND, 2)) {
+      return false;
+   }
+   control_node_t *node = &g->nodes[g->n_nodes - 1];
+   node->math = true;
+   node->operation = operation;
+   return true;
+}
 bool rr_control_graph_connect(rr_control_graph_t *g, const char *from, const char *to, unsigned pin) {
    int a = lookup(g, from), b = lookup(g, to);
    if (a < 0 || b < 0 || a == b || !g->nodes[b].gate || pin >= g->nodes[b].inputs || g->n_wires == RR_CONTROL_MAX_WIRES ||
@@ -170,11 +259,18 @@ bool rr_control_graph_connect(rr_control_graph_t *g, const char *from, const cha
       return false;
    }
    for (unsigned i = 0; i < g->n_wires; i++) {
-      if (g->wires[i].src == (unsigned)a && g->wires[i].dst == (unsigned)b && g->wires[i].pin == pin) {
+      if (g->wires[i].dst == (unsigned)b && g->wires[i].pin == pin &&
+          (g->nodes[b].math || g->wires[i].src == (unsigned)a)) {
          return false;
       }
    }
    g->wires[g->n_wires++] = (control_wire_t){(unsigned)a, (unsigned)b, pin};
+   unsigned order[RR_CONTROL_MAX_NODES];
+   rr_voltage_clock_t clocks[RR_CONTROL_MAX_NODES];
+   if (!clock_plan(g, order, clocks)) {
+      g->n_wires--;
+      return false;
+   }
    return true;
 }
 bool rr_control_graph_disconnect(rr_control_graph_t *g, const char *from, const char *to, unsigned pin) {
@@ -241,88 +337,153 @@ bool rr_control_graph_gate_remove(rr_control_graph_t *g, const char *name) {
    g->n_gates--;
    return true;
 }
-typedef struct {
-   bool done[RR_CONTROL_MAX_GATES + RR_CONTROL_MAX_SOURCES];
-   bool visiting[RR_CONTROL_MAX_GATES + RR_CONTROL_MAX_SOURCES];
-   bool valid[RR_CONTROL_MAX_GATES + RR_CONTROL_MAX_SOURCES];
-   bool high[RR_CONTROL_MAX_GATES + RR_CONTROL_MAX_SOURCES];
-} evaluation_t;
-static bool evaluate(rr_control_graph_t *g, unsigned at, evaluation_t *cache, bool *high) {
-   if (cache->done[at]) {
-      *high = cache->high[at];
-      return cache->valid[at];
-   }
-   /* Defensive guard even though connect() prevents combinational cycles. */
-   if (cache->visiting[at]) {
-      *high = false;
+bool rr_control_graph_process(const rr_control_graph_t *g, rr_voltage_clock_t clock,
+                              size_t frames, const rr_control_stream_input_t *inputs,
+                              size_t input_count, float *scratch, size_t scratch_samples,
+                              rr_control_frame_t *out) {
+   if (!out) {
       return false;
    }
-   cache->visiting[at] = true;
-   control_node_t *n = &g->nodes[at];
-   bool value = false, valid = false;
-   if (!n->gate) {
-      valid = rr_voltage_logic(n->volts, n->valid, RR_VOLTAGE_LOGIC_THRESHOLD, RR_VOLTAGE_LOGIC_THRESHOLD, &value);
-   } else {
-      rr_gate_wire_t in[RR_CONTROL_MAX_WIRES];
-      unsigned count = 0;
+   out->count = 0;
+   if (!g || !frames || frames > SIZE_MAX / sizeof(float) ||
+       (clock.rate_hz == 0) != (clock.clock_id == 0) ||
+       (input_count && !inputs) || input_count > RR_CONTROL_MAX_SOURCES) {
+      return false;
+   }
+   unsigned order[RR_CONTROL_MAX_NODES];
+   rr_voltage_clock_t clocks[RR_CONTROL_MAX_NODES];
+   if (!clock_plan(g, order, clocks)) {
+      return false;
+   }
+   /* Associate source blocks once; a duplicated source is an ambiguous
+    * input window, never permission to choose whichever arrives last. */
+   const rr_voltage_stream_t *source[RR_CONTROL_MAX_NODES] = {0};
+   for (size_t i = 0; i < input_count; i++) {
+      int at = lookup(g, inputs[i].name);
+      if (at < 0 || g->nodes[at].gate || !clocks[at].rate_hz || source[at]) {
+         return false;
+      }
+      source[at] = &inputs[i].stream;
+   }
+   size_t used = 0;
+   for (unsigned k = 0; k < g->n_nodes; k++) {
+      const unsigned at = order[k];
+      const control_node_t *node = &g->nodes[at];
+      rr_voltage_stream_t *result = &out->values[at];
+      strcpy(out->names[at], node->name);
+      *result = (rr_voltage_stream_t){.clock = clocks[at], .signal = rr_voltage_constant(false, 0.)};
+      const bool sampled = clocks[at].rate_hz != 0;
+      if (sampled) {
+         /* A graph can describe multiple independent audio clocks. This
+          * invocation evaluates only the caller's current clock domain. */
+         if (clocks[at].rate_hz != clock.rate_hz || clocks[at].clock_id != clock.clock_id) {
+            continue;
+         }
+         result->clock.first_frame = clock.first_frame;
+      }
+      if (!node->gate) {
+         if (!sampled) {
+            result->signal = rr_voltage_constant(node->valid, node->volts);
+         } else if (source[at] &&
+                    source[at]->clock.rate_hz == clock.rate_hz &&
+                    source[at]->clock.clock_id == clock.clock_id &&
+                    source[at]->clock.first_frame == clock.first_frame &&
+                    rr_voltage_stream_has_data(source[at], frames)) {
+            result->signal = source[at]->signal;
+         }
+         continue;
+      }
+      float *buffer = NULL;
+      if (sampled) {
+         if (!scratch || used > scratch_samples || frames > scratch_samples - used) {
+            out->count = 0;
+            return false;
+         }
+         buffer = scratch + used;
+         used += frames;
+      }
+      rr_voltage_wire_t wires[RR_CONTROL_MAX_WIRES];
+      const rr_voltage_stream_t *operands[2] = {0};
+      size_t count = 0;
       for (unsigned i = 0; i < g->n_wires; i++) {
-         control_wire_t *w = &g->wires[i];
+         const control_wire_t *w = &g->wires[i];
          if (w->dst != at) {
             continue;
          }
-         bool input = false;
-         bool fresh = evaluate(g, w->src, cache, &input);
-         in[count++] = (rr_gate_wire_t){w->pin, fresh, input};
+         const rr_voltage_stream_t *v = &out->values[w->src];
+         wires[count++] = (rr_voltage_wire_t){.pin = w->pin, .signal = v->signal};
+         if (node->math && w->pin < 2) {
+            operands[w->pin] = v;
+         }
       }
-      valid = rr_gate_evaluate_wires(n->kind, n->inputs, in, count, &value);
+      if (node->math) {
+         if (operands[0] && operands[1]) {
+            rr_voltage_stream_t computed;
+            if (rr_voltage_stream_math(node->operation, operands[0], operands[1], frames, buffer, &computed)) {
+               result->signal = computed.signal;
+            }
+         }
+      } else {
+         rr_voltage_signal_t signal;
+         if (rr_gate_evaluate_voltage_block(node->kind, node->inputs, wires, count,
+                                            RR_VOLTAGE_LOGIC_THRESHOLD, frames, buffer, &signal)) {
+            result->signal = signal;
+         }
+      }
+      if (sampled && !result->signal.valid) {
+         for (size_t i = 0; i < frames; i++) {
+            buffer[i] = 0.f;
+         }
+      }
    }
-   cache->visiting[at] = false;
-   cache->done[at] = true;
-   cache->valid[at] = valid;
-   cache->high[at] = valid && value;
-   if (n->gate) {
-      n->valid = cache->valid[at];
-      n->volts = cache->high[at] ? RR_VOLTAGE_HIGH : RR_VOLTAGE_LOW;
-   }
-   *high = cache->high[at];
-   return valid;
+   out->count = g->n_nodes;
+   return true;
 }
-bool rr_control_graph_output(rr_control_graph_t *g, const char *name, bool *valid, bool *high) {
-   int i = lookup(g, name);
-   if (valid) {
-      *valid = false;
-   }
-   if (high) {
-      *high = false;
-   }
-   if (i < 0 || !valid || !high) {
+bool rr_control_frame_output(const rr_control_frame_t *frame, const char *name, rr_voltage_stream_t *out) {
+   if (!out) {
       return false;
    }
-   evaluation_t cache = {0};
-   *valid = evaluate(g, (unsigned)i, &cache, high);
-   if (!*valid) {
-      *high = false;
+   *out = (rr_voltage_stream_t){.signal = rr_voltage_constant(false, 0.)};
+   if (!frame || !name || frame->count > RR_CONTROL_MAX_NODES) {
+      return false;
+   }
+   for (unsigned i = 0; i < frame->count; i++) {
+      if (!strcmp(frame->names[i], name)) {
+         *out = frame->values[i];
+         return true;
+      }
+   }
+   return false;
+}
+bool rr_control_graph_output_voltage(rr_control_graph_t *g, const char *name, bool *valid, double *volts) {
+   if (!valid || !volts) {
+      return false;
+   }
+   *volts = RR_VOLTAGE_LOW;
+   *valid = false;
+   rr_control_frame_t frame;
+   rr_voltage_stream_t stream;
+   if (!rr_control_graph_process(g, (rr_voltage_clock_t){0}, 1, NULL, 0, NULL, 0, &frame) ||
+       !rr_control_frame_output(&frame, name, &stream)) {
+      return false;
+   }
+   /* Never collapse a sampled logic waveform into an authorized scalar
+    * PTT request. Hardware sinks must receive an explicit scalar event. */
+   if (!stream.clock.rate_hz) {
+      *valid = rr_voltage_read(&stream.signal, 0, volts);
    }
    return true;
 }
-bool rr_control_graph_output_voltage(rr_control_graph_t *g, const char *name, bool *valid, double *volts) {
-   if (volts) {
-      *volts = RR_VOLTAGE_LOW;
-   }
-   if (valid) {
-      *valid = false;
-   }
-   int index = lookup(g, name);
-   if (index < 0 || !valid || !volts) {
+bool rr_control_graph_output(rr_control_graph_t *g, const char *name, bool *valid, bool *high) {
+   if (!valid || !high) {
       return false;
    }
-   bool high;
-   if (!rr_control_graph_output(g, name, valid, &high)) {
+   *high = false;
+   double volts;
+   if (!rr_control_graph_output_voltage(g, name, valid, &volts)) {
       return false;
    }
-   if (*valid) {
-      *volts = g->nodes[index].volts;
-   }
+   *valid = rr_voltage_logic(volts, *valid, RR_VOLTAGE_LOGIC_THRESHOLD, RR_VOLTAGE_LOGIC_THRESHOLD, high);
    return true;
 }
 size_t rr_control_graph_wire_count(const rr_control_graph_t *g) {
