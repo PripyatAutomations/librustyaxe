@@ -1,0 +1,29 @@
+name: TUI terminal restoration PTY regression
+on:
+  push:
+    branches:
+      - 'fix/tui-terminal-restore-*'
+    paths:
+      - 'librustyui/tui/**'
+      - 'librustyui/tests/test_terminal_restore.c'
+      - '.github/workflows/tui-terminal-restore.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pty:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native RustyUI build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends             build-essential pkg-config libglib2.0-dev libbsd-dev libcrypt-dev             libssl-dev libwslay-dev libncurses-dev
+      - name: Build GTK-free core and curses renderer
+        run: make -j2 WITH_MONGOOSE=false WITH_UI=true WITH_CURSES=true WITH_GTK=false WITH_PULSE=false WITH_ALSA=false
+      - name: Exercise PTY restore and fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          cc -std=gnu11 -O1 -g -Wall -Wextra -Werror -I. $(pkg-config --cflags glib-2.0 ncursesw) librustyui/tests/test_terminal_restore.c librustyui/tui/backend.curses.c $(pkg-config --libs glib-2.0 ncursesw) -lutil -lm -o /tmp/rrui-test-terminal-restore
+          /tmp/rrui-test-terminal-restore

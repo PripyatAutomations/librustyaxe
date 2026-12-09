@@ -390,7 +390,13 @@ int tui_cols(void) {
 char *s_status_offline = NULL;
 
 static void tui_atexit_cleanup(void) {
+   /* Restore the shell before taking any renderer lock: a prior thread or
+    * interrupted draw may have left teardown unable to acquire that lock. */
+   rrui_render_restore_shell();
    tui_fini();
+   /* A late destructor may have changed terminal flags after tui_fini().
+    * Reapply the snapshot captured before ncurses entered raw mode. */
+   rrui_render_restore_shell();
 }
 
 bool tui_init(void) {

@@ -1,8 +1,11 @@
 librustyaxe (0.2.8-1) unstable; urgency=medium
 
   * Release upstream version 0.2.8.
+  * Preserve shell termios before curses initialization and restore echo at
+    normal exit, late atexit cleanup, and redirected-stdin fallback.
+  * Add pseudo-terminal regression coverage for normal and recovery paths.
 
- -- Pripyat Automations <dangerousdevices@istabpeople.com>  Sun, 06 Dec 2026 08:42:07 -0500
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Wed, 09 Dec 2026 09:02:00 -0500
 
 librustyaxe (0.2.7-1) unstable; urgency=medium
 

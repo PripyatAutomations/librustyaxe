@@ -5,6 +5,10 @@
 #include <stdarg.h>
 #include <unistd.h>
 static bool enabled;
+/* The legacy ANSI renderer does not modify termios. tui_raw_mode() owns
+ * its corresponding restore when this backend is selected. */
+void rrui_render_restore_shell(void) {
+}
 bool rrui_render_init(void) {
    enabled = isatty(STDIN_FILENO) && isatty(STDOUT_FILENO);
    if (enabled) {
