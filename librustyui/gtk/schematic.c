@@ -183,7 +183,6 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
    for (size_t i=0;i<count;i++) {
       const rrui_schematic_node_t *n=&nodes[i];
       rrui_shape_bounds_t b=n->bounds;
-      const char *ref=n->spec?n->spec->symbol_ref:NULL;
       /* Body sits inside the terminal envelope, leaving lead space. */
       rrui_shape_bounds_t body={b.x+10.,b.y+10.,b.w-20.,b.h-20.};
       cairo_set_source_rgb(cr,.12,.12,.12);
