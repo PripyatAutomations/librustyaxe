@@ -23,7 +23,7 @@
 #define RRUI_TRUNK_FOOTER_HEIGHT 13.
 typedef struct {
    char id[RRS_PATCH_NAME_MAX];
-   char label[6]; /* "A>B", "B>A", or "SPARE" */
+   char label[RRS_PATCH_NAME_MAX + 8]; /* Source socket caption and direction. */
    uint32_t type, role;
    rrs_patch_direction_t direction;
    double x, y; /* Local socket center in block coordinates */

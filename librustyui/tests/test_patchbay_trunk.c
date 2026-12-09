@@ -46,8 +46,8 @@ int main(void) {
    assert(av.count == 2 && bv.count == 2);
    assert(av.pins[0].direction == RRS_PATCH_OUTPUT);
    assert(bv.pins[0].direction == RRS_PATCH_INPUT);
-   assert(!strcmp(av.pins[0].label, "B>A"));
-   assert(!strcmp(bv.pins[0].label, "B>A"));
+   assert(!strcmp(av.pins[0].label, "out  B>A"));
+   assert(!strcmp(bv.pins[0].label, "out  B>A"));
    assert(av.pins[1].spare && bv.pins[1].spare);
    assert(av.pins[1].x == 0. && bv.pins[1].x == RRUI_TRUNK_BLOCK_WIDTH);
    assert(!strcmp(av.label, bv.label));

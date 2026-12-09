@@ -810,6 +810,16 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
     * Leave the colored tab, its label, and the electrical endpoint fixed. */
    double x = tab.bounds.x, y = tab.bounds.y;
    double w = tab.bounds.w, h = tab.bounds.h;
+   if (face && face->trunk_rows) {
+      /* One full-width band per circuit; the connector still sits on
+       * the real input/output edge. Reserve space for either arrow. */
+      x = ox + 2.;
+      y = oy + p->y - RRUI_TRUNK_ROW_HEIGHT * .5 + 2.;
+      w = RR_GTK_GRAPH_NODE_W - 4.;
+      h = RRUI_TRUNK_ROW_HEIGHT - 4.;
+      tab.label_x = ox + 14.;
+      tab.label_width = RR_GTK_GRAPH_NODE_W - 28.;
+   }
    /* Shaped utility sockets are inset from an angled silhouette.
     * Clip only their colored backing and caption, never the chevron:
     * the glyph alone is allowed to project past the connection point. */

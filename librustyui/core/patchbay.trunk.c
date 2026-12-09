@@ -148,6 +148,29 @@ bool rrui_trunk_block(const rrs_patch_graph_t *g, const char *id, rrui_trunk_blo
       if (!rrs_patch_trunk_pin_label(g, id, p->id, dst->label)) {
          return false;
       }
+      /* Look up the external sender on the input end of the pair.
+       * The circuit's stable ID remains separate from its caption. */
+      if (p->direction != RRS_PATCH_UNBOUND) {
+         const char *input_end = p->direction == RRS_PATCH_INPUT ? id : peer;
+         for (size_t j = 0; j < rrs_patch_link_count(g); j++) {
+            const rrs_patch_link_t *link = rrs_patch_link_at(g, j);
+            if (!link || strcmp(link->to, input_end) || strcmp(link->in, p->id)) {
+               continue;
+            }
+            const rrs_patch_node_t *sender = rrs_patch_node_find(g, link->from);
+            for (size_t k = 0; sender && k < sender->port_count; k++) {
+               const rrs_patch_port_t *source = &sender->ports[k];
+               if (!strcmp(source->id, link->out)) {
+                  char direction[6];
+                  memcpy(direction, dst->label, sizeof(direction));
+                  snprintf(dst->label, sizeof(dst->label), "%s  %s",
+                           source->label[0] ? source->label : source->id, direction);
+                  break;
+               }
+            }
+            break;
+         }
+      }
       dst->type = p->type;
       dst->role = p->role;
       dst->direction = p->direction;
