@@ -67,6 +67,34 @@ void rrui_patch_autopan_velocity(double cursor_x, double cursor_y,
 /* Return a compatible directed cable pair without changing topology.
  * Application graph validation (including feedback) is still mandatory. */
 bool rrui_patch_wire_compatible(unsigned source_type, bool source_output, unsigned target_type, bool target_output);
+
+/* Persistent cable identity is independent of visible labels, port order,
+ * renderer coordinates, and live worker indices. The application decides
+ * whether the endpoint module exists and accepts an execution request. */
+typedef enum {
+   RRUI_PATCH_WIRE_PENDING,
+   RRUI_PATCH_WIRE_LIVE,
+   RRUI_PATCH_WIRE_OFFLINE,
+   RRUI_PATCH_WIRE_REJECTED,
+   RRUI_PATCH_WIRE_DISABLED
+} rrui_patch_wire_state_t;
+typedef struct {
+   char uuid[40];
+   char source[128], destination[128];
+   unsigned source_port, destination_port;
+   unsigned signal_type;
+   rrui_patch_wire_state_t state;
+} rrui_patch_wire_ref_t;
+/* Identity and signal compatibility never inspect labels or node classes. */
+bool rrui_patch_wire_ref_valid(const rrui_patch_wire_ref_t *wire);
+bool rrui_patch_wire_ref_equal(const rrui_patch_wire_ref_t *a, const rrui_patch_wire_ref_t *b);
+bool rrui_patch_wire_ref_compatible(unsigned source_type, unsigned destination_type,
+                                   bool source_output, bool destination_output);
+/* Observation alone marks LIVE; online endpoints never imply connection. */
+rrui_patch_wire_state_t rrui_patch_wire_ref_observe(rrui_patch_wire_ref_t *wire,
+                                                    bool source_online, bool destination_online,
+                                                    bool confirmed, bool rejected, bool disabled);
+
 /* Common canvas Select submenu semantics. A host snapshots all visible and
  * inactive nodes, and passes a previous selection state before applying
  * the returned selection in a single batch. */
