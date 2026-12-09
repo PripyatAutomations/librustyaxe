@@ -3,6 +3,8 @@
 #define RRCLIENT_AUDIO_LOGIC_H
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
+#include <math.h>
 /* Boolean control plane primitives, intentionally independent of audio/GTK.
  * Gate evaluation never authorizes PTT: the downstream interlock remains
  * the sole authority for transmitter keying. */
@@ -55,4 +57,166 @@ typedef struct {
 bool rr_logic_constant(bool high);
 rr_threshold_state_t rr_threshold_default(void);
 bool rr_threshold_evaluate(const rr_threshold_state_t *state, bool *output);
+/* Virtual electrical signal convention. Existing arbitrary-unit NUMBER pins
+ * (Hz, dB, etc.) are NOT voltages until explicitly converted by their owner.
+ * A constant is held without allocating a PCM buffer. Sample streams are
+ * synchronous with the consumer's clock; the host handles resampling.
+ * All storage is borrowed for the duration of processing. */
+#define RR_VOLTAGE_LOW 0.0
+#define RR_VOLTAGE_HIGH 10.0
+#define RR_VOLTAGE_LOGIC_THRESHOLD 5.0
+
+typedef struct {
+   bool valid;
+   double constant;
+   const float *samples;
+   size_t sample_count;
+   double scale; /* sample value * scale = virtual volts */
+} rr_voltage_signal_t;
+
+static inline rr_voltage_signal_t rr_voltage_constant(bool valid, double volts) {
+   return (rr_voltage_signal_t){.valid = valid && isfinite(volts), .constant = isfinite(volts) ? volts : 0.0, .scale = 1.0};
+}
+static inline rr_voltage_signal_t rr_voltage_boolean(bool valid, bool high) {
+   return rr_voltage_constant(valid, valid && high ? RR_VOLTAGE_HIGH : RR_VOLTAGE_LOW);
+}
+/* Explicit mono lane, not an interleaved PCM frame array. */
+static inline rr_voltage_signal_t rr_voltage_samples(const float *samples, size_t count, double scale) {
+   return (rr_voltage_signal_t){.valid = samples && count && isfinite(scale), .samples = samples, .sample_count = count, .scale = scale};
+}
+static inline rr_voltage_signal_t rr_voltage_pcm(const float *samples, size_t count) {
+   return rr_voltage_samples(samples, count, RR_VOLTAGE_HIGH);
+}
+static inline bool rr_voltage_read(const rr_voltage_signal_t *signal, size_t index, double *volts) {
+   if (!volts) {
+      return false;
+   }
+   *volts = RR_VOLTAGE_LOW;
+   if (!signal || !signal->valid || (signal->samples && index >= signal->sample_count)) {
+      return false;
+   }
+   double value = signal->samples ? signal->samples[index] * signal->scale : signal->constant;
+   if (!isfinite(value)) {
+      return false;
+   }
+   *volts = value;
+   return true;
+}
+/* Invalid input explicitly deasserts, even when a previous state was high.
+ * For ordinary gates use identical on/off thresholds; a Schmitt input can
+ * retain its state between distinct boundaries. This is not TX authorization. */
+static inline bool rr_voltage_logic(double volts, bool valid, double off, double on, bool *high) {
+   if (!high) {
+      return false;
+   }
+   if (!valid || !isfinite(volts) || !isfinite(off) || !isfinite(on) || off > on) {
+      *high = false;
+      return false;
+   }
+   if (volts >= on) {
+      *high = true;
+   } else if (volts <= off) {
+      *high = false;
+   }
+   return true;
+}
+typedef struct {
+   unsigned pin;
+   rr_voltage_signal_t signal;
+} rr_voltage_wire_t;
+
+/* Sample-accurate AND/OR/XOR/NOT/NAND/NOR/XNOR, with the same wired-OR
+ * multiplicity and missing-input rules as the scalar graph. Constant-only
+ * patches return one constant; sampled inputs use caller-provided scratch.
+ * Scratch must not overlap any input. On failure the result is invalid low;
+ * scratch (if supplied) is silenced. No allocation, locks or hardware I/O. */
+static inline bool rr_gate_evaluate_voltage_block(rr_gate_kind_t kind, unsigned inputs,
+                                                   const rr_voltage_wire_t *wires, size_t wire_count,
+                                                   double threshold, size_t frames, float *scratch,
+                                                   rr_voltage_signal_t *result) {
+   if (!result) {
+      return false;
+   }
+   *result = rr_voltage_boolean(false, false);
+   if ((unsigned)kind > RR_GATE_XNOR || (kind == RR_GATE_NOT ? inputs != 1 : inputs < 2 || inputs > 32) ||
+       !isfinite(threshold) || !frames || !wires || !wire_count) {
+      goto fail;
+   }
+   bool sampled = false;
+   unsigned present = 0;
+   for (size_t w = 0; w < wire_count; w++) {
+      const rr_voltage_signal_t *signal = &wires[w].signal;
+      if (wires[w].pin >= inputs || !signal->valid ||
+          (signal->samples && (signal->sample_count < frames || !isfinite(signal->scale)))) {
+         goto fail;
+      }
+      present |= 1u << wires[w].pin;
+      sampled |= signal->samples != NULL;
+   }
+   const unsigned expected = inputs == 32 ? ~0u : (1u << inputs) - 1u;
+   if (present != expected || (sampled && !scratch)) {
+      goto fail;
+   }
+   bool high = false;
+   for (size_t i = 0; i < (sampled ? frames : 1); i++) {
+      rr_gate_state_t gate = {.kind = kind, .inputs = inputs, .present = present};
+      for (size_t w = 0; w < wire_count; w++) {
+         double value;
+         if (!rr_voltage_read(&wires[w].signal, i, &value)) {
+            goto fail;
+         }
+         if (value >= threshold) {
+            gate.high |= 1u << wires[w].pin;
+         }
+      }
+      if (!rr_gate_evaluate(&gate, &high)) {
+         goto fail;
+      }
+      if (sampled) {
+         scratch[i] = high ? RR_VOLTAGE_HIGH : RR_VOLTAGE_LOW;
+      }
+   }
+   *result = sampled ? rr_voltage_samples(scratch, frames, 1.0) : rr_voltage_boolean(true, high);
+   return true;
+fail:
+   if (scratch) {
+      for (size_t i = 0; i < frames; i++) {
+         scratch[i] = 0.0f;
+      }
+   }
+   return false;
+}
+
+/* Voltage-controlled gain, 0 V = mute, 10 V = unity. Audio-rate control
+ * permits choppers, ring-like gating and amplitude modulation. Negative
+ * values mute; voltages above 10 V are clamped. Invalid data mutes the whole
+ * block. Caller supplies interleaved normalized PCM; in-place is allowed
+ * except that control.samples must not alias output. */
+static inline bool rr_voltage_vca(const rr_voltage_signal_t *control, const float *input,
+                                  float *output, size_t frames, unsigned channels) {
+   if (!output || !channels || channels > SIZE_MAX / sizeof(float) ||
+       frames > SIZE_MAX / channels / sizeof(float)) {
+      return false;
+   }
+   bool valid = input && control && control->valid &&
+                (!control->samples || control->sample_count >= frames);
+   for (size_t i = 0; valid && i < frames; i++) {
+      double volts;
+      valid = rr_voltage_read(control, i, &volts);
+      if (!valid) {
+         break;
+      }
+      float gain = volts <= RR_VOLTAGE_LOW ? 0.0f :
+                   volts >= RR_VOLTAGE_HIGH ? 1.0f : (float)(volts / RR_VOLTAGE_HIGH);
+      for (unsigned ch = 0; ch < channels; ch++) {
+         output[i * channels + ch] = gain ? input[i * channels + ch] * gain : 0.0f;
+      }
+   }
+   if (!valid) {
+      for (size_t i = 0; i < frames * channels; i++) {
+         output[i] = 0.0f;
+      }
+   }
+   return valid;
+}
 #endif
