@@ -11,11 +11,18 @@ on:
       - 'rustyscript/**'
       - '.github/workflows/semantic-actions.yml'
   workflow_dispatch:
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   standalone:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install GLib and GTK development packages
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libglib2.0-dev libgtk-3-dev xvfb xauth
       - name: Headless action dispatch and actual RustyScript replay

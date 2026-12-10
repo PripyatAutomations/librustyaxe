@@ -18,11 +18,18 @@ on:
       - 'tests/audio_module_pcm.c'
       - '.github/workflows/audio-modules.yml'
   workflow_dispatch:
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   independent:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build requirements
         run: |
           sudo apt-get update

@@ -2,7 +2,7 @@ name: TUI terminal restoration PTY regression
 on:
   push:
     branches:
-      - 'fix/tui-terminal-restore-*'
+      - main
     paths:
       - 'librustyui/tui/**'
       - 'librustyui/tests/test_terminal_restore.c'
@@ -10,11 +10,15 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   pty:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install native RustyUI build dependencies
         run: |
           sudo apt-get update -qq

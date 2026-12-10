@@ -14,11 +14,18 @@ on:
       - 'librustyui/gtk/**'
       - '.github/workflows/debian-ui-gtk.yml'
   workflow_dispatch:
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   gtk-debs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install package toolchain and GTK3 dependencies
         run: |
           sudo apt-get update -qq
