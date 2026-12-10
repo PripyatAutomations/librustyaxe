@@ -20,6 +20,16 @@ gboolean rrui_gtk_patch_editor_draw(GtkWidget *canvas,cairo_t *cr,
    rrui_gtk_patch_editor_t *e=data;
    rrui_patch_view_resize(&e->view,e->view.width,e->view.height,
       gtk_widget_get_allocated_width(canvas),gtk_widget_get_allocated_height(canvas));
+   /* Schematic recordings have transparent regions. Clear the entire
+    * invalidated device-space clip before painting the shifted recording,
+    * otherwise old pixels survive when panning exposes empty paper. A
+    * bright CAD sheet also keeps dark ink legible in dark GTK themes. */
+   if (e->kind==RRUI_VIEW_SCHEMATIC) {
+      cairo_save(cr);
+      cairo_set_source_rgb(cr,.985,.99,1.);
+      cairo_paint(cr);
+      cairo_restore(cr);
+   }
    cairo_save(cr);
    cairo_translate(cr,-e->view.x,-e->view.y);
    cairo_scale(cr,e->view.zoom,e->view.zoom);
