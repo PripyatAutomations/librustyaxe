@@ -78,6 +78,14 @@ rrui_gtk_patch_movement_settings(GtkWidget *parent, gboolean snap_enabled,
                                  GCallback on_snap, GCallback on_obstacle,
                                  GCallback on_push, gpointer user);
 
+typedef struct {
+   GtkWidget *enabled, *capture, *release, *speed;
+} rrui_gtk_patch_docking_controls_t;
+/* Shared layout-only magnetic docking configuration controls. */
+rrui_gtk_patch_docking_controls_t rrui_gtk_patch_docking_settings(
+   GtkWidget *parent, gboolean enabled, double capture_px,
+   double release_px, double speed_px_s, GCallback changed, gpointer user);
+
 /* Same compact footer for both hosts. The parent chooses placement, but
  * all widget creation and event wiring stays in RustyUI. */
 typedef struct {
