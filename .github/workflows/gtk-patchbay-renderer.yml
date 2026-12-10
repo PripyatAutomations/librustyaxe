@@ -15,6 +15,8 @@ on:
       - 'librustyui/core/patchbay.group.c'
       - 'librustyui/tests/test_patchbay_group.c'
       - 'librustyui/gtk.patchbay.render-impl.h'
+      - 'librustyui/gtk.patchbay.owner.h'
+      - 'librustyui/gtk/test_renderer.c'
       - 'librustyui/gtk.schematic.h'
       - 'librustyui/gtk.schematic.viewer.h'
       - 'librustyui/schematic.h'
