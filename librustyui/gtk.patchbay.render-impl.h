@@ -464,6 +464,10 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count) {
                                                 {"THRESHOLD", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 108., FALSE},
                                                 {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE},
                                                 {"COS", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 108., FALSE}},
+                                    filter[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
+                                                {"FREQ", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 88., FALSE},
+                                                {"Q", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 116., FALSE},
+                                                {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE}},
                                     tone[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 46., FALSE},
                                               {"FREQ", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 70., FALSE},
                                               {"THRESH", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 94., FALSE},
@@ -505,6 +509,12 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count) {
       case 'F':
          p = autonotch;
          n = G_N_ELEMENTS(autonotch);
+         break;
+      case 'l':
+      case 'b':
+      case 'h':
+         p = filter;
+         n = G_N_ELEMENTS(filter);
          break;
       case 'Y':
          p = tone;
