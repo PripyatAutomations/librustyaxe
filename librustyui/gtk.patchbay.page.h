@@ -61,4 +61,8 @@ typedef struct {
 unsigned rrui_gtk_patch_pages_fill(GtkComboBoxText *combo,
    const rrui_gtk_patch_page_item_t *pages, size_t count, unsigned active);
 
+/* Toolbar menu and transactional reorder dialog; host commits returned IDs. */
+GtkWidget *rrui_gtk_patch_pages_menu(GCallback edit, GCallback manage, gpointer user);
+gboolean rrui_gtk_patch_pages_manage(GtkWidget *owner,
+   const rrui_gtk_patch_page_item_t *pages, size_t count, unsigned *order);
 #endif

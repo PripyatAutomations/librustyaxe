@@ -24,6 +24,8 @@ bool rr_pages_add(rr_pages_t *pages, uint32_t *id);
 bool rr_pages_update(rr_pages_t *pages, uint32_t id, const char *name, const char *description);
 bool rr_pages_get(const rr_pages_t *pages, uint32_t id, rr_page_info_t *out);
 size_t rr_pages_count(const rr_pages_t *pages);
+/* Reorder by stable ID; reject incomplete or duplicate permutations. */
+bool rr_pages_reorder(rr_pages_t *pages, const uint32_t *ids, size_t count);
 bool rr_pages_at(const rr_pages_t *pages, size_t position, rr_page_info_t *out);
 /* Removing a page migrates any placements to page 1. */
 bool rr_pages_remove(rr_pages_t *pages, uint32_t id);

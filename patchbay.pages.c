@@ -103,6 +103,23 @@ bool rr_pages_at(const rr_pages_t *p, size_t index, rr_page_info_t *out) {
    *out = g_array_index(p->pages, rr_page_info_t, index);
    return true;
 }
+bool rr_pages_reorder(rr_pages_t *p, const uint32_t *ids, size_t count) {
+   if (!p || !ids || count != p->pages->len || count > RR_PAGES_MAX) {
+      return false;
+   }
+   rr_page_info_t ordered[RR_PAGES_MAX];
+   bool seen[RR_PAGES_MAX] = {false};
+   for (size_t i = 0; i < count; i++) {
+      int index = page_idx(p, ids[i]);
+      if (index < 0 || seen[index]) {
+         return false;
+      }
+      seen[index] = true;
+      ordered[i] = g_array_index(p->pages, rr_page_info_t, index);
+   }
+   memcpy(p->pages->data, ordered, count * sizeof(ordered[0]));
+   return true;
+}
 bool rr_pages_page_empty(const rr_pages_t *p, uint32_t id) {
    if (!p || page_idx(p, id) < 0) return false;
    for (guint i = 0; i < p->nodes->len; i++)
@@ -197,6 +214,8 @@ rr_pages_t *rr_pages_import(const char *serialized) {
    rr_pages_t *p = rr_pages_new();
    uint32_t highest = 1;
    bool valid = count <= RR_PAGES_MAX + 1 + 65536;
+   uint32_t order[RR_PAGES_MAX];
+   size_t order_count = 0;
    /* Import pages first, then node placements. */
    for (gsize i = 0; i < count && valid; i++) {
       if (!g_str_has_prefix(groups[i], "page.")) {
@@ -225,6 +244,11 @@ rr_pages_t *rr_pages_import(const char *serialized) {
          }
          if (valid) {
             valid = rr_pages_update(p, (uint32_t)id, name, desc);
+            if (valid && order_count < RR_PAGES_MAX) {
+               order[order_count++] = (uint32_t)id;
+            } else {
+               valid = false;
+            }
          }
          if (id > highest) {
             highest = (uint32_t)id;
@@ -232,6 +256,9 @@ rr_pages_t *rr_pages_import(const char *serialized) {
       }
       g_free(name);
       g_free(desc);
+   }
+   if (valid && order_count == p->pages->len) {
+      valid = rr_pages_reorder(p, order, order_count);
    }
    if (valid && next <= highest) {
       valid = false;

@@ -206,3 +206,109 @@ unsigned rrui_gtk_patch_pages_fill(GtkComboBoxText *combo,
    }
    return selected;
 }
+
+GtkWidget *rrui_gtk_patch_pages_menu(GCallback edit, GCallback manage, gpointer user) {
+   GtkWidget *button = gtk_menu_button_new();
+   GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+   GtkWidget *image = gtk_image_new_from_icon_name("edit-copy-symbolic", GTK_ICON_SIZE_BUTTON);
+   gtk_box_pack_start(GTK_BOX(box), image, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(box), gtk_label_new("Pages"), FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(box), gtk_image_new_from_icon_name("pan-down-symbolic", GTK_ICON_SIZE_MENU), FALSE, FALSE, 0);
+   gtk_container_add(GTK_CONTAINER(button), box);
+   GtkWidget *menu = gtk_menu_new();
+   GtkWidget *add = gtk_menu_item_new_with_label("Add Page");
+   GtkWidget *properties = gtk_menu_item_new_with_label("Edit Current Page");
+   GtkWidget *manager = gtk_menu_item_new_with_label("Manage Pages…");
+   g_signal_connect(add, "activate", edit, GINT_TO_POINTER(1));
+   g_signal_connect(properties, "activate", edit, NULL);
+   g_signal_connect(manager, "activate", manage, user);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), add);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), properties);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), manager);
+   gtk_widget_show_all(menu);
+   gtk_menu_button_set_popup(GTK_MENU_BUTTON(button), menu);
+   gtk_widget_set_tooltip_text(button, "Add, edit and reorder patchbay pages");
+   return button;
+}
+
+static void page_move_clicked(GtkButton *button, gpointer user) {
+   GtkTreeView *view = GTK_TREE_VIEW(user);
+   GtkTreeModel *model = NULL;
+   GtkTreeIter selected, neighbor;
+   if (!gtk_tree_selection_get_selected(gtk_tree_view_get_selection(view), &model, &selected)) {
+      return;
+   }
+   GtkTreePath *path = gtk_tree_model_get_path(model, &selected);
+   gboolean up = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button), "move-up"));
+   gboolean valid = TRUE;
+   if (up) {
+      valid = gtk_tree_path_prev(path);
+   } else {
+      gtk_tree_path_next(path);
+   }
+   if (valid && gtk_tree_model_get_iter(model, &neighbor, path)) {
+      gtk_list_store_swap(GTK_LIST_STORE(model), &selected, &neighbor);
+      gtk_tree_selection_select_iter(gtk_tree_view_get_selection(view), &selected);
+   }
+   gtk_tree_path_free(path);
+}
+
+gboolean rrui_gtk_patch_pages_manage(GtkWidget *owner,
+   const rrui_gtk_patch_page_item_t *pages, size_t count, unsigned *order) {
+   if (!pages || !count || !order) {
+      return FALSE;
+   }
+   GtkWidget *top = GTK_IS_WIDGET(owner) ? gtk_widget_get_toplevel(owner) : NULL;
+   GtkWidget *dialog = gtk_dialog_new_with_buttons("Manage Pages",
+      GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
+      GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
+   gtk_window_set_default_size(GTK_WINDOW(dialog), 480, 340);
+   GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   gtk_box_pack_start(GTK_BOX(box), gtk_label_new("Drag pages to reorder, or use Move Up / Move Down."), FALSE, FALSE, 6);
+   GtkListStore *store = gtk_list_store_new(3, G_TYPE_UINT, G_TYPE_STRING, G_TYPE_STRING);
+   for (size_t i = 0; i < count; i++) {
+      GtkTreeIter iter;
+      char *label = pages[i].name && *pages[i].name ? g_strdup(pages[i].name) : g_strdup_printf("Page %u", pages[i].id);
+      gtk_list_store_append(store, &iter);
+      gtk_list_store_set(store, &iter, 0, pages[i].id, 1, label, 2, pages[i].description ? pages[i].description : "", -1);
+      g_free(label);
+   }
+   GtkWidget *view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(store));
+   gtk_tree_view_set_reorderable(GTK_TREE_VIEW(view), TRUE);
+   gtk_tree_view_insert_column_with_attributes(GTK_TREE_VIEW(view), -1, "Page", gtk_cell_renderer_text_new(), "text", 1, NULL);
+   gtk_tree_view_insert_column_with_attributes(GTK_TREE_VIEW(view), -1, "Description", gtk_cell_renderer_text_new(), "text", 2, NULL);
+   GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
+   gtk_container_add(GTK_CONTAINER(scroll), view);
+   gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 6);
+   GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+   GtkWidget *up = gtk_button_new_with_label("Move Up");
+   GtkWidget *down = gtk_button_new_with_label("Move Down");
+   g_object_set_data(G_OBJECT(up), "move-up", GINT_TO_POINTER(1));
+   g_signal_connect(up, "clicked", G_CALLBACK(page_move_clicked), view);
+   g_signal_connect(down, "clicked", G_CALLBACK(page_move_clicked), view);
+   gtk_box_pack_start(GTK_BOX(buttons), up, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(buttons), down, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(box), buttons, FALSE, FALSE, 6);
+   gtk_widget_show_all(dialog);
+   gboolean accepted = gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT;
+   if (accepted) {
+      GtkTreeIter iter;
+      gboolean valid = gtk_tree_model_get_iter_first(GTK_TREE_MODEL(store), &iter);
+      for (size_t i = 0; i < count; i++) {
+         if (!valid) {
+            accepted = FALSE;
+            break;
+         }
+         gtk_tree_model_get(GTK_TREE_MODEL(store), &iter, 0, &order[i], -1);
+         valid = gtk_tree_model_iter_next(GTK_TREE_MODEL(store), &iter);
+      }
+      if (valid) {
+         accepted = FALSE;
+      }
+   }
+   gtk_widget_destroy(dialog);
+   g_object_unref(store);
+   return accepted;
+}

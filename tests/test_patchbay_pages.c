@@ -26,10 +26,19 @@ int main(void) {
    assert(!rr_pages_move(p, "rig0", 9999));
    rr_page_info_t info = {0};
    assert(rr_pages_get(p, effects, &info) && !strcmp(info.name, "DSP"));
+   uint32_t order[] = {transmit, 1, effects};
+   uint32_t bad[] = {transmit, transmit, effects};
+   assert(!rr_pages_reorder(p, bad, 3));
+   assert(rr_pages_reorder(p, order, 3));
+   assert(rr_pages_at(p, 0, &info) && info.id == transmit);
+   assert(rr_pages_node(p, "trunk.1.A") == effects);
    char *serialized = rr_pages_export(p);
    assert(serialized);
    rr_pages_t *q = rr_pages_import(serialized);
    assert(q && rr_pages_count(q) == 3);
+   for (size_t i = 0; i < 3; i++) {
+      assert(rr_pages_at(q, i, &info) && info.id == order[i]);
+   }
    assert(rr_pages_node(q, "proc.utility.1") == effects);
    assert(!rr_pages_wire_allowed(q, "proc.utility.1", "trunk.1.B"));
    assert(rr_pages_get(q, transmit, &info) && !strcmp(info.description, "Transmit signal chain"));
