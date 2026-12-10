@@ -74,7 +74,8 @@ jobs:
           set -euxo pipefail
           cc -std=gnu2x -Wall -Wextra -Werror -Wno-unused-parameter \
              -I. $(pkg-config --cflags gtk+-3.0 pangocairo) \
-             librustyui/gtk/test_controls.c \
+             -ffunction-sections -fdata-sections -Wl,--gc-sections \
+             librustyui/gtk/test_controls.c librustyui/gtk/patchbay.controls.c \
              $(pkg-config --libs gtk+-3.0 pangocairo) -lm \
              -o /tmp/rrui-controls-test
           /tmp/rrui-controls-test

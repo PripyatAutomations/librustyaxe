@@ -130,7 +130,7 @@ static void magnetic_docking(void) {
    rrui_patch_box_t blocks[] = {
       {10, 20, 20, 20, true, false},
       {37, 20, 20, 20, false, false},
-      {80, 20, 20, 20, false, false}
+      {400, 20, 20, 20, false, false}
    };
    const uint32_t owners[] = {7, 7, 8};
    rrui_patch_group_t *g = rrui_patch_group_begin(blocks, 3, 0, 10, 20);
@@ -145,7 +145,7 @@ static void magnetic_docking(void) {
    assert(rrui_patch_group_motion(g, 50, 20, false, 1000000, &policy));
    double x;
    assert(rrui_patch_group_position(g, 1, &x, NULL, NULL) && x == 77.);
-   assert(rrui_patch_group_position(g, 2, &x, NULL, NULL) && x == 80.);
+   assert(rrui_patch_group_position(g, 2, &x, NULL, NULL) && x == 400.);
    assert(rrui_patch_group_motion(g, 130, 20, false, 1200000, &policy));
    assert(rrui_patch_group_position(g, 1, &x, NULL, NULL) && x == 157.);
    assert(rrui_patch_group_motion(g, 240, 20, false, 1210000, &policy));

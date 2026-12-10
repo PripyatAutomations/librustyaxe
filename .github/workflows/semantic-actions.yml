@@ -52,6 +52,7 @@ jobs:
           /tmp/rrui-history-test
           cc -std=gnu2x -Wall -Wextra -Werror -I. \
             $(pkg-config --cflags gtk+-3.0) librustyui/core/patchbay.history.c \
-            librustyui/gtk/test_history.c $(pkg-config --libs gtk+-3.0) \
+            librustyui/gtk/test_history.c librustyui/gtk/patchbay.history.c \
+            $(pkg-config --libs gtk+-3.0) \
             -o /tmp/rrui-gtk-history-test
           xvfb-run -a /tmp/rrui-gtk-history-test
