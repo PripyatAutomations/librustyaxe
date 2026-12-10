@@ -143,13 +143,15 @@ bool rrui_patch_shove(rrui_patch_box_t *boxes, size_t count, double dx, double d
 
 struct rrui_patch_group {
    rrui_patch_box_t *origin, *current;
-   size_t count;
+   uint32_t *owners;
+   uint8_t *original_selection, *magnetic_held;
+   size_t count, anchor;
    double press_x, press_y, anchor_x, anchor_y;
    double last_dx, last_dy, push_pressure, push_target_x, push_target_y;
    int glide_side;
    int64_t blocked_since_us, last_pointer_us;
    double last_pointer_x, last_pointer_y;
-   bool moved;
+   bool moved, detached;
 };
 static double clampd(double v, double lo, double hi) {
    return fmin(fmax(v, lo), hi);
@@ -169,6 +171,7 @@ rrui_patch_group_t *rrui_patch_group_begin(const rrui_patch_box_t *boxes,
    g->current = rrui_dup(boxes, count * sizeof(*boxes));
    if (!g->origin || !g->current) { rrui_patch_group_free(g); return NULL; }
    g->count = count;
+   g->anchor = anchor;
    g->anchor_x = boxes[anchor].x;
    g->anchor_y = boxes[anchor].y;
    g->press_x = px;
@@ -179,7 +182,63 @@ void rrui_patch_group_free(rrui_patch_group_t *g) {
    if (!g) return;
    free(g->origin);
    free(g->current);
+   free(g->owners);
+   free(g->original_selection);
+   free(g->magnetic_held);
    free(g);
+}
+/* Separated rectangles have zero distance at contact. */
+static double box_gap(const rrui_patch_box_t *a, const rrui_patch_box_t *b) {
+   double dx = fmax(0., fmax(a->x - b->x - b->w, b->x - a->x - a->w));
+   double dy = fmax(0., fmax(a->y - b->y - b->h, b->y - a->y - a->h));
+   return hypot(dx, dy);
+}
+static void magnetic_capture(rrui_patch_group_t *g, double px, double zoom,
+                             double dx, double dy) {
+   if (!g->owners || g->detached || px <= 0.) return;
+   double distance = px / fmax(.1, zoom);
+   bool changed;
+   do {
+      changed = false;
+      for (size_t i = 0; i < g->count; i++) {
+         if (!g->origin[i].selected || g->origin[i].hidden || !g->owners[i]) continue;
+         for (size_t j = 0; j < g->count; j++) {
+            if (g->origin[j].selected || g->origin[j].hidden ||
+                g->owners[i] != g->owners[j]) continue;
+            if (box_gap(&g->current[i], &g->current[j]) > distance) continue;
+            g->origin[j].selected = true;
+            g->magnetic_held[j] = 1;
+            /* Attachment is position-neutral: do not teleport the
+             * newly joined box to the original drag offset. */
+            g->origin[j].x = g->current[j].x - dx;
+            g->origin[j].y = g->current[j].y - dy;
+            changed = true;
+         }
+      }
+   } while (changed);
+}
+bool rrui_patch_group_set_owners(rrui_patch_group_t *g,
+                                 const uint32_t *owners, size_t count,
+                                 double capture_px, double zoom) {
+   if (!g || !owners || count != g->count ||
+       !isfinite(capture_px) || capture_px < 0. ||
+       !isfinite(zoom) || zoom <= 0.) return false;
+   uint32_t *copy = rrui_dup(owners, count * sizeof(*owners));
+   uint8_t *selected = calloc(count, 1);
+   uint8_t *held = calloc(count, 1);
+   if (!copy || !selected || !held) {
+      free(copy); free(selected); free(held);
+      return false;
+   }
+   free(g->owners); free(g->original_selection); free(g->magnetic_held);
+   g->owners = copy;
+   g->original_selection = selected;
+   g->magnetic_held = held;
+   g->detached = false;
+   for (size_t i = 0; i < count; i++)
+      selected[i] = g->origin[i].selected;
+   magnetic_capture(g, capture_px, zoom, 0., 0.);
+   return true;
 }
 size_t rrui_patch_group_count(const rrui_patch_group_t *g) {
    return g ? g->count : 0;
@@ -261,6 +320,23 @@ bool rrui_patch_group_motion(rrui_patch_group_t *g, double px, double py,
    g->last_pointer_x = px;
    g->last_pointer_y = py;
    double dx = px - g->press_x, dy = py - g->press_y;
+   /* A long, fast pull tears only the anchor's layout bond. A slow
+    * translation carries the entire connected island indefinitely. */
+   if (p->dock_enabled && g->owners && !g->detached &&
+       hypot(dx, dy) * fmax(.1, p->zoom) >=
+          (p->dock_release_px > 0. ? p->dock_release_px : 96.) &&
+       fast && moved_px * fmax(.1, p->zoom) * 1000000. / elapsed_us >=
+          (p->dock_release_speed_px_s > 0. ? p->dock_release_speed_px_s : 900.)) {
+      g->detached = true;
+      for (size_t i = 0; i < g->count; i++) {
+         if (g->magnetic_held[i]) {
+            g->origin[i].selected = false;
+            /* The other blocks stay wherever the rigid island arrived;
+             * they must not spring back during this gesture. */
+            g->magnetic_held[i] = 2;
+         }
+      }
+   }
    if (p->snap && !disable_snap && p->grid > 0. && isfinite(p->grid)) {
       dx = round((g->anchor_x + dx - p->snap_origin) / p->grid) * p->grid + p->snap_origin - g->anchor_x;
       const double y_grid = p->grid_y > 0. ? p->grid_y : p->grid;
@@ -372,9 +448,16 @@ bool rrui_patch_group_motion(rrui_patch_group_t *g, double px, double py,
       g->current[i].x = g->origin[i].x + dx;
       g->current[i].y = g->origin[i].y + dy;
    }
+   /* Attach nearby owned blocks after a valid move. This is a layout
+    * constraint only; it never creates or deletes a graph connection. */
+   if (p->dock_enabled && g->owners && !g->detached) {
+      magnetic_capture(g, p->dock_capture_px > 0. ? p->dock_capture_px : 18.,
+                       p->zoom, dx, dy);
+   }
    /* Restore displaced neighbors when the drag clears their original home. */
    for (size_t i = 0; i < g->count; i++) {
-      if (g->origin[i].selected || g->origin[i].hidden ||
+      if (g->origin[i].selected || (g->magnetic_held && g->magnetic_held[i] == 2) ||
+          g->origin[i].hidden ||
           (g->current[i].x == g->origin[i].x &&
            g->current[i].y == g->origin[i].y)) continue;
       rrui_patch_box_t candidate = g->origin[i];

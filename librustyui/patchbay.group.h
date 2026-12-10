@@ -27,6 +27,10 @@ typedef struct {
    bool jump_over;
    double jump_speed_px_s; /* Screen pixels/second; 0 uses 900. */
    double grid_y, snap_origin_y; /* Optional independent vertical rack-unit grid. */
+   /* Pixels are screen-space: every zoom level has the same feel.
+    * Fast pull breaks only layout bonds, never graph wires or ownership. */
+   double dock_capture_px, dock_release_px, dock_release_speed_px_s;
+   bool dock_enabled;
 } rrui_patch_group_policy_t;
 typedef struct rrui_patch_group rrui_patch_group_t;
 /* All-or-nothing directional shove. No graph mutation on rejection. */
@@ -38,6 +42,13 @@ rrui_patch_group_t *rrui_patch_group_begin(const rrui_patch_box_t *boxes,
                                             size_t count, size_t anchor,
                                             double pointer_x, double pointer_y);
 void rrui_patch_group_free(rrui_patch_group_t *group);
+/* Owner IDs are host-defined, 0 means no magnetic affiliation. The
+ * controller freezes a copy for the gesture; the host must cancel the
+ * gesture when ownership changes. Anchor's nearby owned island moves
+ * together until a deliberate fast, long pull undocks it. */
+bool rrui_patch_group_set_owners(rrui_patch_group_t *group,
+                                 const uint32_t *owners, size_t count,
+                                 double capture_px, double zoom);
 /* Pointer and coordinates are logical graph units. Shift bypasses snap.
  * Clock comes from the host's monotonic clock, never from a GUI timer. */
 bool rrui_patch_group_motion(rrui_patch_group_t *group, double pointer_x,

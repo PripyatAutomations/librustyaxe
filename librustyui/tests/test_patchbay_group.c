@@ -126,8 +126,43 @@ static void bounded_workspace(void) {
    assert(!rrui_patch_shove(edge, 2, 20., 0., 0., 160., 100.));
    assert(edge[0].x == 100. && edge[1].x == 130.);
 }
+static void magnetic_docking(void) {
+   rrui_patch_box_t blocks[] = {
+      {10, 20, 20, 20, true, false},
+      {37, 20, 20, 20, false, false},
+      {80, 20, 20, 20, false, false}
+   };
+   const uint32_t owners[] = {7, 7, 8};
+   rrui_patch_group_t *g = rrui_patch_group_begin(blocks, 3, 0, 10, 20);
+   rrui_patch_group_policy_t policy = {
+      .zoom=1., .limit_x=1000., .limit_y=400., .max_step_px=1000000.,
+      .obstacles=RRUI_PATCH_AVOID, .dock_enabled=true,
+      .dock_capture_px=18., .dock_release_px=96.,
+      .dock_release_speed_px_s=900.
+   };
+   assert(g && rrui_patch_group_set_owners(g, owners, 3, 18., 1.));
+   /* Slow movement translates the joined island indefinitely. */
+   assert(rrui_patch_group_motion(g, 50, 20, false, 1000000, &policy));
+   double x;
+   assert(rrui_patch_group_position(g, 1, &x, NULL, NULL) && x == 77.);
+   assert(rrui_patch_group_position(g, 2, &x, NULL, NULL) && x == 80.);
+   assert(rrui_patch_group_motion(g, 130, 20, false, 1200000, &policy));
+   assert(rrui_patch_group_position(g, 1, &x, NULL, NULL) && x == 157.);
+   assert(rrui_patch_group_motion(g, 240, 20, false, 1210000, &policy));
+   assert(rrui_patch_group_position(g, 1, &x, NULL, NULL) && x == 157.);
+   rrui_patch_group_free(g);
+   /* Initially separate block docks when dragged inside capture range. */
+   blocks[1].x = 70;
+   g = rrui_patch_group_begin(blocks, 3, 0, 10, 20);
+   assert(g && rrui_patch_group_set_owners(g, owners, 3, 18., 1.));
+   assert(rrui_patch_group_motion(g, 32, 20, false, 1000000, &policy));
+   assert(rrui_patch_group_motion(g, 48, 20, false, 1100000, &policy));
+   assert(rrui_patch_group_motion(g, 60, 20, false, 1200000, &policy));
+   assert(rrui_patch_group_position(g, 1, &x, NULL, NULL) && x > 70);
+   rrui_patch_group_free(g);
+}
 int main(void) {
-   shove(); long_chain(); group(); jump(); pointer_locked_and_rack_grid(); bounded_workspace();
+   shove(); long_chain(); group(); jump(); pointer_locked_and_rack_grid(); bounded_workspace(); magnetic_docking();
    puts("PASS: shared patchbay grouped drag and transactional shove");
    return 0;
 }
