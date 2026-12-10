@@ -110,6 +110,14 @@ void rrui_gtk_patch_editor_menu_action(GtkMenuItem *item,gpointer data) {
    if(e->kind!=RRUI_VIEW_SCHEMATIC && e->backend.command)e->backend.command(cmd,NULL,e->drag.start_x,e->drag.start_y,e->user);
 }
 
+static void rrui_gtk_patch_editor_movement_action(GtkCheckMenuItem *item,gpointer data) {
+   rrui_gtk_patch_editor_t *e=data;
+   if (!gtk_check_menu_item_get_active(item)) return;
+   unsigned mode=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rrui-movement-mode"));
+   if (mode>RRUI_PATCH_HYBRID) return;
+   e->move_policy.obstacles=(rrui_patch_obstacle_t)mode;
+}
+
 void rrui_gtk_patch_editor_menu(rrui_gtk_patch_editor_t *e,double sx,double sy,
                                                GdkEvent *event) {
    double gx=0,gy=0;
@@ -123,6 +131,22 @@ void rrui_gtk_patch_editor_menu(rrui_gtk_patch_editor_t *e,double sx,double sy,
        G_CALLBACK(rrui_gtk_patch_editor_zoom_action),
        G_CALLBACK(rrui_gtk_patch_editor_select_action),
        e->kind==RRUI_VIEW_SCHEMATIC?NULL:G_CALLBACK(rrui_gtk_patch_editor_page_action),e);
+   if (e->kind!=RRUI_VIEW_SCHEMATIC) {
+      GtkWidget *parent=gtk_menu_item_new_with_label("Block Movement Mode");
+      GtkWidget *submenu=gtk_menu_new();
+      GSList *group=NULL;
+      const char *const labels[]={"Avoid (stop at blocks)","Shove (push neighbors)","Hybrid (push or jump)"};
+      for (unsigned mode=0;mode<=RRUI_PATCH_HYBRID;mode++) {
+         GtkWidget *option=gtk_radio_menu_item_new_with_label(group,labels[mode]);
+         group=gtk_radio_menu_item_get_group(GTK_RADIO_MENU_ITEM(option));
+         g_object_set_data(G_OBJECT(option),"rrui-movement-mode",GUINT_TO_POINTER(mode));
+         gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(option),e->move_policy.obstacles==(rrui_patch_obstacle_t)mode);
+         g_signal_connect(option,"toggled",G_CALLBACK(rrui_gtk_patch_editor_movement_action),e);
+         gtk_menu_shell_append(GTK_MENU_SHELL(submenu),option);
+      }
+      gtk_menu_item_set_submenu(GTK_MENU_ITEM(parent),submenu);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),parent);
+   }
    rrui_gtk_patch_menu_item(menu,"Refresh",RRUI_GTK_PATCH_REFRESH,
        G_CALLBACK(rrui_gtk_patch_editor_menu_action),e);
    gtk_widget_show_all(menu);
