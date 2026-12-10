@@ -305,7 +305,9 @@ rrui_gtk_patch_docking_controls_t rrui_gtk_patch_docking_settings(
    GtkWidget *parent, gboolean enabled, double capture_px,
    double release_px, double speed_px_s, GCallback changed, gpointer user) {
    rrui_gtk_patch_docking_controls_t out = {0};
-   GtkWidget *section = gtk_frame_new("Magnetic docking");
+   /* Keep the large configuration form collapsed in compact patchbay
+    * settings popovers so it cannot push other controls offscreen. */
+   GtkWidget *section = gtk_expander_new("Magnetic docking");
    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
    gtk_container_set_border_width(GTK_CONTAINER(box), 8);
    gtk_container_add(GTK_CONTAINER(section), box);
