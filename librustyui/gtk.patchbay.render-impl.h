@@ -2567,8 +2567,10 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
       graph_draw_edges(cr, nodes, n_nodes, edges, n_edges);
       cairo_restore(cr);
    }
+   /* Both public draw entry points restore socket tips over cable strokes.
+    * Foreground composites additionally draw the endpoint markers. */
+   graph_redraw_sockets(cr, nodes, n_nodes);
    if (foreground) {
-      graph_redraw_sockets(cr, nodes, n_nodes);
       graph_draw_wire_markers(cr, nodes, n_nodes, edges, n_edges);
    }
 }
