@@ -793,7 +793,7 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    } else if (p->signal == RR_GTK_GRAPH_SIGNAL_IQ) {
       type = RRUI_PATCH_IQ;
    } else if (p->signal == RR_GTK_GRAPH_SIGNAL_REAL) {
-      type = RRUI_PATCH_NUMBER;
+      type = RRUI_PATCH_REAL;
    } else if (p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN) {
       type = (p->role == RRUI_GTK_PORT_ROLE_COS || !strcmp(p->name, "COS")) ? RRUI_PATCH_COS : RRUI_PATCH_PTT;
    } else if (p->signal == RR_GTK_GRAPH_SIGNAL_SERIAL) {
