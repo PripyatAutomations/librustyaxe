@@ -322,7 +322,13 @@ bool rrui_patch_group_motion(rrui_patch_group_t *g, double px, double py,
    double dx = px - g->press_x, dy = py - g->press_y;
    /* A long, fast pull tears only the anchor's layout bond. A slow
     * translation carries the entire connected island indefinitely. */
-   if (p->dock_enabled && g->owners && !g->detached &&
+   bool bonded = false;
+   if (g->magnetic_held) {
+      for (size_t i = 0; i < g->count; i++) {
+         bonded |= g->magnetic_held[i] == 1;
+      }
+   }
+   if (p->dock_enabled && bonded && !g->detached &&
        hypot(dx, dy) * fmax(.1, p->zoom) >=
           (p->dock_release_px > 0. ? p->dock_release_px : 96.) &&
        g->last_pointer_us > 0 && elapsed_us > 0 && elapsed_us <= 150000 &&
