@@ -84,7 +84,7 @@ static inline gboolean rrui_gtk_patch_owner_component_bounds(
 static inline gboolean rrui_gtk_patch_owner_header_hit(
    const rrui_gtk_patch_owner_frame_t *frame, double x, double y) {
    if (!frame) return FALSE;
-   const double w=MIN(frame->width-12.,MAX(125.,frame->width*.43));
+   const double w=MAX(0.,frame->width-12.);
    return w>0. && x>=frame->x+6. && x<=frame->x+6.+w &&
           y>=frame->y+3. && y<=frame->y+38.;
 }
@@ -192,7 +192,7 @@ static inline void rrui_gtk_patch_owner_draw_detail(cairo_t *cr,
    } else {
       /* An inset title strip belongs to the group box, not a rig node.
        * Keep it entirely inside the top edge and above member faceplates. */
-      const double w=MIN(frame->width-12.,MAX(125.,frame->width*.43));
+      const double w=MAX(0.,frame->width-12.);
       if (w>0.) {
          cairo_rectangle(cr,frame->x+6.,frame->y+3.,w,34.);
          cairo_set_source_rgba(cr,accent.red*.58,accent.green*.58,accent.blue*.58,
