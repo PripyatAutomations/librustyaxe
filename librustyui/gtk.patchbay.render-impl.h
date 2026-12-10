@@ -2130,6 +2130,7 @@ static void graph_draw_shadows(cairo_t *cr, const rr_gtk_graph_node_t *nodes, gu
    graph_draw_block_shadows(cr, nodes, n_nodes);
    cairo_restore(cr);
 }
+static void graph_highlight_clip_outside_nodes(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes);
 static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges,
                                 gboolean foreground) {
    if ((!nodes && n_nodes) || (!edges && n_edges)) {
@@ -2141,10 +2142,9 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
    /* Status shading goes behind cables and blocks, and never affects the
     * position or lifetime of an inactive saved node. */
    graph_inactive_backplates(cr, nodes, n_nodes);
-   /* The same graph may be drawn in either one pass or as part of a
-    * composite editor. Cables belong BEHIND faceplates in both cases:
-    * foreground drawing must not put a wire across status text/LEDs. */
-   graph_draw_edges(cr, nodes, n_nodes, edges, n_edges);
+   /* Cables are composited above the faceplate artwork, but the final
+    * cable pass excludes the actual module silhouettes so labels, LEDs
+    * and controls never get obscured. */
    const gboolean hybrid = graph_hybrid_enabled();
    const double decoration = graph_decoration_strength();
    cairo_set_dash(cr, NULL, 0, 0);
@@ -2560,6 +2560,12 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             cairo_show_text(cr, "BYPASS");
          }
       }
+   }
+   if (n_edges) {
+      cairo_save(cr);
+      graph_highlight_clip_outside_nodes(cr, nodes, n_nodes);
+      graph_draw_edges(cr, nodes, n_nodes, edges, n_edges);
+      cairo_restore(cr);
    }
    if (foreground) {
       graph_redraw_sockets(cr, nodes, n_nodes);
