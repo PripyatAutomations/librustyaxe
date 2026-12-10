@@ -301,6 +301,46 @@ rrui_gtk_patch_movement_settings(GtkWidget *parent, gboolean snap_enabled,
    return c;
 }
 
+rrui_gtk_patch_docking_controls_t rrui_gtk_patch_docking_settings(
+   GtkWidget *parent, gboolean enabled, double capture_px,
+   double release_px, double speed_px_s, GCallback changed, gpointer user) {
+   rrui_gtk_patch_docking_controls_t out = {0};
+   GtkWidget *section = gtk_frame_new("Magnetic docking");
+   GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+   gtk_container_set_border_width(GTK_CONTAINER(box), 8);
+   gtk_container_add(GTK_CONTAINER(section), box);
+   out.enabled = gtk_check_button_new_with_label("Dock nearby blocks belonging to the same rig group");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(out.enabled), enabled);
+   gtk_box_pack_start(GTK_BOX(box), out.enabled, FALSE, FALSE, 0);
+   const char *labels[] = {"Join distance (screen px)", "Breakaway distance (screen px)",
+                           "Fast-pull release (px/s)"};
+   GtkWidget **controls[] = {&out.capture, &out.release, &out.speed};
+   const double low[] = {4., 32., 200.}, high[] = {64., 256., 2000.};
+   const double step[] = {2., 8., 50.}, values[] = {capture_px, release_px, speed_px_s};
+   for (guint i = 0; i < G_N_ELEMENTS(labels); i++) {
+      GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+      GtkWidget *label = gtk_label_new(labels[i]);
+      gtk_widget_set_halign(label, GTK_ALIGN_START);
+      GtkWidget *spin = gtk_spin_button_new_with_range(low[i], high[i], step[i]);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin), values[i]);
+      *controls[i] = spin;
+      gtk_widget_set_hexpand(label, TRUE);
+      gtk_box_pack_start(GTK_BOX(row), label, TRUE, TRUE, 0);
+      gtk_box_pack_start(GTK_BOX(row), spin, FALSE, FALSE, 0);
+      gtk_box_pack_start(GTK_BOX(box), row, FALSE, FALSE, 0);
+      g_object_bind_property(out.enabled, "active", row, "sensitive", G_BINDING_SYNC_CREATE);
+      if (changed) g_signal_connect(spin, "value-changed", changed, user);
+   }
+   if (changed) g_signal_connect(out.enabled, "toggled", changed, user);
+   GtkWidget *hint = gtk_label_new("Dragging joined blocks moves the spatial island. A quick, long pull releases the dragged block; ownership and wires remain intact.");
+   gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
+   gtk_label_set_xalign(GTK_LABEL(hint), 0.);
+   gtk_box_pack_start(GTK_BOX(box), hint, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(parent), section, FALSE, FALSE, 5);
+   gtk_widget_show_all(section);
+   return out;
+}
+
 rrui_gtk_patch_zoom_bar_t rrui_gtk_patch_zoom_bar_new(
       double initial_zoom, GCallback step, GCallback reset,
       GCallback changed, gpointer user) {
