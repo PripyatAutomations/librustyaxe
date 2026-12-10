@@ -637,6 +637,9 @@ gboolean rr_gtk_graph_trunk_node(const rrui_trunk_block_t *trunk, rr_gtk_graph_n
          case RRUI_GTK_SIGNAL_IQ:
             signal = RR_GTK_GRAPH_SIGNAL_IQ;
             break;
+         case RRUI_GTK_SIGNAL_REAL:
+            signal = RR_GTK_GRAPH_SIGNAL_REAL;
+            break;
          default:
             break;
       }
@@ -706,6 +709,9 @@ void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y, rr_gtk_graph_
          break;
       case RR_GTK_GRAPH_SIGNAL_IQ:
          cairo_set_source_rgb(cr, .80, .52, .98);
+         break;
+      case RR_GTK_GRAPH_SIGNAL_REAL:
+         cairo_set_source_rgb(cr, .18, .76, .72);
          break;
       default:
          cairo_set_source_rgb(cr, .34, .78, .93);
@@ -786,6 +792,8 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
       type = RRUI_PATCH_NUMBER;
    } else if (p->signal == RR_GTK_GRAPH_SIGNAL_IQ) {
       type = RRUI_PATCH_IQ;
+   } else if (p->signal == RR_GTK_GRAPH_SIGNAL_REAL) {
+      type = RRUI_PATCH_NUMBER;
    } else if (p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN) {
       type = (p->role == RRUI_GTK_PORT_ROLE_COS || !strcmp(p->name, "COS")) ? RRUI_PATCH_COS : RRUI_PATCH_PTT;
    } else if (p->signal == RR_GTK_GRAPH_SIGNAL_SERIAL) {
@@ -1643,6 +1651,9 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             case RR_GTK_GRAPH_SIGNAL_IQ:
                cairo_set_source_rgb(cr, .80, .52, .98);
                break;
+            case RR_GTK_GRAPH_SIGNAL_REAL:
+               cairo_set_source_rgb(cr, .18, .76, .72);
+               break;
             case RR_GTK_GRAPH_SIGNAL_BOOLEAN:
                if ((ap && ap->role == RRUI_GTK_PORT_ROLE_COS) || (bp && bp->role == RRUI_GTK_PORT_ROLE_COS)) {
                   cairo_set_source_rgb(cr, 1., .87, .13);
@@ -1853,6 +1864,8 @@ static void graph_draw_wire_markers(cairo_t *cr, const rr_gtk_graph_node_t *node
             cairo_set_source_rgb(cr, .29, .84, .46);
          } else if (ap->signal == RR_GTK_GRAPH_SIGNAL_IQ) {
             cairo_set_source_rgb(cr, .80, .52, .98);
+         } else if (ap->signal == RR_GTK_GRAPH_SIGNAL_REAL) {
+            cairo_set_source_rgb(cr, .18, .76, .72);
          } else if (ap->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN) {
             cairo_set_source_rgb(cr, .96, .20, .20);
          }
