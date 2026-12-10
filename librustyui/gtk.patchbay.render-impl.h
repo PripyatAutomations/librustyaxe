@@ -746,6 +746,12 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
     * hit-testing, but shorten its display caption inside the 72px inset
     * utility tab. The full name remains in the port catalog and tooltip. */
    const char *caption = !strcmp(p->name, "NOTCH ACTIVE") ? "ACTIVE" : p->name;
+   char state_caption[96];
+   if (p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN && p->show_boolean_state) {
+      g_snprintf(state_caption, sizeof(state_caption), "%s %c", caption,
+                 !p->boolean_valid ? '?' : p->boolean_high ? '1' : '0');
+      caption = state_caption;
+   }
    if (p->unbound) {
       /* A neutral and usable spare, not a misleading fixed-direction
        * chevron or a disabled hit target. */
@@ -796,6 +802,15 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    }
    rrui_patch_rgb_t color = rrui_patch_signal_rgb(type);
    double r = color.r, g = color.g, b = color.b;
+   if (!p->disabled && p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN && p->show_boolean_state) {
+      /* A low signal is dim, an asserted signal is bright, and an
+       * unavailable observation is neutral but still connectable. */
+      if (!p->boolean_valid) {
+         r = .46; g = .48; b = .50;
+      } else if (!p->boolean_high) {
+         r *= .48; g *= .48; b *= .48;
+      }
+   }
    if (graph_rackbay_enabled) {
       /* Rackbay jacks remain exactly at the patchbay's original pin
        * coordinates. Colored metal sockets replace rectangular tabs;

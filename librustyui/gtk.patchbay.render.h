@@ -110,6 +110,9 @@ typedef struct {
    gboolean unbound;  /* Trunk spare: neutral but wire-hit-testable. */
    guint role;        /* Semantic signal role; COS must not look like PTT. */
    guint32 socket_id; /* Stable typed socket identity, 0 for legacy ports. */
+   /* Optional live Boolean observation, independent of the socket's
+    * name, role, compatibility, and disabled flag. */
+   gboolean show_boolean_state, boolean_valid, boolean_high;
 } rr_gtk_graph_port_t;
 
 /* Script-authored Rackbay face controls. Metadata only until a typed
