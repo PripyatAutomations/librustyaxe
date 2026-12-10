@@ -325,7 +325,8 @@ bool rrui_patch_group_motion(rrui_patch_group_t *g, double px, double py,
    if (p->dock_enabled && g->owners && !g->detached &&
        hypot(dx, dy) * fmax(.1, p->zoom) >=
           (p->dock_release_px > 0. ? p->dock_release_px : 96.) &&
-       fast && moved_px * fmax(.1, p->zoom) * 1000000. / elapsed_us >=
+       g->last_pointer_us > 0 && elapsed_us > 0 && elapsed_us <= 150000 &&
+       moved_px * fmax(.1, p->zoom) * 1000000. / elapsed_us >=
           (p->dock_release_speed_px_s > 0. ? p->dock_release_speed_px_s : 900.)) {
       g->detached = true;
       for (size_t i = 0; i < g->count; i++) {
