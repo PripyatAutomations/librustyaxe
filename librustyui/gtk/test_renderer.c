@@ -2,6 +2,7 @@
 /* Compile this as a standalone TU with GTK3 headers but no RustyRig headers.
  * A separate GTK program should be able to use exactly this API. */
 #include <librustyui/gtk.patchbay.render-impl.h>
+#include <librustyui/gtk.patchbay.owner.h>
 #include <rustyscript/signal.gate.h>
 _Static_assert((int)RRUI_GTK_PORT_ROLE_COS == (int)RR_SIGNAL_ROLE_COS,
                "COS role ABI diverged from typed signal schema");
@@ -60,6 +61,15 @@ int main(void) {
    cairo_t *cr = cairo_create(surface);
    rr_gtk_graph_draw(cr, &node, 1, NULL, 0);
    rr_gtk_graph_draw(cr, &notch_node, 1, NULL, 0);
+   /* Full-width headers remain selectable to the right of the label.
+    * The header lives in the reserved strip above the rig's blocks. */
+   rrui_gtk_patch_owner_frame_t group = {.x=4., .y=4., .width=290., .height=250.};
+   if (!rrui_gtk_patch_owner_header_hit(&group, 280., 14.) ||
+       rrui_gtk_patch_owner_header_hit(&group, 298., 14.))
+      return 10;
+   rrui_gtk_patch_owner_draw_detail(cr, &group, "rig0", "Rig Zero",
+                                     "Full width group heading", FALSE, TRUE);
+
    /* Both normal and vertical patchbays use the same translucent red
     * background behind an inactive block. It is not drawn for live ones.
     * Sample outside the faceplate, inside the 10px backplate region. */
