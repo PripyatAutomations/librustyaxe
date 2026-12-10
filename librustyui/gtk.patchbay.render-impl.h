@@ -1558,7 +1558,11 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             cairo_set_source_rgba(cr, 0., 0., 0., .32);
             cairo_set_line_width(cr, 5. * (1. + graph_wire_shadow_size));
          } else {
-            cairo_set_source_rgba(cr, .70, .78, .86, graph_highlight_paint ? .35 : .85);
+            if (graph_highlight_paint) {
+               cairo_set_source_rgba(cr, 1., .55, .10, .55);
+            } else {
+               cairo_set_source_rgba(cr, .70, .78, .86, .85);
+            }
             cairo_set_line_width(cr, graph_highlight_paint ? 12. : 5.);
          }
          const double sx = a->x + RR_GTK_GRAPH_NODE_W * .5;
@@ -1693,7 +1697,9 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          cairo_set_source_rgba(cr, 1., .27, .32, graph_highlight_paint ? .35 : .82);
       } else if (graph_highlight_paint) {
          cairo_set_dash(cr, NULL, 0, 0);
-         cairo_set_source_rgba(cr, .55, .78, 1., .50);
+         /* Amber/orange silhouette remains visually distinct from blue,
+          * magenta, violet, green and red signal-type cable cores. */
+         cairo_set_source_rgba(cr, 1., .52, .08, .68);
       }
       cairo_set_line_width(cr, graph_highlight_paint ? 8. : 2.);
       if (ap) {
