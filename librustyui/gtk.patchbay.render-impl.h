@@ -1790,27 +1790,6 @@ static void graph_wire_source_marker(cairo_t *cr, double x, double y, gboolean s
    }
    cairo_restore(cr);
 }
-/* Every visible wire uses A for its source and Z for its destination.
- * Shared foreground compositor keeps both routing hosts visually identical. */
-static void graph_wire_az_badge(cairo_t *cr, double x, double y,
-                                const char *letter, gboolean inactive) {
-   cairo_save(cr);
-   cairo_set_dash(cr, NULL, 0, 0);
-   cairo_set_source_rgba(cr, inactive ? .30 : .12,
-                        inactive ? .30 : .14,
-                        inactive ? .30 : .20, .94);
-   cairo_arc(cr, x, y, 6.6, 0., 2. * G_PI);
-   cairo_fill(cr);
-   cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-   cairo_set_font_size(cr, 8.5);
-   cairo_text_extents_t measure;
-   cairo_text_extents(cr, letter, &measure);
-   cairo_set_source_rgb(cr, 1., 1., 1.);
-   cairo_move_to(cr, x - measure.width * .5 - measure.x_bearing,
-                 y - measure.height * .5 - measure.y_bearing);
-   cairo_show_text(cr, letter);
-   cairo_restore(cr);
-}
 /* Paint one destination marker per connected wire after socket facings.
  * This also prevents markers from appearing on unconnected inputs. */
 static void graph_draw_wire_markers(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint node_count, const rr_gtk_graph_edge_t *edges, guint edge_count) {
@@ -1908,8 +1887,8 @@ static void graph_draw_wire_markers(cairo_t *cr, const rr_gtk_graph_node_t *node
          graph_wire_source_marker(cr, sx, sy, source_right, bidirectional);
          graph_wire_end_marker(cr, ex, ey, receiving_on_right_edge, bidirectional);
       }
-      graph_wire_az_badge(cr, sx + (source_right ? 18. : -18.), sy, "A", inactive);
-      graph_wire_az_badge(cr, ex + (receiving_on_right_edge ? 18. : -18.), ey, "Z", inactive);
+      rr_gtk_graph_wire_az_mark(cr, sx + (source_right ? 18. : -18.), sy, "A", inactive);
+      rr_gtk_graph_wire_az_mark(cr, ex + (receiving_on_right_edge ? 18. : -18.), ey, "Z", inactive);
    }
 }
 static void graph_redraw_sockets(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes) {
@@ -2680,6 +2659,7 @@ void rr_gtk_graph_draw_cables(cairo_t *cr, const rr_gtk_graph_node_t *nodes, gui
    }
    graph_draw_shadows(cr, nodes, count, edges, edge_count);
    graph_draw_edges(cr, nodes, count, edges, edge_count);
+   graph_draw_wire_markers(cr, nodes, count, edges, edge_count);
 }
 void rr_gtk_graph_draw_foreground(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
    graph_draw_internal(cr, nodes, n_nodes, edges, n_edges, TRUE);
