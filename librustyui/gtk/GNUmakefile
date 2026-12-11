@@ -13,10 +13,17 @@ SOVERSION ?= 1
 BUILD_DIR ?= $(REPO_ROOT)/build/ui-gtk
 UI_BUILD_DIR ?= $(REPO_ROOT)/build/ui
 GTK_DEPS := gtk+-3.0 pangocairo
+ifeq ($(MSYSTEM),UCRT64)
+SONAME := librustyui-gtk.dll
+REAL_LIB := $(BUILD_DIR)/librustyui-gtk.dll
+IMPORT_LIB := $(BUILD_DIR)/librustyui-gtk.dll.a
+UI_LIB := $(UI_BUILD_DIR)/librustyui.dll
+else
 SONAME := librustyui-gtk.so.$(SOVERSION)
 REAL_LIB := $(BUILD_DIR)/$(SONAME).$(VERSION)
-PC_FILE := $(BUILD_DIR)/librustyui-gtk.pc
 UI_LIB := $(UI_BUILD_DIR)/librustyui.so
+endif
+PC_FILE := $(BUILD_DIR)/librustyui-gtk.pc
 GTK_CFLAGS = -std=gnu2x -I$(REPO_ROOT) $(shell $(PKG_CONFIG) --cflags $(GTK_DEPS))
 GTK_LIBS = -L$(UI_BUILD_DIR) -lrustyui $(shell $(PKG_CONFIG) --libs $(GTK_DEPS)) -lm
 
@@ -42,9 +49,13 @@ $(PATCH_OBJS): $(BUILD_DIR)/%.o: %.c GNUmakefile
 -include $(PATCH_OBJS:.o=.d)
 
 $(REAL_LIB): $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(PATCH_OBJS) $(UI_LIB)
+ifeq ($(MSYSTEM),UCRT64)
+	$(CC) $(LDFLAGS) -shared -Wl,--out-implib,$(IMPORT_LIB) -o $@ $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(PATCH_OBJS) $(GTK_LIBS)
+else
 	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(PATCH_OBJS) $(GTK_LIBS)
 	ln -sfn $(notdir $@) $(BUILD_DIR)/$(SONAME)
 	ln -sfn $(SONAME) $(BUILD_DIR)/librustyui-gtk.so
+endif
 
 $(PC_FILE): GNUmakefile
 	@mkdir -p $(BUILD_DIR)
@@ -74,13 +85,22 @@ check: $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(BUILD_DIR)/test_editor
 	@echo "RustyUI GTK renderer, schematic and embeddable editor verified independently of RustyRig"
 
 install: all
+ifeq ($(MSYSTEM),UCRT64)
+	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(PREFIX)/bin/$(SONAME)"
+	install -Dm644 $(IMPORT_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(IMPORT_LIB))"
+else
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
 	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/$(SONAME)"
 	ln -sfn $(SONAME) "$(DESTDIR)$(LIBDIR)/librustyui-gtk.so"
+endif
 	install -Dm644 $(PC_FILE) "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyui-gtk.pc"
 
 uninstall:
+ifeq ($(MSYSTEM),UCRT64)
+	rm -f "$(DESTDIR)$(PREFIX)/bin/$(SONAME)" "$(DESTDIR)$(LIBDIR)/$(notdir $(IMPORT_LIB))" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyui-gtk.pc"
+else
 	rm -f "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))" "$(DESTDIR)$(LIBDIR)/$(SONAME)" "$(DESTDIR)$(LIBDIR)/librustyui-gtk.so" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyui-gtk.pc"
+endif
 
 clean:
 	rm -rf $(BUILD_DIR)
