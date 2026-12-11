@@ -7,7 +7,12 @@
 // Shared SOCKS5 TCP tunnel negotiation; no application or protocol state.
 #include <stdio.h>
 #include <string.h>
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
 #include <arpa/inet.h>
+#endif
 #include <ctype.h>
 #include <librustyaxe/socks.h>
 #include <librustyaxe/util.time.h>
