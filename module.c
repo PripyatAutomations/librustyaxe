@@ -21,7 +21,38 @@
 #include <fcntl.h>
 #include <time.h>
 #include <errno.h>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#define RTLD_NOW 0
+#define RTLD_GLOBAL 0
+#define RR_DYNLIB_SUFFIX "dll"
+static void *rr_dlopen(const char *path, int flags) {
+   (void)flags;
+   return (void *)LoadLibraryA(path);
+}
+static void *rr_dlsym(void *module, const char *name) {
+   return (void *)GetProcAddress((HMODULE)module, name);
+}
+static int rr_dlclose(void *module) {
+   return FreeLibrary((HMODULE)module) ? 0 : -1;
+}
+static const char *rr_dlerror(void) {
+   static char message[64];
+   snprintf(message, sizeof(message), "Windows loader error %lu",
+            (unsigned long)GetLastError());
+   return message;
+}
+#else
 #include <dlfcn.h>
+#define RR_DYNLIB_SUFFIX "so"
+#define rr_dlopen dlopen
+#define rr_dlsym dlsym
+#define rr_dlclose dlclose
+#define rr_dlerror dlerror
+#endif
 #include <limits.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/cfg.modules.h>
@@ -64,7 +95,7 @@ char *rr_find_module(const char *name) {
    if (name && !strncmp(name, "librustyaxe-", 12)) {
       char *shared = cfg_get_path("path.audio-modules");
       if (shared && *shared) {
-         char *candidate = concat_path(shared, name, strstr(name, ".so") ? NULL : "so");
+         char *candidate = concat_path(shared, name, strstr(name, "." RR_DYNLIB_SUFFIX) ? NULL : RR_DYNLIB_SUFFIX);
          if (access(candidate, R_OK) == 0) {
             free(cpath);
             free(shared);
@@ -78,7 +109,7 @@ char *rr_find_module(const char *name) {
        * incomplete default config may not define path.audio-modules yet.
        * Look at the installed location before falling back to path.modules. */
       char *standard=concat_path("/usr/lib/rustyrig/modules/audio",name,
-                                 strstr(name,".so") ? NULL : "so");
+                                 strstr(name,"." RR_DYNLIB_SUFFIX) ? NULL : RR_DYNLIB_SUFFIX);
       if (access(standard,R_OK)==0) {
          free(cpath);
          return standard;
@@ -87,12 +118,12 @@ char *rr_find_module(const char *name) {
    }
 
    if (cpath) {
-      // dlopen() does not append .so to paths containing a slash, so add
+      // rr_dlopen() does not append .so to paths containing a slash, so add
       // the suffix unless the caller already included one.
-      if (strstr(name, ".so")) {
+      if (strstr(name, "." RR_DYNLIB_SUFFIX)) {
          tmp = concat_path(cpath, name, NULL);
       } else {
-         tmp = concat_path(cpath, name, "so");
+         tmp = concat_path(cpath, name, RR_DYNLIB_SUFFIX);
       }
       free(cpath);
    }
@@ -145,10 +176,10 @@ bool rr_load_module(const char *name) {
       return false;
    }
    // Try to load the module
-   void *dp = dlopen(mod_path, RTLD_NOW | RTLD_GLOBAL);
+   void *dp = rr_dlopen(mod_path, RTLD_NOW | RTLD_GLOBAL);
 
    if (!dp) {
-      Log(LOG_WARN, "module", "rr_load_module: Failed opening module %s: %s", mod_path, dlerror());
+      Log(LOG_WARN, "module", "rr_load_module: Failed opening module %s: %s", mod_path, rr_dlerror());
       free(mod_path);
 
       return false;
@@ -158,7 +189,7 @@ bool rr_load_module(const char *name) {
 
    if (mp == NULL) {
       Log(LOG_CRIT, "librustyaxe", "OOM in rr_load_module!");
-      dlclose(dp);
+      rr_dlclose(dp);
       free(mod_path);
 
       return false;
@@ -175,11 +206,11 @@ bool rr_load_module(const char *name) {
    }
    // Optional module init hook; runs before the module is registered so a
    // failed init leaves no half-initialized module behind.
-   bool (*mod_init)(void) = dlsym(mp->dlptr, "rr_module_init");
+   bool (*mod_init)(void) = rr_dlsym(mp->dlptr, "rr_module_init");
 
    if (mod_init && !mod_init()) {
       Log(LOG_CRIT, "module", "rr_load_module: init failed for %s", mod_path);
-      dlclose(mp->dlptr);
+      rr_dlclose(mp->dlptr);
       free((void *)mp->mod_name);
       free((void *)mp->mod_path);
       free(mp);
@@ -188,7 +219,7 @@ bool rr_load_module(const char *name) {
       return false;
    }
    // Look for export list
-   rr_module_event_t *mep = dlsym(mp->dlptr, "modexports");
+   rr_module_event_t *mep = rr_dlsym(mp->dlptr, "modexports");
 
    if (mep) {
       mp->mod_events = mep;
@@ -242,7 +273,7 @@ bool rr_unload_module(const char *name) {
    }
    rr_module_t *mp = *link;
 
-   bool (*can_unload)(void) = dlsym(mp->dlptr, "rr_module_can_unload");
+   bool (*can_unload)(void) = rr_dlsym(mp->dlptr, "rr_module_can_unload");
 
    if (can_unload && !can_unload()) {
       Log(LOG_WARN, "module", "Module %s is still in use; refusing to unload", name);
@@ -251,16 +282,16 @@ bool rr_unload_module(const char *name) {
    }
    // Give the module a chance to unregister events, cancel timers, and
    // invalidate pointers it handed out before its code is unmapped.
-   void (*mod_shutdown)(void) = dlsym(mp->dlptr, "rr_module_shutdown");
+   void (*mod_shutdown)(void) = rr_dlsym(mp->dlptr, "rr_module_shutdown");
 
    if (mod_shutdown) {
       mod_shutdown();
    }
    *link = mp->next;
-   bool failed = dlclose(mp->dlptr) != 0;
+   bool failed = rr_dlclose(mp->dlptr) != 0;
 
    if (failed) {
-      Log(LOG_CRIT, "module", "rr_unload_module: dlclose(%s) failed: %s", name, dlerror());
+      Log(LOG_CRIT, "module", "rr_unload_module: rr_dlclose(%s) failed: %s", name, rr_dlerror());
    } else {
       Log(LOG_INFO, "module", "rr_unload_module: Module %s unloaded", name);
    }
