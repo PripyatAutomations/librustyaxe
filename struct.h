@@ -181,7 +181,7 @@ struct rrconn {
    // client without answer?
    int latency_ms;       // Last measured RTT to this client (ms)
    int ptt_session;      // Set when PTT has been raised
-   u_int32_t user_flags; // Bit flags for user features, permissions,
+   uint32_t user_flags; // Bit flags for user features, permissions,
    // etc.
    time_t connected;      // when was the socket connected?
    time_t session_expiry; // When does the session expire?
@@ -215,8 +215,8 @@ struct rrconn {
    time_t ghost_time;              // When did the session become a ghost?
 
    // These contain arrays of audio channel IDs
-   u_int32_t rx_channels[MAX_RX_CHANNELS];
-   u_int32_t tx_channels[MAX_RX_CHANNELS];
+   uint32_t rx_channels[MAX_RX_CHANNELS];
+   uint32_t tx_channels[MAX_RX_CHANNELS];
    // This is for connections between instances (NYI)
    enum {
       CONN_NONE = 0,
