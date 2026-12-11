@@ -29,13 +29,24 @@ OBJECTS := $(addprefix $(BUILD_DIR)/,$(CORE_SOURCES:.c=.o))
 CURSES_OBJECTS := $(addprefix $(BUILD_DIR)/,$(CURSES_SOURCES:.c=.o))
 HEADERS := $(wildcard *.h) vendor/libtermkey/termkey.h
 SCRIPT_BUILD_DIR ?= $(AXE_BUILD_DIR)/script
+ifeq ($(MSYSTEM),UCRT64)
+SCRIPT_LIB := $(SCRIPT_BUILD_DIR)/librustyscript.dll
+AXE_LIB := $(AXE_BUILD_DIR)/librustyaxe.dll
+REAL_LIB := $(BUILD_DIR)/librustyui.dll
+SONAME := librustyui.dll
+IMPORT_LIB := $(BUILD_DIR)/librustyui.dll.a
+CURSES_LIB := $(BUILD_DIR)/librustyui-curses.dll
+CURSES_SONAME := librustyui-curses.dll
+CURSES_IMPORT := $(BUILD_DIR)/librustyui-curses.dll.a
+else
 SCRIPT_LIB := $(SCRIPT_BUILD_DIR)/librustyscript.so.$(SOVERSION).$(VERSION)
 AXE_LIB := $(AXE_BUILD_DIR)/librustyaxe.so.$(SOVERSION).$(VERSION)
 REAL_LIB := $(BUILD_DIR)/librustyui.so.$(SOVERSION).$(VERSION)
 SONAME := librustyui.so.$(SOVERSION)
-PC_FILE := $(BUILD_DIR)/librustyui.pc
 CURSES_LIB := $(BUILD_DIR)/librustyui-curses.so.$(SOVERSION).$(VERSION)
 CURSES_SONAME := librustyui-curses.so.$(SOVERSION)
+endif
+PC_FILE := $(BUILD_DIR)/librustyui.pc
 CURSES_PC := $(BUILD_DIR)/librustyui-curses.pc
 UI_CFLAGS := -std=gnu2x -I$(REPO_ROOT) -I$(REPO_ROOT)/rustyscript -I$(CURDIR)/vendor/libtermkey -I$(AXE_BUILD_DIR)/include -I$(AXE_BUILD_DIR)/generated $(shell $(PKG_CONFIG) --cflags $(DEPS))
 UI_LIBS := -L$(SCRIPT_BUILD_DIR) -lrustyscript -L$(AXE_BUILD_DIR) -lrustyaxe $(shell $(PKG_CONFIG) --libs glib-2.0 gio-2.0) -lbsd -pthread -lm
@@ -61,14 +72,22 @@ $(BUILD_DIR)/%.o: %.c $(HEADERS) $(wildcard tui/*.h) $(wildcard vendor/libtermke
 	$(CC) $(CPPFLAGS) $(UI_CFLAGS) $(CFLAGS) -fPIC -c $< -o $@
 
 $(REAL_LIB): $(OBJECTS) $(AXE_LIB) $(SCRIPT_LIB)
+ifeq ($(MSYSTEM),UCRT64)
+	$(CC) $(LDFLAGS) -shared -Wl,--out-implib,$(IMPORT_LIB) -o $@ $(OBJECTS) $(UI_LIBS)
+else
 	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $(OBJECTS) $(UI_LIBS)
 	ln -sfn $(notdir $@) $(BUILD_DIR)/$(SONAME)
 	ln -sfn $(SONAME) $(BUILD_DIR)/librustyui.so
+endif
 
 $(CURSES_LIB): $(CURSES_OBJECTS) $(REAL_LIB)
+ifeq ($(MSYSTEM),UCRT64)
+	$(CC) $(LDFLAGS) -shared -Wl,--out-implib,$(CURSES_IMPORT) -o $@ $(CURSES_OBJECTS) -L$(BUILD_DIR) -lrustyui $(UI_LIBS) $(shell $(PKG_CONFIG) --libs $(CURSES_DEPS))
+else
 	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(CURSES_SONAME) -o $@ $(CURSES_OBJECTS) -L$(BUILD_DIR) -lrustyui $(UI_LIBS) $(shell $(PKG_CONFIG) --libs $(CURSES_DEPS))
 	ln -sfn $(notdir $@) $(BUILD_DIR)/$(CURSES_SONAME)
 	ln -sfn $(CURSES_SONAME) $(BUILD_DIR)/librustyui-curses.so
+endif
 
 $(CURSES_PC): GNUmakefile
 	@mkdir -p $(BUILD_DIR)
@@ -90,21 +109,36 @@ test tests: all $(TESTS)
 
 install: all
 ifeq ($(WITH_CURSES),true)
+ifeq ($(MSYSTEM),UCRT64)
+	install -Dm755 $(CURSES_LIB) "$(DESTDIR)$(PREFIX)/bin/$(CURSES_SONAME)"
+	install -Dm644 $(CURSES_IMPORT) "$(DESTDIR)$(LIBDIR)/$(notdir $(CURSES_IMPORT))"
+else
 	install -Dm755 $(CURSES_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(CURSES_LIB))"
 	ln -sfn $(notdir $(CURSES_LIB)) "$(DESTDIR)$(LIBDIR)/$(CURSES_SONAME)"
 	ln -sfn $(CURSES_SONAME) "$(DESTDIR)$(LIBDIR)/librustyui-curses.so"
+endif
 	install -Dm644 $(CURSES_PC) "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyui-curses.pc"
 endif
+ifeq ($(MSYSTEM),UCRT64)
+	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(PREFIX)/bin/$(SONAME)"
+	install -Dm644 $(IMPORT_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(IMPORT_LIB))"
+else
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
 	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/$(SONAME)"
 	ln -sfn $(SONAME) "$(DESTDIR)$(LIBDIR)/librustyui.so"
+endif
 	install -d "$(DESTDIR)$(INCLUDEDIR)/librustyui"
 	install -m644 $(HEADERS) "$(DESTDIR)$(INCLUDEDIR)/librustyui/"
 	install -Dm644 $(PC_FILE) "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyui.pc"
 
 uninstall:
+ifeq ($(MSYSTEM),UCRT64)
+	rm -f "$(DESTDIR)$(PREFIX)/bin/$(CURSES_SONAME)" "$(DESTDIR)$(LIBDIR)/$(notdir $(CURSES_IMPORT))" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyui-curses.pc"
+	rm -f "$(DESTDIR)$(PREFIX)/bin/$(SONAME)" "$(DESTDIR)$(LIBDIR)/$(notdir $(IMPORT_LIB))" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyui.pc"
+else
 	rm -f "$(DESTDIR)$(LIBDIR)/$(notdir $(CURSES_LIB))" "$(DESTDIR)$(LIBDIR)/$(CURSES_SONAME)" "$(DESTDIR)$(LIBDIR)/librustyui-curses.so" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyui-curses.pc"
 	rm -f "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))" "$(DESTDIR)$(LIBDIR)/$(SONAME)" "$(DESTDIR)$(LIBDIR)/librustyui.so" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyui.pc"
+endif
 	@for h in $(HEADERS); do rm -f "$(DESTDIR)$(INCLUDEDIR)/librustyui/${h##*/}"; done
 	-rmdir "$(DESTDIR)$(INCLUDEDIR)/librustyui"
 
