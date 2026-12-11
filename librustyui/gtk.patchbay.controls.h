@@ -67,6 +67,42 @@ typedef enum {
 rrui_gtk_patch_key_action_t
 rrui_gtk_patch_key_action(const GdkEventKey *event);
 
+/* Keyboard navigation stays presentation-only: each host chooses whether
+ * to pan its viewport or move selected blocks. Numpad diagonals work with
+ * NumLock on (KP_1..9) and off (KP_Home, KP_Prior, etc). */
+typedef struct {
+   gint dx, dy;
+   gboolean toggle_move;
+} rrui_gtk_patch_navigation_t;
+static inline rrui_gtk_patch_navigation_t
+rrui_gtk_patch_navigation(const GdkEventKey *event) {
+   rrui_gtk_patch_navigation_t nav = {0};
+   if (!event || (event->state & (GDK_CONTROL_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK)))
+      return nav;
+   switch (event->keyval) {
+      case GDK_KEY_Return: case GDK_KEY_KP_Enter:
+         nav.toggle_move = TRUE; break;
+      case GDK_KEY_Left: case GDK_KEY_KP_Left: case GDK_KEY_KP_4:
+         nav.dx = -1; break;
+      case GDK_KEY_Right: case GDK_KEY_KP_Right: case GDK_KEY_KP_6:
+         nav.dx = 1; break;
+      case GDK_KEY_Up: case GDK_KEY_KP_Up: case GDK_KEY_KP_8:
+         nav.dy = -1; break;
+      case GDK_KEY_Down: case GDK_KEY_KP_Down: case GDK_KEY_KP_2:
+         nav.dy = 1; break;
+      case GDK_KEY_KP_7: case GDK_KEY_KP_Home:
+         nav.dx = -1; nav.dy = -1; break;
+      case GDK_KEY_KP_9: case GDK_KEY_KP_Prior:
+         nav.dx = 1; nav.dy = -1; break;
+      case GDK_KEY_KP_1: case GDK_KEY_KP_End:
+         nav.dx = -1; nav.dy = 1; break;
+      case GDK_KEY_KP_3: case GDK_KEY_KP_Next:
+         nav.dx = 1; nav.dy = 1; break;
+      default: break;
+   }
+   return nav;
+}
+
 /* Shared Block Movement preferences. Local/remote adapters read and persist
  * settings; this widget only owns the common form and input callbacks. */
 typedef struct {
