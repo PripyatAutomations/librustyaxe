@@ -128,8 +128,16 @@ endif
 ifeq ($(WITH_MONGOOSE),true)
 AXE_CPPFLAGS += -DUSE_MONGOOSE=1 -I$(MONGOOSE_INCLUDE_DIR)
 endif
+ifeq ($(MSYSTEM),UCRT64)
+# Native PE DLL plus GNU import library. A Unix-named .so and POSIX symlinks
+# cannot serve as a native Windows SDK for downstream client modules.
+REAL_LIB := $(BUILD_DIR)/librustyaxe.dll
+SONAME := librustyaxe.dll
+LIB_IMPORT := $(BUILD_DIR)/librustyaxe.dll.a
+else
 REAL_LIB := $(BUILD_DIR)/librustyaxe.so.$(SOVERSION).$(VERSION)
 SONAME := librustyaxe.so.$(SOVERSION)
+endif
 PC_FILE := $(BUILD_DIR)/librustyaxe.pc
 
 .PHONY: all clean distclean test tests install uninstall irc-build script-build deb src-deb source-deb
@@ -187,9 +195,13 @@ $(BUILD_DIR)/objects/mongoose.o: $(MONGOOSE_SOURCE) $(MONGOOSE_INCLUDE_DIR)/mong
 endif
 
 $(REAL_LIB): $(OBJECTS)
+ifeq ($(MSYSTEM),UCRT64)
+	$(CC) $(LDFLAGS) -shared -Wl,--out-implib,$(LIB_IMPORT) -o $@ $^ $(AXE_LDLIBS)
+else
 	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $^ $(AXE_LDLIBS)
 	ln -sfn $(notdir $@) $(BUILD_DIR)/$(SONAME)
 	ln -sfn $(SONAME) $(BUILD_DIR)/librustyaxe.so
+endif
 
 # The backends link to RustyAxe and their own runtime libraries only.
 # No host application binary links -lpulse or -lasound through this API.
@@ -231,9 +243,14 @@ ifeq ($(WITH_GTK),true)
 	$(UI_GTK_MAKE) install DESTDIR=$(DESTDIR)
 endif
 endif
+ifeq ($(MSYSTEM),UCRT64)
+	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(PREFIX)/bin/$(SONAME)"
+	install -Dm644 $(LIB_IMPORT) "$(DESTDIR)$(LIBDIR)/$(notdir $(LIB_IMPORT))"
+else
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
 	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/$(SONAME)"
 	ln -sfn $(SONAME) "$(DESTDIR)$(LIBDIR)/librustyaxe.so"
+endif
 	install -d "$(DESTDIR)$(INCLUDEDIR)/librustyaxe"
 	@for h in $(PUBLIC_HEADERS); do install -m644 "$$h" "$(DESTDIR)$(INCLUDEDIR)/librustyaxe/$$h"; done
 	install -m644 $(BUILD_DIR)/generated/librustyaxe/build_config.h "$(DESTDIR)$(INCLUDEDIR)/librustyaxe/build_config.h"
@@ -254,7 +271,11 @@ uninstall:
 	$(MAKE) -C rustyscript uninstall BUILD_DIR="$(abspath $(BUILD_DIR))/script" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
 	$(MAKE) -C librustyirc uninstall BUILD_DIR="$(abspath $(BUILD_DIR))/irc" AXE_BUILD_DIR="$(abspath $(BUILD_DIR))" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
 	rm -f "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-pulse.so" "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-alsa.so"
+ifeq ($(MSYSTEM),UCRT64)
+	rm -f "$(DESTDIR)$(PREFIX)/bin/$(SONAME)" "$(DESTDIR)$(LIBDIR)/$(notdir $(LIB_IMPORT))" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyaxe.pc"
+else
 	rm -f "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))" "$(DESTDIR)$(LIBDIR)/$(SONAME)" "$(DESTDIR)$(LIBDIR)/librustyaxe.so" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyaxe.pc"
+endif
 	@for h in $(PUBLIC_HEADERS); do rm -f "$(DESTDIR)$(INCLUDEDIR)/librustyaxe/$$h"; done
 	rm -f "$(DESTDIR)$(INCLUDEDIR)/librustyaxe/build_config.h"
 	-rmdir "$(DESTDIR)$(INCLUDEDIR)/librustyaxe"
