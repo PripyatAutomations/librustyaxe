@@ -3,10 +3,12 @@
  */
 #define _POSIX_C_SOURCE 200809L
 #include "tcp.dial.h"
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#endif
 #ifndef _WIN32
 #include <arpa/inet.h>
-#else
-#include <librustyaxe/net.win32.h>
 #endif
 #include <errno.h>
 #include <fcntl.h>
@@ -24,6 +26,10 @@
 #include <sys/socket.h>
 #endif
 #include <unistd.h>
+
+#ifdef _WIN32
+#include <librustyaxe/net.win32.h>
+#endif
 
 static bool io_wait(int fd, short events) {
    struct pollfd p = {.fd = fd, .events = events};
