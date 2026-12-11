@@ -6,7 +6,14 @@
 // Licensed under MIT license, if built without mongoose or GPL if built with.
 #include <librustyaxe/transport.mongoose.h>
 #include <librustyaxe/core.h>
+/* Standalone builds have their own generated SDK configuration. The
+ * in-tree build retains the consumer's board configuration. Windows Git
+ * cannot rely on a checked-out POSIX symlink called build_config.h. */
+#ifdef LIBRUSTYAXE_STANDALONE
+#include <librustyaxe/build_config.h>
+#else
 #include "build_config.h"
+#endif
 #ifdef USE_MONGOOSE
 #if defined(__has_include) && __has_include(<mongoose.h>)
 #include <mongoose.h>
