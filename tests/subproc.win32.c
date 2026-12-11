@@ -12,6 +12,11 @@
 #include <glib.h>
 #include <librustyaxe/subproc.h>
 
+static const unsigned char control_packet[8] =
+   {0x00, 0x0d, 0x0a, 0x1a, 0xff, 0x80, 0x42, 0x00};
+static const unsigned char output_packet[6] =
+   {0x0d, 0x0a, 0x1a, 0x00, 0xff, 0x7f};
+
 static bool read_exact(int fd, char *out, unsigned amount) {
    intptr_t raw = _get_osfhandle(fd);
    for (unsigned tries = 0; tries < 400; tries++) {
@@ -28,11 +33,17 @@ static bool read_exact(int fd, char *out, unsigned amount) {
 }
 int main(int argc, char **argv) {
    if (argc > 1 && !strcmp(argv[1], "--child")) {
-      char input[8] = {0};
-      if (_read(3, input, 8) != 8 || memcmp(input, "request!", 8)) {
+      /* fwdsp explicitly selects binary mode for UCRT fd 0-3. */
+      for (int fd = 0; fd <= 3; fd++) {
+         if (_setmode(fd, _O_BINARY) < 0) {
+            return 10;
+         }
+      }
+      unsigned char input[8] = {0};
+      if (_read(3, input, 8) != 8 || memcmp(input, control_packet, 8)) {
          return 11;
       }
-      if (_write(1, "output", 6) != 6 || _write(2, "stderr", 6) != 6) {
+      if (_write(1, output_packet, 6) != 6 || _write(2, output_packet, 6) != 6) {
          return 12;
       }
       return 7;
@@ -56,10 +67,10 @@ int main(int argc, char **argv) {
    assert(child.pid > 0 && child.running && child.native_handle);
    /* Child inherits only its explicitly mapped duplicate HANDLEs. */
    _close(in[0]); _close(out[1]); _close(err[1]); _close(ctl[0]);
-   assert(_write(ctl[1], "request!", 8) == 8);
+   assert(_write(ctl[1], control_packet, 8) == 8);
    char buffer[8] = {0};
-   assert(read_exact(out[0], buffer, 6) && !memcmp(buffer, "output", 6));
-   assert(read_exact(err[0], buffer, 6) && !memcmp(buffer, "stderr", 6));
+   assert(read_exact(out[0], buffer, 6) && !memcmp(buffer, output_packet, 6));
+   assert(read_exact(err[0], buffer, 6) && !memcmp(buffer, output_packet, 6));
    _close(in[1]); _close(out[0]); _close(err[0]); _close(ctl[1]);
    int status = 0;
    bool exited = false;
@@ -74,7 +85,7 @@ int main(int argc, char **argv) {
    assert(subproc_stop(&child, 0));
    assert(!child.native_handle && child.pid == -1);
    g_free(program);
-   puts("PASS: native UCRT64 fd 0/1/2/3 inheritance, IPC and child lifecycle");
+   puts("PASS: native UCRT64 fd 0/1/2/3 inheritance, binary IPC and child lifecycle");
    return 0;
 }
 #endif
