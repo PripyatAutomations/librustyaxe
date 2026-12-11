@@ -157,7 +157,12 @@ $(BUILD_DIR)/generated/librustyaxe/build_config.h: axe-config-force
 
 $(BUILD_DIR)/include/librustyaxe $(BUILD_DIR)/generated/build_config.h &:
 	@mkdir -p $(BUILD_DIR)/include $(BUILD_DIR)/generated
+ifeq ($(MSYSTEM),UCRT64)
+	@mkdir -p $(BUILD_DIR)/include/librustyaxe
+	@cp -f -- ./*.h $(BUILD_DIR)/include/librustyaxe/
+else
 	@ln -sfn ../.. $(BUILD_DIR)/include/librustyaxe
+endif
 	@printf '%s\n' '/* Standalone library: no RustyRig board config. */' \
 	 '#ifndef LIBRUSTYAXE_BUILD_CONFIG_H' '#define LIBRUSTYAXE_BUILD_CONFIG_H' '#endif' > $(BUILD_DIR)/generated/build_config.h
 
