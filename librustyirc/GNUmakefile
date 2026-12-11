@@ -28,7 +28,7 @@ IRC_CFLAGS := -I$(AXE_BUILD_DIR)/include $(shell $(PKG_CONFIG) --cflags glib-2.0
 IRC_LIBS := -L$(AXE_BUILD_DIR) -lrustyaxe -lbsd
 ifeq ($(MSYSTEM),UCRT64)
 AXE_LIB := $(AXE_BUILD_DIR)/librustyaxe.dll
-IRC_LIBS += -lmd
+IRC_LIBS += -lmd -lws2_32
 else
 AXE_LIB := $(AXE_BUILD_DIR)/librustyaxe.so.$(SOVERSION).$(VERSION)
 endif
