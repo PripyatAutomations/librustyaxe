@@ -1799,10 +1799,11 @@ static void graph_draw_wire_markers(cairo_t *cr, const rr_gtk_graph_node_t *node
          continue;
       }
       const rr_gtk_graph_node_t *a = &nodes[e->from], *b = &nodes[e->to];
-      if (a->hidden || b->hidden) {
+      if (a->hidden || b->hidden || e->trunk_pair) {
+         /* An implicit paired trunk is not a physical signal cable. */
          continue;
       }
-      const gboolean inactive = a->stale || b->stale || a->failed || b->failed;
+      const gboolean inactive = e->pending || a->stale || b->stale || a->failed || b->failed;
       gboolean number = e->kind == RR_GTK_GRAPH_NUMBER;
       gboolean control = e->kind == RR_GTK_GRAPH_CONTROL;
       gboolean cos = e->kind == RR_GTK_GRAPH_COS;
