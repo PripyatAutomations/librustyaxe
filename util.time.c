@@ -7,6 +7,7 @@
 // The software is not for sale. It is freely available, always.
 //
 // Licensed under MIT license, if built without mongoose or GPL if built with.
+#include <librustyaxe/time.compat.h>
 #include <librustyaxe/core.h>
 #include <stdio.h>
 #include <string.h>
@@ -44,8 +45,8 @@ const char *get_chat_ts(time_t ts) {
 
    struct tm tmsg, tcurr;
 
-   localtime_r(&ts, &tmsg);
-   localtime_r(&now, &tcurr);
+   rr_localtime_r(&ts, &tmsg);
+   rr_localtime_r(&now, &tcurr);
 
    // Check if the message is from today
    if (tmsg.tm_year == tcurr.tm_year && tmsg.tm_yday == tcurr.tm_yday) {
@@ -160,7 +161,7 @@ void format_timestamp(time_t t, char *buf, size_t buflen) {
    }
    buf[0] = '\0';
 
-   if (!localtime_r(&t, &tm)) {
+   if (!rr_localtime_r(&t, &tm)) {
       return;
    }
 
