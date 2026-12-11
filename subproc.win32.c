@@ -10,6 +10,7 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <stdint.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <glib.h>
@@ -198,11 +199,162 @@ bool subproc_spawn(subproc_t *p, const char *path, const char *const argv[], boo
 bool subproc_spawn_group(subproc_t *p, const char *path, const char *const argv[], bool merge_stderr) {
    return proc_spawn(p, path, argv, merge_stderr, true);
 }
+/* UCRT's startup fd table: int count, count CRT flag bytes, then count
+ * intptr_t native handles. CreateProcess inherits kernel HANDLEs, not CRT
+ * descriptors; without this table a child loses fd 3 even if its HANDLE
+ * was inherited successfully. We use the same layout as the UCRT spawn
+ * implementation and explicitly allowlist only the mapped handles.
+ * This applies to UCRT64 children (the build's supported Win64 runtime). */
+#define PROC_CRT_FOPEN 0x01u
+#define PROC_CRT_FPIPE 0x08u
+#define PROC_CRT_FDEV  0x40u
+#define PROC_MAX_MAPPED_FDS 64
+
 bool subproc_spawn_fds(subproc_t *p, const char *path, const char *const argv[],
                        const subproc_fd_t *mappings, size_t count, const int *closed, size_t closed_count) {
-   (void)p; (void)path; (void)argv; (void)mappings; (void)count; (void)closed; (void)closed_count;
-   errno = ENOTSUP; /* Unix fd numbers cannot be inherited as Win32 handles. */
-   return false;
+   (void)closed;
+   /* Unlisted HANDLEs are excluded by PROC_THREAD_ATTRIBUTE_HANDLE_LIST.
+    * Both the parent's source descriptors and its close_fds remain untouched. */
+   (void)closed_count;
+   if (!p || p->pid > 0 || !path || !*path || !argv || !argv[0] ||
+       !mappings || !count || count > PROC_MAX_MAPPED_FDS) {
+      errno = EINVAL;
+      return false;
+   }
+   int max_fd = -1;
+   bool occupied[PROC_MAX_MAPPED_FDS] = {false};
+   HANDLE handles[PROC_MAX_MAPPED_FDS] = {NULL};
+   DWORD last_error = ERROR_INVALID_PARAMETER;
+   LPPROC_THREAD_ATTRIBUTE_LIST attributes = NULL;
+   SIZE_T attribute_bytes = 0;
+   unsigned char *crt_table = NULL;
+   gchar *cmd = NULL;
+   gunichar2 *cmd_w = NULL, *path_w = NULL;
+   HANDLE child = NULL;
+   bool ok = false;
+
+   for (size_t i = 0; i < count; i++) {
+      int fd = mappings[i].target;
+      if (fd < 0 || fd >= PROC_MAX_MAPPED_FDS || mappings[i].source < 0 || occupied[fd]) {
+         errno = EINVAL;
+         return false;
+      }
+      occupied[fd] = true;
+      if (fd > max_fd) {
+         max_fd = fd;
+      }
+   }
+   /* This mode is currently used by fwdsp, which supplies all three
+    * standard streams plus its control channel. Never inherit stray parent
+    * console handles to fill missing stdio slots. */
+   if (!occupied[0] || !occupied[1] || !occupied[2]) {
+      errno = EINVAL;
+      return false;
+   }
+
+   for (size_t i = 0; i < count; i++) {
+      intptr_t original = _get_osfhandle(mappings[i].source);
+      if (original == -1 || original == -2 ||
+          !DuplicateHandle(GetCurrentProcess(), (HANDLE)original, GetCurrentProcess(),
+                           &handles[mappings[i].target], 0, TRUE, DUPLICATE_SAME_ACCESS)) {
+         last_error = GetLastError();
+         goto done;
+      }
+   }
+
+   /* Build the UCRT child descriptor table from the duplicate handles.
+    * Do not change the CRT flags or inheritance of parent descriptors. */
+   int slots = max_fd + 1;
+   size_t bytes = sizeof(int) + (size_t)slots * (1 + sizeof(intptr_t));
+   if (bytes > USHRT_MAX) {
+      goto done;
+   }
+   crt_table = g_malloc0(bytes);
+   memcpy(crt_table, &slots, sizeof(slots));
+   unsigned char *crt_flags = crt_table + sizeof(int);
+   unsigned char *crt_handles = crt_flags + slots;
+   for (int i = 0; i < slots; i++) {
+      intptr_t missing = (intptr_t)INVALID_HANDLE_VALUE;
+      memcpy(crt_handles + (size_t)i * sizeof(missing), &missing, sizeof(missing));
+   }
+   for (size_t i = 0; i < count; i++) {
+      int fd = mappings[i].target;
+      DWORD type = GetFileType(handles[fd]) & 0xffu;
+      crt_flags[fd] = PROC_CRT_FOPEN |
+                      (type == FILE_TYPE_PIPE ? PROC_CRT_FPIPE :
+                       type == FILE_TYPE_CHAR ? PROC_CRT_FDEV : 0);
+      intptr_t value = (intptr_t)handles[fd];
+      memcpy(crt_handles + (size_t)fd * sizeof(value), &value, sizeof(value));
+   }
+
+   InitializeProcThreadAttributeList(NULL, 1, 0, &attribute_bytes);
+   if (!attribute_bytes) {
+      last_error = GetLastError();
+      goto done;
+   }
+   attributes = g_malloc0(attribute_bytes);
+   if (!InitializeProcThreadAttributeList(attributes, 1, 0, &attribute_bytes)) {
+      last_error = GetLastError();
+      g_free(attributes);
+      attributes = NULL;
+      goto done;
+   }
+   HANDLE inherited[PROC_MAX_MAPPED_FDS];
+   for (size_t i = 0; i < count; i++) {
+      inherited[i] = handles[mappings[i].target];
+   }
+   if (!UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                  inherited, count * sizeof(inherited[0]), NULL, NULL)) {
+      last_error = GetLastError();
+      goto done;
+   }
+
+   cmd = proc_command_line(argv);
+   path_w = g_utf8_to_utf16(path, -1, NULL, NULL, NULL);
+   cmd_w = cmd ? g_utf8_to_utf16(cmd, -1, NULL, NULL, NULL) : NULL;
+   if (!path_w || !cmd_w) {
+      last_error = ERROR_INVALID_PARAMETER;
+      goto done;
+   }
+   STARTUPINFOEXW si = {0};
+   si.StartupInfo.cb = sizeof(si);
+   si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+   si.StartupInfo.hStdInput = handles[0];
+   si.StartupInfo.hStdOutput = handles[1];
+   si.StartupInfo.hStdError = handles[2];
+   si.StartupInfo.cbReserved2 = (WORD)bytes;
+   si.StartupInfo.lpReserved2 = crt_table;
+   si.lpAttributeList = attributes;
+   PROCESS_INFORMATION pi = {0};
+   if (!CreateProcessW((LPCWSTR)path_w, (LPWSTR)cmd_w, NULL, NULL, TRUE,
+                       EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+                       NULL, NULL, &si.StartupInfo, &pi)) {
+      last_error = GetLastError();
+      goto done;
+   }
+   child = pi.hProcess;
+   CloseHandle(pi.hThread);
+   proc_reset(p);
+   p->pid = (pid_t)pi.dwProcessId;
+   p->native_handle = child;
+   p->running = true;
+   ok = true;
+done:
+   if (attributes) {
+      DeleteProcThreadAttributeList(attributes);
+      g_free(attributes);
+   }
+   for (int i = 0; i <= max_fd; i++) {
+      close_handle(handles[i]);
+   }
+   g_free(crt_table);
+   g_free(cmd);
+   g_free(path_w);
+   g_free(cmd_w);
+   if (!ok) {
+      errno = last_error == ERROR_FILE_NOT_FOUND || last_error == ERROR_PATH_NOT_FOUND ? ENOENT : EIO;
+   }
+   return ok;
 }
 bool subproc_spawn_fds_profile(subproc_t *p, const char *path, const char *const argv[],
                                const subproc_fd_t *mappings, size_t count,
