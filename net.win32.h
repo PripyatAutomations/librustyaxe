@@ -19,7 +19,6 @@
 #define MSG_NOSIGNAL 0
 #define SOCK_NONBLOCK 0
 #define SOCK_CLOEXEC 0
-#define pollfd WSAPOLLFD
 #define strcasecmp _stricmp
 #define strncasecmp _strnicmp
 
