@@ -39,6 +39,7 @@ static int cfg_fnmatch(const char *pattern, const char *name, int flags) {
 #include <sys/stat.h>
 #include <limits.h>
 #include <libgen.h>
+#include <librustyaxe/time.compat.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/util.file.h>
 #ifndef LIBRUSTYAXE_STANDALONE
@@ -1280,11 +1281,7 @@ static bool cfg_save_values(dict *d, const char *path, bool complete) {
    if (file_exists(path)) {
       time_t now = time(NULL);
       struct tm tm_buf;
-#ifdef _WIN32
-      if (localtime_s(&tm_buf, &now) != 0) return false;
-#else
-      if (!localtime_r(&now, &tm_buf)) return false;
-#endif
+      if (!rr_localtime_r(&now, &tm_buf)) return false;
       char backup[PATH_MAX];
       bool backed_up = false;
 
