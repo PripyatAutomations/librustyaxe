@@ -113,7 +113,11 @@ ifneq ($(MISSING_PC_PACKAGES),)
 $(error Missing pkg-config development dependencies: $(MISSING_PC_PACKAGES). Install the corresponding development packages or check PKG_CONFIG_PATH)
 endif
 endif
-AXE_CPPFLAGS := -I$(BUILD_DIR)/generated -I$(BUILD_DIR)/include $(shell $(PKG_CONFIG) --cflags $(DEPS)) $(shell $(PKG_CONFIG) --cflags libwslay 2>/dev/null) -DLIBRUSTYAXE_STANDALONE=1 -DHOST_POSIX=1
+AXE_HOST_CPPFLAGS := -DHOST_POSIX=1
+ifeq ($(MSYSTEM),UCRT64)
+AXE_HOST_CPPFLAGS := -DHOST_WINDOWS=1
+endif
+AXE_CPPFLAGS := -I$(BUILD_DIR)/generated -I$(BUILD_DIR)/include $(shell $(PKG_CONFIG) --cflags $(DEPS)) $(shell $(PKG_CONFIG) --cflags libwslay 2>/dev/null) -DLIBRUSTYAXE_STANDALONE=1 $(AXE_HOST_CPPFLAGS)
 AXE_LDLIBS := $(shell $(PKG_CONFIG) --libs $(DEPS)) -lbsd -lcrypt -ldl -lm -pthread -lssl -lcrypto -lwslay
 ifeq ($(WITH_MONGOOSE),true)
 AXE_CPPFLAGS += -DUSE_MONGOOSE=1 -I$(MONGOOSE_INCLUDE_DIR)
