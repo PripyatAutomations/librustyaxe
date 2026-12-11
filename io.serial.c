@@ -18,7 +18,12 @@
 #include <unistd.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/io.serial.h>
+#ifdef _WIN32
+#include <windows.h>
+#include <io.h>
+#endif
 
+#ifndef _WIN32
 static bool baud_speed(unsigned baud, speed_t *speed) {
 #define RATE(n)                                                                                                                                                \
    case n:                                                                                                                                                     \
@@ -47,6 +52,16 @@ static bool baud_speed(unsigned baud, speed_t *speed) {
 #undef RATE
 }
 
+#endif
+static bool baud_supported(unsigned baud) {
+   static const unsigned rates[] = {0, 1200, 2400, 4800, 9600, 19200, 38400,
+                                    57600, 115200, 230400, 460800, 921600};
+   for (size_t i = 0; i < sizeof(rates)/sizeof(rates[0]); i++) {
+      if (rates[i] == baud) return true;
+   }
+   return false;
+}
+
 bool rr_serial_mode_parse(const char *mode, rr_serial_settings_t *s) {
    if (!mode || !s || strlen(mode) != 3 || mode[0] < '5' || mode[0] > '8' || (mode[2] != '1' && mode[2] != '2')) {
       return false;
@@ -70,6 +85,7 @@ void rr_serial_mode_format(const rr_serial_settings_t *s, char mode[4]) {
    mode[3] = '\0';
 }
 
+#ifndef _WIN32
 bool rr_serial_settings_apply(int fd, const rr_serial_settings_t *s) {
    struct termios settings;
    speed_t rate;
@@ -203,6 +219,96 @@ void rr_serial_device_close(int fd, const struct termios *original) {
    close(fd);
 }
 
+
+#else
+/* Native Windows serial devices are HANDLE-backed CRT descriptors.  Preserve
+ * the DCB and timeouts so closing the device restores its previous state. */
+static HANDLE serial_handle(int fd) {
+   intptr_t value = _get_osfhandle(fd);
+   return value == -1 ? INVALID_HANDLE_VALUE : (HANDLE)value;
+}
+bool rr_serial_settings_apply(int fd, const rr_serial_settings_t *s) {
+   HANDLE handle = serial_handle(fd);
+   DCB dcb = {.DCBlength = sizeof(DCB)};
+   if (handle == INVALID_HANDLE_VALUE || !s || !baud_supported(s->baud) ||
+       s->bits < 5 || s->bits > 8 || (s->stops != 1 && s->stops != 2) ||
+       (s->parity != 'n' && s->parity != 'e' && s->parity != 'o') ||
+       !GetCommState(handle, &dcb)) {
+      errno = EINVAL;
+      return false;
+   }
+   dcb.BaudRate = s->baud;
+   dcb.ByteSize = (BYTE)s->bits;
+   dcb.fBinary = TRUE;
+   dcb.fParity = s->parity != 'n';
+   dcb.Parity = s->parity == 'o' ? ODDPARITY : s->parity == 'e' ? EVENPARITY : NOPARITY;
+   dcb.StopBits = s->stops == 2 ? TWOSTOPBITS : ONESTOPBIT;
+   dcb.fOutxCtsFlow = FALSE;
+   dcb.fOutxDsrFlow = FALSE;
+   dcb.fOutX = dcb.fInX = FALSE;
+   return SetCommState(handle, &dcb) != 0;
+}
+bool rr_serial_settings_read(int fd, rr_serial_settings_t *s) {
+   HANDLE handle = serial_handle(fd);
+   DCB dcb = {.DCBlength = sizeof(DCB)};
+   if (handle == INVALID_HANDLE_VALUE || !s || !GetCommState(handle, &dcb)) return false;
+   s->baud = dcb.BaudRate;
+   s->bits = dcb.ByteSize;
+   s->stops = dcb.StopBits == TWOSTOPBITS ? 2 : 1;
+   s->parity = dcb.Parity == ODDPARITY ? 'o' : dcb.Parity == EVENPARITY ? 'e' : 'n';
+   return true;
+}
+int rr_serial_device_open(const char *path, const rr_serial_settings_t *settings, struct termios *original) {
+   if (!path || !*path || !settings || !original) {
+      errno = EINVAL;
+      return -1;
+   }
+   char device[512];
+   const char *name = path;
+   /* Win32's \\.\\COMx syntax also supports COM10+; retain COM1-9. */
+   if (_strnicmp(path, "COM", 3) == 0 && strlen(path) < sizeof(device) - 4) {
+      snprintf(device, sizeof(device), "\\\\.\\%s", path);
+      name = device;
+   }
+   HANDLE handle = CreateFileA(name, GENERIC_READ | GENERIC_WRITE, 0, NULL,
+                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+   if (handle == INVALID_HANDLE_VALUE) {
+      errno = ENODEV;
+      return -1;
+   }
+   original->dcb.DCBlength = sizeof(DCB);
+   if (!GetCommState(handle, &original->dcb) ||
+       !GetCommTimeouts(handle, &original->timeouts)) {
+      CloseHandle(handle);
+      errno = ENOTTY;
+      return -1;
+   }
+   int fd = _open_osfhandle((intptr_t)handle, _O_BINARY);
+   if (fd < 0) {
+      CloseHandle(handle);
+      return -1;
+   }
+   if (!rr_serial_settings_apply(fd, settings)) {
+      SetCommState(handle, &original->dcb);
+      SetCommTimeouts(handle, &original->timeouts);
+      _close(fd);
+      return -1;
+   }
+   COMMTIMEOUTS timeouts = {.ReadIntervalTimeout = MAXDWORD};
+   SetCommTimeouts(handle, &timeouts);
+   return fd;
+}
+void rr_serial_device_close(int fd, const struct termios *original) {
+   if (fd < 0) return;
+   HANDLE handle = serial_handle(fd);
+   if (original && handle != INVALID_HANDLE_VALUE) {
+      SetCommState(handle, (DCB *)&original->dcb);
+      SetCommTimeouts(handle, (COMMTIMEOUTS *)&original->timeouts);
+   }
+   _close(fd);
+}
+#endif
+
 bool rr_serial_spec_parse(const char *spec, char *target, size_t capacity, rr_serial_settings_t *settings) {
    if (!spec || !target || !capacity || !settings) {
       return false;
@@ -233,9 +339,7 @@ bool rr_serial_spec_parse(const char *spec, char *target, size_t capacity, rr_se
          }
       }
    }
-   speed_t rate;
-
-   if (!baud_speed(parsed.baud, &rate)) {
+   if (!baud_supported(parsed.baud)) {
       return false;
    }
    memcpy(target, spec, len);
@@ -284,9 +388,13 @@ size_t rr_nmea_rmc(int32_t latitude, int32_t longitude, uint8_t flags, time_t ut
    }
    struct tm nmea_tm;
 
+#ifdef _WIN32
+   if (gmtime_s(&nmea_tm, &utc) != 0) return 0;
+#else
    if (!gmtime_r(&utc, &nmea_tm)) {
       return 0;
    }
+#endif
    char time_text[16], date_text[16], lat[24], lon[24];
 
    if (!strftime(time_text, sizeof(time_text), "%H%M%S", &nmea_tm) || !strftime(date_text, sizeof(date_text), "%d%m%y", &nmea_tm)) {
@@ -317,6 +425,7 @@ size_t rr_nmea_rmc(int32_t latitude, int32_t longitude, uint8_t flags, time_t ut
    return suffix == 3 ? (size_t)len + (size_t)suffix : 0;
 }
 
+#ifndef _WIN32
 int rr_serial_pty_open(const char *path, const rr_serial_settings_t *settings, int *keeper, char *slave, size_t capacity) {
    if (!path || !keeper || !slave || capacity < 2) {
       errno = EINVAL;
@@ -375,3 +484,19 @@ void rr_serial_pty_close(int fd, int keeper, const char *path, const char *slave
       }
    }
 }
+
+#else
+/* Windows ConPTY is a console transport, not a serial PTY.  Callers must
+ * use a separate named-pipe virtual rig backend on native Windows. */
+int rr_serial_pty_open(const char *path, const rr_serial_settings_t *settings,
+                       int *keeper, char *slave, size_t capacity) {
+   (void)path; (void)settings; (void)keeper; (void)slave; (void)capacity;
+   errno = ENOTSUP;
+   return -1;
+}
+void rr_serial_pty_close(int fd, int keeper, const char *path, const char *slave) {
+   (void)path; (void)slave;
+   if (fd >= 0) _close(fd);
+   if (keeper >= 0) _close(keeper);
+}
+#endif
