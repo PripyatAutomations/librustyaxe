@@ -31,6 +31,7 @@
 #include <stdatomic.h>
 #include <glib.h>
 #include <librustyaxe/log-queue.h>
+#include <librustyaxe/time.compat.h>
 #include <librustyaxe/core.h>
 #ifndef LIBRUSTYAXE_STANDALONE
 #include <librrprotocol/rrprotocol.h>
@@ -559,7 +560,7 @@ int update_timestamp(void) {
    last_ts_update = now;
    memset(latest_timestamp, 0, sizeof(latest_timestamp));
 
-   if (localtime_r(&now, &local_tm)) {
+   if (rr_localtime_r(&now, &local_tm)) {
       if (strftime(latest_timestamp, sizeof(latest_timestamp), "%Y/%m/%d %H:%M:%S", &local_tm) == 0) {
          memset(latest_timestamp, 0, sizeof(latest_timestamp));
          snprintf(latest_timestamp, sizeof(latest_timestamp), "<%lu>", (unsigned long)now);
@@ -647,7 +648,7 @@ void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
       if (delivering) {
          struct tm tm;
 
-         if (localtime_r(&submitted_time.tv_sec, &tm)) {
+         if (rr_localtime_r(&submitted_time.tv_sec, &tm)) {
             strftime(queued_timestamp, sizeof(queued_timestamp), "%Y/%m/%d %H:%M:%S", &tm);
          }
       } else {
