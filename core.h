@@ -11,7 +11,9 @@
 #include <stdint.h>
 #include <errno.h>
 #include <bsd/string.h>
+#ifndef _WIN32
 #include <sys/resource.h>
+#endif
 /* RustyAxe's SDK features must not come from an application's build_config.h. */
 #include <librustyaxe/build_config.h>
 #include <librustyaxe/subproc.h>
