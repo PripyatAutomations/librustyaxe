@@ -12,6 +12,9 @@
 #include <stdint.h>
 #include <time.h>
 #ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #include <windows.h>
 /* Preserve the serial settings snapshot in the public API on Win32.
  * POSIX termios is not provided by native MSYS2 UCRT64. */
