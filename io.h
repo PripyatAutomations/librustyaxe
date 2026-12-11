@@ -20,7 +20,11 @@ typedef enum { INPUT_SOCKET, INPUT_DEVICE, INPUT_PIPE } rr_io_type_t;
 
 typedef struct rr_io_context {
    rr_io_type_t type;
+#ifdef _WIN32
+   intptr_t fd; // WinSock SOCKET is pointer-sized; CRT files still use int
+#else
    int fd; // File descriptor for socket, device, or pipe
+#endif
 } rr_io_context_t;
 
 extern int rr_io_open(rr_io_context_t *ctx, rr_io_type_t type, const char *path_or_address, int port);
