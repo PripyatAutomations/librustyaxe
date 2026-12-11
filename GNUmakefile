@@ -173,11 +173,12 @@ $(BUILD_DIR)/generated/librustyaxe/build_config.h: axe-config-force
 	 '#define LIBRUSTYAXE_PUBLIC_MONGOOSE_HEADERS 0' '#endif' > $@.new
 	@cmp -s $@.new $@ && rm -f $@.new || mv -f $@.new $@
 
-$(BUILD_DIR)/include/librustyaxe $(BUILD_DIR)/generated/build_config.h &:
+$(BUILD_DIR)/include/librustyaxe $(BUILD_DIR)/generated/build_config.h &: $(BUILD_DIR)/generated/librustyaxe/build_config.h
 	@mkdir -p $(BUILD_DIR)/include $(BUILD_DIR)/generated
 ifeq ($(MSYSTEM),UCRT64)
 	@mkdir -p $(BUILD_DIR)/include/librustyaxe
 	@cp -f -- ./*.h $(BUILD_DIR)/include/librustyaxe/
+	@cp -f $(BUILD_DIR)/generated/librustyaxe/build_config.h $(BUILD_DIR)/include/librustyaxe/build_config.h
 else
 	@ln -sfn ../.. $(BUILD_DIR)/include/librustyaxe
 endif
