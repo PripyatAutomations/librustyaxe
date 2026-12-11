@@ -1280,7 +1280,11 @@ static bool cfg_save_values(dict *d, const char *path, bool complete) {
    if (file_exists(path)) {
       time_t now = time(NULL);
       struct tm tm_buf;
-      localtime_r(&now, &tm_buf);
+#ifdef _WIN32
+      if (localtime_s(&tm_buf, &now) != 0) return false;
+#else
+      if (!localtime_r(&now, &tm_buf)) return false;
+#endif
       char backup[PATH_MAX];
       bool backed_up = false;
 
