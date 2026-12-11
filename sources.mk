@@ -38,7 +38,11 @@ librustyaxe_objs += scheduler.o
 endif
 librustyaxe_objs += privileges.o
 librustyaxe_objs += socks.o
+ifeq ($(MSYSTEM),UCRT64)
+librustyaxe_objs += subproc.win32.o
+else
 librustyaxe_objs += subproc.o
+endif
 librustyaxe_objs += reactor.glib.o
 librustyaxe_objs += transport.o
 librustyaxe_objs += tcp.dial.o
