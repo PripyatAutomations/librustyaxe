@@ -25,7 +25,7 @@ SONAME := librustyirc.so.$(SOVERSION)
 endif
 PC_FILE := $(BUILD_DIR)/librustyirc.pc
 IRC_CFLAGS := -I$(AXE_BUILD_DIR)/include $(shell $(PKG_CONFIG) --cflags glib-2.0 2>/dev/null) -std=gnu2x
-IRC_LIBS := -L$(AXE_BUILD_DIR) -lrustyaxe -lbsd
+IRC_LIBS := -L$(AXE_BUILD_DIR) -lrustyaxe -lbsd $(shell $(PKG_CONFIG) --libs glib-2.0)
 ifeq ($(MSYSTEM),UCRT64)
 AXE_LIB := $(AXE_BUILD_DIR)/librustyaxe.dll
 IRC_LIBS += -lmd -lws2_32
