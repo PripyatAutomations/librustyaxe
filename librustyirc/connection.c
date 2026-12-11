@@ -5,6 +5,7 @@
 //
 // SPDX-License-Identifier: MIT
 #include "internal.h"
+#include "compat.win32.h"
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
