@@ -2,6 +2,7 @@
 #define _GNU_SOURCE 1 /* strcasestr(3) */
 #endif
 #include "internal.h"
+#include "compat.win32.h"
 #include "irc.dcc.h"
 //
 // irc.parser.c: handle IRC messages and dispatch them to the registered callback
