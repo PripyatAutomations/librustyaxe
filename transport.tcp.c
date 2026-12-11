@@ -5,17 +5,27 @@
 #include <openssl/ssl.h>
 #include <openssl/err.h>
 #include <openssl/x509v3.h>
+#ifndef _WIN32
 #include <arpa/inet.h>
+#else
+#include <librustyaxe/net.win32.h>
+#endif
 #include <errno.h>
 #include <fcntl.h>
+#ifndef _WIN32
 #include <netdb.h>
+#endif
+#ifndef _WIN32
 #include <poll.h>
+#endif
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
 #include <sys/socket.h>
+#endif
 #include <unistd.h>
 
 #define TCP_TX_MAX 65536
