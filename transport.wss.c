@@ -3,6 +3,10 @@
  */
 #include <librustyaxe/transport.wss.h>
 #include <librustyaxe/tcp.dial.h>
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#endif
 #include <wslay/wslay.h>
 #include <openssl/ssl.h>
 #include <openssl/err.h>
@@ -15,8 +19,6 @@
 #endif
 #ifndef _WIN32
 #include <arpa/inet.h>
-#else
-#include <librustyaxe/net.win32.h>
 #endif
 #ifndef _WIN32
 #include <netdb.h>
@@ -36,6 +38,10 @@
 #include <ctype.h>
 #include <stdint.h>
 #include <pthread.h>
+
+#ifdef _WIN32
+#include <librustyaxe/net.win32.h>
+#endif
 
 #define RR_WSS_HTTP_MAX 8192
 #define RR_WSS_TX_MAX 65536
