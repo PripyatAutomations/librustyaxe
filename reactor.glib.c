@@ -97,9 +97,11 @@ rr_reactor_watch_t *rr_reactor_watch_fd(GMainContext *loop, int fd, GIOCondition
       return NULL;
    }
 #ifdef _WIN32
-   g_source_set_callback(watch->source,
-                         (GSourceFunc)(void (*)(void))(pipe ? rr_reactor_pipe_cb : (GSourceFunc)rr_reactor_fd_cb),
-                         watch, free);
+   if (pipe && (interests & G_IO_IN) && !(interests & G_IO_OUT)) {
+      g_source_set_callback(watch->source, rr_reactor_pipe_cb, watch, free);
+   } else {
+      g_source_set_callback(watch->source, (GSourceFunc)(void (*)(void))rr_reactor_fd_cb, watch, free);
+   }
 #else
    g_source_set_callback(watch->source, (GSourceFunc)(void (*)(void))rr_reactor_fd_cb, watch, free);
 #endif
