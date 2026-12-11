@@ -46,8 +46,12 @@ static int cfg_fnmatch(const char *pattern, const char *name, int flags) {
 #include <librrprotocol/rrprotocol.h>
 #endif
 
-// If possible, declare defcfg a weak symbol, so we can link without it
-#if defined(__GNUC__) || defined(__clang__)
+/* ELF can resolve the application's optional defcfg as a weak symbol.
+ * PE DLLs cannot: the first cfg_set_defaults() call registers the application's
+ * own defaults explicitly, without a reverse import from its executable. */
+#ifdef _WIN32
+static defconfig_t *registered_defcfg;
+#elif defined(__GNUC__) || defined(__clang__)
 extern defconfig_t defcfg[] __attribute__((weak));
 #else
 extern defconfig_t defcfg[];
@@ -108,6 +112,9 @@ bool cfg_set_defaults(dict *d, defconfig_t *defaults) {
       return false;
    }
 
+#ifdef _WIN32
+   if (!registered_defcfg) registered_defcfg = defaults;
+#endif
    if (cfg_parser_verbose()) {
       Log(LOG_DEBUG, "cfg", "cfg_set_defaults: Loading defaults from <%p>", defaults);
    }
@@ -138,13 +145,18 @@ bool cfg_set_defaults(dict *d, defconfig_t *defaults) {
 }
 
 const defconfig_t *cfg_defconfig_find(const char *key) {
-   if (!key || !defcfg) {
+#ifdef _WIN32
+   const defconfig_t *defaults = registered_defcfg;
+#else
+   const defconfig_t *defaults = defcfg;
+#endif
+   if (!key || !defaults) {
       return NULL;
    }
 
-   for (size_t i = 0; defcfg[i].key; i++) {
-      if (strcasecmp(defcfg[i].key, key) == 0) {
-         return &defcfg[i];
+   for (size_t i = 0; defaults[i].key; i++) {
+      if (strcasecmp(defaults[i].key, key) == 0) {
+         return &defaults[i];
       }
    }
 
