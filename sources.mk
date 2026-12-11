@@ -31,7 +31,11 @@ endif
 librustyaxe_objs += posix.o
 librustyaxe_objs += runtime-globals.o
 librustyaxe_objs += ringbuffer.o
+ifeq ($(MSYSTEM),UCRT64)
+librustyaxe_objs += scheduler.win32.o
+else
 librustyaxe_objs += scheduler.o
+endif
 librustyaxe_objs += privileges.o
 librustyaxe_objs += socks.o
 librustyaxe_objs += subproc.o
