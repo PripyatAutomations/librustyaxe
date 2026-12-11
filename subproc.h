@@ -19,6 +19,9 @@ struct subproc {
    FILE *output;
    int error_fd;
    bool running;
+#ifdef _WIN32
+   void *native_handle; /* Owned Win32 process HANDLE; pid_t cannot hold it. */
+#endif
 };
 #define SUBPROC_INIT {.pid = -1, .error_fd = -1}
 
