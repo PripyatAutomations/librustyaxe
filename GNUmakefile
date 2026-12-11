@@ -118,7 +118,13 @@ ifeq ($(MSYSTEM),UCRT64)
 AXE_HOST_CPPFLAGS := -DHOST_WINDOWS=1
 endif
 AXE_CPPFLAGS := -I$(BUILD_DIR)/generated -I$(BUILD_DIR)/include $(shell $(PKG_CONFIG) --cflags $(DEPS)) $(shell $(PKG_CONFIG) --cflags libwslay 2>/dev/null) -DLIBRUSTYAXE_STANDALONE=1 $(AXE_HOST_CPPFLAGS)
+ifeq ($(MSYSTEM),UCRT64)
+# MinGW has neither glibc's libcrypt nor the POSIX libdl; WinSock and
+# native libmd are required by Windows networking and static libbsd.
+AXE_LDLIBS := $(shell $(PKG_CONFIG) --libs $(DEPS)) -lbsd -lmd -lws2_32 -lm -pthread -lssl -lcrypto -lwslay
+else
 AXE_LDLIBS := $(shell $(PKG_CONFIG) --libs $(DEPS)) -lbsd -lcrypt -ldl -lm -pthread -lssl -lcrypto -lwslay
+endif
 ifeq ($(WITH_MONGOOSE),true)
 AXE_CPPFLAGS += -DUSE_MONGOOSE=1 -I$(MONGOOSE_INCLUDE_DIR)
 endif
