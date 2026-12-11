@@ -19,7 +19,14 @@
 #include <fcntl.h>
 #include <time.h>
 #include <errno.h>
+#ifndef _WIN32
 #include <fnmatch.h>
+#define rr_logger_pattern_match(pattern, name) (fnmatch((pattern), (name), 0) == 0)
+#else
+/* Native UCRT64 has no fnmatch; GLib supplies the * and ? glob syntax
+ * used by RustyRig's subsystem log filters. */
+#define rr_logger_pattern_match(pattern, name) g_pattern_match_simple((pattern), (name))
+#endif
 #include <pthread.h>
 #include <stdatomic.h>
 #include <glib.h>
@@ -375,7 +382,7 @@ static const struct log_filter *log_matching_filter(const char *subsys) {
    const struct log_filter *best = NULL;
 
    for (const struct log_filter *f = log_filters; f; f = f->next) {
-      if (fnmatch(f->pattern, subsys, 0) == 0 && (!best || strlen(f->pattern) > strlen(best->pattern))) {
+      if (rr_logger_pattern_match(f->pattern, subsys) && (!best || strlen(f->pattern) > strlen(best->pattern))) {
          best = f;
       }
    }
