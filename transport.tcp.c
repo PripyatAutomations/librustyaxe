@@ -2,13 +2,15 @@
 #define _POSIX_C_SOURCE 200809L
 #include <librustyaxe/transport.tcp.h>
 #include <librustyaxe/tcp.dial.h>
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#endif
 #include <openssl/ssl.h>
 #include <openssl/err.h>
 #include <openssl/x509v3.h>
 #ifndef _WIN32
 #include <arpa/inet.h>
-#else
-#include <librustyaxe/net.win32.h>
 #endif
 #include <errno.h>
 #include <fcntl.h>
@@ -27,6 +29,10 @@
 #include <sys/socket.h>
 #endif
 #include <unistd.h>
+
+#ifdef _WIN32
+#include <librustyaxe/net.win32.h>
+#endif
 
 #define TCP_TX_MAX 65536
 enum { TCP_RESOLVE, TCP_HANDSHAKE, TCP_READY };
