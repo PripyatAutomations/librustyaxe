@@ -15,12 +15,23 @@ SOVERSION ?= 1
 SOURCES := irc.c connection.c irc.channel.c irc.modes.c irc.user.c irc.capab.c irc.commands.c irc.numerics.c irc.event.c irc.dispatch.c irc.audio.c irc.dcc.c
 OBJECTS := $(addprefix $(BUILD_DIR)/,$(SOURCES:.c=.o))
 HEADERS := $(filter-out internal.h,$(notdir $(wildcard *.h)))
+ifeq ($(MSYSTEM),UCRT64)
+REAL_LIB := $(BUILD_DIR)/librustyirc.dll
+SONAME := librustyirc.dll
+IMPORT_LIB := $(BUILD_DIR)/librustyirc.dll.a
+else
 REAL_LIB := $(BUILD_DIR)/librustyirc.so.$(SOVERSION).$(VERSION)
 SONAME := librustyirc.so.$(SOVERSION)
+endif
 PC_FILE := $(BUILD_DIR)/librustyirc.pc
 IRC_CFLAGS := -I$(AXE_BUILD_DIR)/include $(shell $(PKG_CONFIG) --cflags glib-2.0 2>/dev/null) -std=gnu2x
 IRC_LIBS := -L$(AXE_BUILD_DIR) -lrustyaxe -lbsd
+ifeq ($(MSYSTEM),UCRT64)
+AXE_LIB := $(AXE_BUILD_DIR)/librustyaxe.dll
+IRC_LIBS += -lmd
+else
 AXE_LIB := $(AXE_BUILD_DIR)/librustyaxe.so.$(SOVERSION).$(VERSION)
+endif
 .PHONY: all test tests install uninstall clean distclean
 all: $(REAL_LIB) $(PC_FILE)
 
@@ -33,9 +44,13 @@ $(BUILD_DIR)/%.o: %.c $(wildcard *.h) | $(AXE_LIB)
 	$(CC) $(CPPFLAGS) $(IRC_CFLAGS) $(CFLAGS) -fPIC -c -o $@ $<
 
 $(REAL_LIB): $(OBJECTS) $(AXE_LIB)
+ifeq ($(MSYSTEM),UCRT64)
+	$(CC) $(LDFLAGS) -shared -Wl,--out-implib,$(IMPORT_LIB) -o $@ $(OBJECTS) $(IRC_LIBS)
+else
 	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $(OBJECTS) $(IRC_LIBS)
 	ln -sfn $(notdir $@) $(BUILD_DIR)/$(SONAME)
 	ln -sfn $(SONAME) $(BUILD_DIR)/librustyirc.so
+endif
 
 $(PC_FILE): GNUmakefile
 	@mkdir -p $(BUILD_DIR)
@@ -57,15 +72,24 @@ test tests: all $(BUILD_DIR)/test-autojoin
 	@grep -Fqx 'Cflags: -I$${includedir}' $(PC_FILE)
 
 install: all
+ifeq ($(MSYSTEM),UCRT64)
+	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(PREFIX)/bin/$(SONAME)"
+	install -Dm644 $(IMPORT_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(IMPORT_LIB))"
+else
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
 	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/$(SONAME)"
 	ln -sfn $(SONAME) "$(DESTDIR)$(LIBDIR)/librustyirc.so"
+endif
 	install -d "$(DESTDIR)$(INCLUDEDIR)/librustyirc"
 	@for h in $(HEADERS); do install -m644 "$$h" "$(DESTDIR)$(INCLUDEDIR)/librustyirc/$$h"; done
 	install -Dm644 $(PC_FILE) "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyirc.pc"
 
 uninstall:
+ifeq ($(MSYSTEM),UCRT64)
+	rm -f "$(DESTDIR)$(PREFIX)/bin/$(SONAME)" "$(DESTDIR)$(LIBDIR)/$(notdir $(IMPORT_LIB))" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyirc.pc"
+else
 	rm -f "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))" "$(DESTDIR)$(LIBDIR)/$(SONAME)" "$(DESTDIR)$(LIBDIR)/librustyirc.so" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyirc.pc"
+endif
 	@for h in $(HEADERS); do rm -f "$(DESTDIR)$(INCLUDEDIR)/librustyirc/$$h"; done
 	-rmdir "$(DESTDIR)$(INCLUDEDIR)/librustyirc"
 
