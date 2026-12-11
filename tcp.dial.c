@@ -3,16 +3,26 @@
  */
 #define _POSIX_C_SOURCE 200809L
 #include "tcp.dial.h"
+#ifndef _WIN32
 #include <arpa/inet.h>
+#else
+#include <librustyaxe/net.win32.h>
+#endif
 #include <errno.h>
 #include <fcntl.h>
+#ifndef _WIN32
 #include <netdb.h>
+#endif
+#ifndef _WIN32
 #include <poll.h>
+#endif
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
 #include <sys/socket.h>
+#endif
 #include <unistd.h>
 
 static bool io_wait(int fd, short events) {
