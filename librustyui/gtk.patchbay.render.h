@@ -290,6 +290,33 @@ gboolean rr_gtk_graph_shove(rr_gtk_graph_shove_box_t *boxes, guint count, double
  * decides when and how to persist them. */
 void rr_gtk_graph_auto_layout(rr_gtk_graph_node_t *nodes, guint node_count, const rr_gtk_graph_edge_t *edges, guint edge_count, double column_gap,
                               double row_gap);
+/* Reusable A/Z endpoint badge for custom local wires (serial, logic, CV,
+ * etc) and the shared graph compositor. Presentation only. */
+static inline void rr_gtk_graph_wire_az_mark(cairo_t *cr, double x, double y,
+                                             const char *letter, gboolean inactive) {
+   if (!cr || !letter) return;
+   cairo_save(cr);
+   cairo_set_dash(cr, NULL, 0, 0);
+   cairo_set_source_rgba(cr, inactive ? .30 : .12,
+                        inactive ? .30 : .14,
+                        inactive ? .30 : .20, .94);
+   cairo_arc(cr, x, y, 6.6, 0., 2. * G_PI);
+   cairo_fill(cr);
+   cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+   cairo_set_font_size(cr, 8.5);
+   cairo_text_extents_t measure;
+   cairo_text_extents(cr, letter, &measure);
+   cairo_set_source_rgb(cr, 1., 1., 1.);
+   cairo_move_to(cr, x - measure.width * .5 - measure.x_bearing,
+                 y - measure.height * .5 - measure.y_bearing);
+   cairo_show_text(cr, letter);
+   cairo_restore(cr);
+}
+static inline void rr_gtk_graph_wire_az(cairo_t *cr, double ax, double ay,
+                                         double zx, double zy, gboolean inactive) {
+   rr_gtk_graph_wire_az_mark(cr, ax + 15., ay, "A", inactive);
+   rr_gtk_graph_wire_az_mark(cr, zx - 15., zy, "Z", inactive);
+}
 /* Pointer-free view objects make it safe to render snapshots produced by other domains. Call on GTK's owning thread only. */
 void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges);
 /* Foreground cable order for the server patchbay: nodes, then cables, then sockets. */
