@@ -64,17 +64,17 @@ bool is_dir(const char *path) {
 }
 
 bool is_link(const char *path) {
+#ifdef _WIN32
+   /* UCRT stat() follows symlinks and has no S_ISLNK. Reparse points
+    * include directory junctions as well as native file symlinks. */
+   if (!path) return false;
+   DWORD attrs = GetFileAttributesA(path);
+   return attrs != INVALID_FILE_ATTRIBUTES &&
+      (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+#else
    struct stat sb;
-
-   if (stat(path, &sb) != 0) {
-      return false;
-   }
-
-   if (S_ISLNK(sb.st_mode)) {
-      return true;
-   }
-
-   return false;
+   return path && lstat(path, &sb) == 0 && S_ISLNK(sb.st_mode);
+#endif
 }
 
 bool is_fifo(const char *path) {
