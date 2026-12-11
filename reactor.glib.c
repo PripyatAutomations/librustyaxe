@@ -9,6 +9,9 @@
 #include <glib-unix.h>
 #else
 #include <winsock2.h>
+#include <windows.h>
+#include <io.h>
+#include <stdint.h>
 #endif
 #include <stdlib.h>
 
@@ -26,6 +29,29 @@ static gboolean rr_reactor_fd_cb(GIOChannel *channel, GIOCondition events, gpoin
    (void)channel;
    rr_reactor_watch_t *watch = arg;
    return watch->callback(watch->fd, events, watch->context) ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
+}
+
+/* GLib's Win32 socket GIOChannel does not accept CRT pipe descriptors.
+ * fwdsp stdin/stdout/stderr use ordinary inherited Windows pipes: probe
+ * those with PeekNamedPipe before calling the shared readiness callback.
+ * Never issue a blocking read on a quiet audio worker. */
+static gboolean rr_reactor_pipe_cb(gpointer arg) {
+   rr_reactor_watch_t *watch = arg;
+   intptr_t raw = _get_osfhandle(watch->fd);
+   if (raw == -1) {
+      return watch->callback(watch->fd, G_IO_NVAL, watch->context) ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
+   }
+   DWORD available = 0;
+   if (!PeekNamedPipe((HANDLE)raw, NULL, 0, NULL, &available, NULL)) {
+      DWORD error = GetLastError();
+      GIOCondition event = error == ERROR_BROKEN_PIPE || error == ERROR_PIPE_NOT_CONNECTED ||
+                           error == ERROR_HANDLE_EOF ? G_IO_HUP : G_IO_ERR;
+      return watch->callback(watch->fd, event, watch->context) ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
+   }
+   if (!available) {
+      return G_SOURCE_CONTINUE;
+   }
+   return watch->callback(watch->fd, G_IO_IN, watch->context) ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
 }
 #else
 static gboolean rr_reactor_fd_cb(gint fd, GIOCondition events, gpointer arg) {
@@ -47,14 +73,20 @@ rr_reactor_watch_t *rr_reactor_watch_fd(GMainContext *loop, int fd, GIOCondition
    watch->callback = callback;
    watch->context = context;
 #ifdef _WIN32
-   /* GLib's Win32 channel source integrates socket readiness with the
-    * calling thread's GMainContext. No Unix-specific GLib headers needed.
-    * rr_reactor_watch_fd's int descriptor contract remains in force. */
    watch->fd = fd;
-   GIOChannel *channel = g_io_channel_win32_new_socket(fd);
-   watch->source = channel ? g_io_create_watch(channel,
-                       interests | G_IO_ERR | G_IO_HUP | G_IO_NVAL) : NULL;
-   if (channel) g_io_channel_unref(channel);
+   intptr_t raw = _get_osfhandle(fd);
+   bool pipe = raw != -1 && GetFileType((HANDLE)raw) == FILE_TYPE_PIPE;
+   if (pipe && (interests & G_IO_IN) && !(interests & G_IO_OUT)) {
+      watch->source = g_timeout_source_new(10);
+   } else {
+      /* Native socket descriptors retain the GLib socket event backend. */
+      GIOChannel *channel = g_io_channel_win32_new_socket(fd);
+      watch->source = channel ? g_io_create_watch(channel,
+                          interests | G_IO_ERR | G_IO_HUP | G_IO_NVAL) : NULL;
+      if (channel) {
+         g_io_channel_unref(channel);
+      }
+   }
 #else
    watch->source = g_unix_fd_source_new(fd, interests | G_IO_ERR | G_IO_HUP | G_IO_NVAL);
 #endif
@@ -64,7 +96,13 @@ rr_reactor_watch_t *rr_reactor_watch_fd(GMainContext *loop, int fd, GIOCondition
 
       return NULL;
    }
+#ifdef _WIN32
+   g_source_set_callback(watch->source,
+                         (GSourceFunc)(void (*)(void))(pipe ? rr_reactor_pipe_cb : (GSourceFunc)rr_reactor_fd_cb),
+                         watch, free);
+#else
    g_source_set_callback(watch->source, (GSourceFunc)(void (*)(void))rr_reactor_fd_cb, watch, free);
+#endif
 
    if (!g_source_attach(watch->source, loop)) {
       g_source_destroy(watch->source);
