@@ -11,7 +11,17 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <time.h>
+#ifdef _WIN32
+#include <windows.h>
+/* Preserve the serial settings snapshot in the public API on Win32.
+ * POSIX termios is not provided by native MSYS2 UCRT64. */
+struct termios {
+   DCB dcb;
+   COMMTIMEOUTS timeouts;
+};
+#else
 #include <termios.h>
+#endif
 typedef struct rr_serial_settings {
    unsigned baud;
    unsigned bits, stops;
