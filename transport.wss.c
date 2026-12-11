@@ -10,17 +10,29 @@
 #include <openssl/sha.h>
 #include <openssl/evp.h>
 #include <openssl/x509v3.h>
+#ifndef _WIN32
 #include <sys/socket.h>
+#endif
+#ifndef _WIN32
 #include <arpa/inet.h>
+#else
+#include <librustyaxe/net.win32.h>
+#endif
+#ifndef _WIN32
 #include <netdb.h>
+#endif
+#ifndef _WIN32
 #include <poll.h>
+#endif
 #include <fcntl.h>
 #include <unistd.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
 #include <strings.h>
+#endif
 #include <ctype.h>
 #include <stdint.h>
 #include <pthread.h>
