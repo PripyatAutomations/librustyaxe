@@ -18,7 +18,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#ifdef _WIN32
+/* Configuration callbacks use '*' and '?' globs with fnmatch flags=0.
+ * GLib's byte-oriented simple matcher is available in native UCRT64. */
+#include <glib.h>
+static int cfg_fnmatch(const char *pattern, const char *name, int flags) {
+   (void)flags;
+   return g_pattern_match_simple(pattern, name) ? 0 : 1;
+}
+#else
 #include <fnmatch.h>
+#define cfg_fnmatch fnmatch
+#endif
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -332,7 +343,7 @@ static bool cfg_dispatch_callback(const char *path, int line, const char *sectio
    bool matched = false;
 
    for (cfg_cb_list_t *cbp = cfg_callbacks; cbp; cbp = cbp->next) {
-      if (!cbp->section || fnmatch(cbp->section, section, 0) != 0 || (cbp->path && fnmatch(cbp->path, path, 0) != 0)) {
+      if (!cbp->section || cfg_fnmatch(cbp->section, section, 0) != 0 || (cbp->path && cfg_fnmatch(cbp->path, path, 0) != 0)) {
          continue;
       }
       matched = true;
@@ -874,7 +885,7 @@ static dict *cfg_load_depth(const char *path, unsigned depth) {
          bool registered = false;
 
          for (cfg_cb_list_t *cbp = cfg_callbacks; cbp; cbp = cbp->next) {
-            if (cbp->section && fnmatch(cbp->section, this_section, 0) == 0 && (!cbp->path || fnmatch(cbp->path, path, 0) == 0)) {
+            if (cbp->section && cfg_fnmatch(cbp->section, this_section, 0) == 0 && (!cbp->path || cfg_fnmatch(cbp->path, path, 0) == 0)) {
                registered = true;
                break;
             }
