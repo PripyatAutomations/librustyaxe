@@ -104,6 +104,28 @@ char *rr_find_module(const char *name) {
          free(candidate);
       }
       free(configured);
+#ifdef _WIN32
+      /* Packaged UCRT64 clients and independent rrbridge workers both place
+       * optional DLLs beside their .exe. Never resolve them from an arbitrary
+       * working directory: launcher shortcuts do not guarantee cwd. */
+      char exe[MAX_PATH];
+      DWORD n = GetModuleFileNameA(NULL, exe, sizeof(exe));
+      if (n > 0 && n < sizeof(exe)) {
+         char *slash = strrchr(exe, '\\');
+         char *forward = strrchr(exe, '/');
+         if (forward && (!slash || forward > slash)) slash = forward;
+         if (slash) {
+            *slash = 0;
+            char *candidate = concat_path(exe, name,
+                                           strstr(name, "." RR_DYNLIB_SUFFIX) ? NULL : RR_DYNLIB_SUFFIX);
+            if (access(candidate, R_OK) == 0) {
+               free(cpath);
+               return candidate;
+            }
+            free(candidate);
+         }
+      }
+#endif
       char *standard = concat_path("/usr/lib/rustyrig/modules/http", name,
                                    strstr(name, "." RR_DYNLIB_SUFFIX) ? NULL : RR_DYNLIB_SUFFIX);
       if (access(standard, R_OK) == 0) {
