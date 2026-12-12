@@ -149,7 +149,7 @@ static void *wasapi_open(const char *id, rr_audio_host_direction_t direction,
    wave.nAvgBytesPerSec = fmt->sample_rate * wave.nBlockAlign;
    hr = IAudioClient_Initialize(s->client, AUDCLNT_SHAREMODE_SHARED,
       AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
-      2000000, 0, &wave, NULL);
+      1000000, 0, &wave, NULL);
    if (FAILED(hr)) goto fail;
    if (FAILED(IAudioClient_GetBufferSize(s->client, &s->buffer_frames))) goto fail;
    hr = direction == RR_AUDIO_HOST_CAPTURE ?
