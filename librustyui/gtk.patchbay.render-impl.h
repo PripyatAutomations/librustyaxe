@@ -1184,21 +1184,39 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
          cairo_set_source_rgb(cr, .53, .65, .75);
          graph_shape_decoration(cr, n->shape, n->x, n->y, RR_GTK_GRAPH_NODE_W, RR_GTK_GRAPH_NODE_H);
       }
+      /* GTK/Pango handles Windows font fallback and subpixel hinting more
+       * reliably than Cairo's toy text API. Keep captions in their block. */
+      cairo_save(cr);
+      cairo_rectangle(cr, n->x + 7., n->y + 7.,
+                      RR_GTK_GRAPH_NODE_W - 14., RR_GTK_GRAPH_NODE_H - 14.);
+      cairo_clip(cr);
+      PangoLayout *caption = pango_cairo_create_layout(cr);
+      PangoFontDescription *caption_font = pango_font_description_from_string("Sans Bold 13");
+      pango_layout_set_width(caption, (int)((RR_GTK_GRAPH_NODE_W - 20.) * PANGO_SCALE));
+      pango_layout_set_ellipsize(caption, PANGO_ELLIPSIZE_END);
+      pango_layout_set_single_paragraph_mode(caption, TRUE);
       cairo_set_source_rgb(cr, 1., 1., 1.);
-      cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-      cairo_set_font_size(cr, 12);
-      cairo_move_to(cr, n->x + 10, n->y + 28);
-      cairo_show_text(cr, n->title ? n->title : "Node");
-      cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
-      cairo_set_font_size(cr, 10);
-      cairo_move_to(cr, n->x + 10, n->y + 48);
-      cairo_show_text(cr, n->subtitle ? n->subtitle : "");
+      pango_layout_set_font_description(caption, caption_font);
+      pango_layout_set_text(caption, n->title ? n->title : "Node", -1);
+      cairo_move_to(cr, n->x + 10, n->y + 9);
+      pango_cairo_show_layout(cr, caption);
 
+      pango_font_description_set_weight(caption_font, PANGO_WEIGHT_MEDIUM);
+      pango_font_description_set_size(caption_font, 11 * PANGO_SCALE);
+      pango_layout_set_font_description(caption, caption_font);
+      pango_layout_set_text(caption, n->subtitle ? n->subtitle : "", -1);
+      cairo_move_to(cr, n->x + 10, n->y + 32);
+      pango_cairo_show_layout(cr, caption);
       if (n->detail && *n->detail) {
-         cairo_set_font_size(cr, 9);
-         cairo_move_to(cr, n->x + 10, n->y + 66);
-         cairo_show_text(cr, n->detail);
+         pango_font_description_set_size(caption_font, 10 * PANGO_SCALE);
+         pango_layout_set_font_description(caption, caption_font);
+         pango_layout_set_text(caption, n->detail, -1);
+         cairo_move_to(cr, n->x + 10, n->y + 51);
+         pango_cairo_show_layout(cr, caption);
       }
+      pango_font_description_free(caption_font);
+      g_object_unref(caption);
+      cairo_restore(cr);
 
       if (n->shape != RR_GTK_GRAPH_SHAPE_RECT) {
          for (guint p = 0; n->ports && p < n->port_count && p < 64; ++p) {
