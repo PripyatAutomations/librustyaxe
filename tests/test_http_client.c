@@ -5,6 +5,19 @@
 #include <string.h>
 #include <stdio.h>
 static unsigned requests;
+static unsigned headers_seen;
+static void check_header(const char *line, size_t len, void *user) {
+   (void)user;
+   assert(len && line);
+   headers_seen++;
+}
+static bool mock(const rr_http_request_t *r, rr_http_response_t *out);
+static bool mock_extended(const rr_http_request_t *request, rr_http_response_t *response,
+                          rr_http_header_fn on_header, void *user) {
+   if (on_header) on_header("ETag: \"generation-1\"\\r\\n", 24, user);
+   return mock(request, response);
+}
+
 static bool mock(const rr_http_request_t *r, rr_http_response_t *out) {
    assert(r && r->url && !strcmp(r->url, "https://example.invalid/catalog"));
    out->body = g_strdup("{\"schema\":1}");
@@ -17,6 +30,7 @@ static bool mock(const rr_http_request_t *r, rr_http_response_t *out) {
 int main(void) {
    assert(!rr_http_backend_register(RR_HTTP_BACKEND_ABI + 1, mock));
    assert(rr_http_backend_register(RR_HTTP_BACKEND_ABI, mock));
+   assert(rr_http_backend_register_extended(RR_HTTP_EXTENDED_ABI, mock_extended));
    rr_http_request_t request = {.url = "https://example.invalid/catalog"};
    rr_http_response_t result = {0};
    assert(rr_http_perform(&request, &result));
@@ -26,6 +40,13 @@ int main(void) {
    assert(!result.body && !result.etag);
    assert(rr_http_perform(&request, &result));
    assert(requests == 2);
+   assert(rr_http_perform_extended(&request, &result, check_header, NULL));
+   assert(headers_seen == 1);
+   assert(requests == 3);
    rr_http_response_clear(&result);
+   assert(rr_http_parse_date("Sun, 06 Nov 1994 08:49:37 GMT") == 784111777LL);
+   assert(rr_http_parse_date("Sunday, 06-Nov-94 08:49:37 GMT") == 784111777LL);
+   assert(rr_http_parse_date("Sun Nov  6 08:49:37 1994") == 784111777LL);
+   assert(rr_http_parse_date("bogus") == -1);
    puts("PASS: backend-neutral HTTP ABI, response ownership and registration");
 }

@@ -1,3 +1,12 @@
+librustyaxe (0.2.11-1) unstable; urgency=medium
+
+  * Extend the HTTP transport ABI with optional response-header callbacks.
+    Parse standard HTTP dates without importing libcurl into the core.
+    Preserve ABI-1 request/response layouts for existing callers and support
+    alternate providers implementing either interface.
+
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Sat, 12 Dec 2026 13:35:00 -0500
+
 librustyaxe (0.2.10-1) unstable; urgency=medium
 
   * Introduce a backend-neutral HTTP transport ABI in librustyaxe.
