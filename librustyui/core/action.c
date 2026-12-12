@@ -228,6 +228,24 @@ gboolean rrui_actions_observe(rrui_actions_t *a, const char *id, GVariant *args,
    return TRUE;
 }
 
+gboolean rrui_actions_observe_applied(rrui_actions_t *a, const char *id,
+      GVariant *args, GError **error) {
+   if (!a || a->busy) {
+      return fail(error, "Action registry busy or unavailable");
+   }
+   const rrui_action_desc_t *d = rrui_actions_find(a, id);
+   if (!valid_args(d, args) || (d->flags & RRUI_ACTION_READ_ONLY)) {
+      return fail(error, "Observed action or argument signature mismatch");
+   }
+   /* The host's authoritative commit has already happened. Never call the
+    * handler again. Do not retain invalid inverses after an external edit.
+    * Recording rejects operations not explicitly declared replay-safe. */
+   g_ptr_array_set_size(a->history, 0);
+   a->current = 0;
+   record(a, d, args);
+   return TRUE;
+}
+
 gboolean rrui_actions_invoke(rrui_actions_t *a, const char *id, GVariant *args, GError **error) {
    if (!a || a->busy) {
       return fail(error, "Action registry busy or unavailable");
