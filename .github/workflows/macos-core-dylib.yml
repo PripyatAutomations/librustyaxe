@@ -1,0 +1,37 @@
+name: macOS RustyAxe core dylib probe
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'GNUmakefile'
+      - '*.c'
+      - '*.h'
+      - 'sources.mk'
+      - '.github/workflows/macos-core-dylib.yml'
+  pull_request:
+    paths:
+      - 'GNUmakefile'
+      - '*.c'
+      - '*.h'
+      - 'sources.mk'
+      - '.github/workflows/macos-core-dylib.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native C build dependencies
+        run: brew install make pkgconf glib openssl@3 wslay
+      - name: Probe native shared core build
+        env:
+          CC: clang
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix)/lib/pkgconfig"
+          gmake build/librustyaxe.1.dylib WITH_UI=false WITH_GTK=false \
+            WITH_PULSE=false WITH_ALSA=false WITH_HTTP_CURL=false
+          otool -L build/librustyaxe.1.dylib
