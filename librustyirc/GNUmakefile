@@ -5,13 +5,14 @@ REPO_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
 CC ?= cc
 PKG_CONFIG ?= pkg-config
 PREFIX ?= /usr
-LIBDIR ?= $(PREFIX)/lib/$(shell $(CC) -dumpmachine)
+LIBDIR ?= $(if $(filter Darwin,$(shell uname -s)),$(PREFIX)/lib,$(PREFIX)/lib/$(shell $(CC) -dumpmachine))
 INCLUDEDIR ?= $(PREFIX)/include
 DESTDIR ?=
 BUILD_DIR ?= $(REPO_ROOT)/build/irc
 AXE_BUILD_DIR ?= $(REPO_ROOT)/build
 VERSION ?= $(strip $(shell cat $(REPO_ROOT)/.version))
 SOVERSION ?= 1
+DARWIN_HOST := $(filter Darwin,$(shell uname -s))
 SOURCES := irc.c connection.c irc.channel.c irc.modes.c irc.user.c irc.capab.c irc.commands.c irc.numerics.c irc.event.c irc.dispatch.c irc.audio.c irc.dcc.c
 OBJECTS := $(addprefix $(BUILD_DIR)/,$(SOURCES:.c=.o))
 HEADERS := $(filter-out internal.h,$(notdir $(wildcard *.h)))
@@ -19,16 +20,21 @@ ifeq ($(MSYSTEM),UCRT64)
 REAL_LIB := $(BUILD_DIR)/librustyirc.dll
 SONAME := librustyirc.dll
 IMPORT_LIB := $(BUILD_DIR)/librustyirc.dll.a
+else ifeq ($(DARWIN_HOST),Darwin)
+REAL_LIB := $(BUILD_DIR)/librustyirc.$(SOVERSION).dylib
+SONAME := librustyirc.$(SOVERSION).dylib
 else
 REAL_LIB := $(BUILD_DIR)/librustyirc.so.$(SOVERSION).$(VERSION)
 SONAME := librustyirc.so.$(SOVERSION)
 endif
 PC_FILE := $(BUILD_DIR)/librustyirc.pc
 IRC_CFLAGS := -I$(AXE_BUILD_DIR)/include $(shell $(PKG_CONFIG) --cflags glib-2.0 2>/dev/null) -std=gnu2x
-IRC_LIBS := -L$(AXE_BUILD_DIR) -lrustyaxe -lbsd $(shell $(PKG_CONFIG) --libs glib-2.0)
+IRC_LIBS := -L$(AXE_BUILD_DIR) -lrustyaxe $(if $(DARWIN_HOST),,-lbsd) $(shell $(PKG_CONFIG) --libs glib-2.0)
 ifeq ($(MSYSTEM),UCRT64)
 AXE_LIB := $(AXE_BUILD_DIR)/librustyaxe.dll
 IRC_LIBS += -lmd -lws2_32
+else ifeq ($(DARWIN_HOST),Darwin)
+AXE_LIB := $(AXE_BUILD_DIR)/librustyaxe.$(SOVERSION).dylib
 else
 AXE_LIB := $(AXE_BUILD_DIR)/librustyaxe.so.$(SOVERSION).$(VERSION)
 endif
@@ -46,6 +52,9 @@ $(BUILD_DIR)/%.o: %.c $(wildcard *.h) | $(AXE_LIB)
 $(REAL_LIB): $(OBJECTS) $(AXE_LIB)
 ifeq ($(MSYSTEM),UCRT64)
 	$(CC) $(LDFLAGS) -shared -Wl,--out-implib,$(IMPORT_LIB) -o $@ $(OBJECTS) $(IRC_LIBS)
+else ifeq ($(DARWIN_HOST),Darwin)
+	$(CC) $(LDFLAGS) -dynamiclib -Wl,-install_name,@rpath/$(SONAME) -o $@ $(OBJECTS) $(IRC_LIBS)
+	ln -sfn $(notdir $@) $(BUILD_DIR)/librustyirc.dylib
 else
 	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $(OBJECTS) $(IRC_LIBS)
 	ln -sfn $(notdir $@) $(BUILD_DIR)/$(SONAME)
@@ -66,8 +75,13 @@ $(BUILD_DIR)/test-autojoin: tests/autojoin.c $(REAL_LIB)
 
 test tests: all $(BUILD_DIR)/test-autojoin
 	@LD_LIBRARY_PATH="$(BUILD_DIR):$(AXE_BUILD_DIR):$${LD_LIBRARY_PATH:-}" $(BUILD_DIR)/test-autojoin
+ifeq ($(DARWIN_HOST),Darwin)
+	@otool -D $(REAL_LIB) | grep -q "$(SONAME)"
+	@test -L $(BUILD_DIR)/librustyirc.dylib
+else
 	@readelf -d $(REAL_LIB) | grep -q 'SONAME.*$(SONAME)'
 	@test -L $(BUILD_DIR)/$(SONAME)
+endif
 	@grep -Fqx 'Libs: -L$${libdir} -lrustyirc' $(PC_FILE)
 	@grep -Fqx 'Cflags: -I$${includedir}' $(PC_FILE)
 
@@ -75,6 +89,9 @@ install: all
 ifeq ($(MSYSTEM),UCRT64)
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(PREFIX)/bin/$(SONAME)"
 	install -Dm644 $(IMPORT_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(IMPORT_LIB))"
+else ifeq ($(DARWIN_HOST),Darwin)
+	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
+	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/librustyirc.dylib"
 else
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
 	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/$(SONAME)"
