@@ -1,3 +1,12 @@
+librustyaxe (0.2.13-1) unstable; urgency=medium
+
+  * Add nonblocking, refcounted HTTP request jobs for bridge/event-loop
+    consumers, independent of the selected HTTP transport provider.
+  * Copy request fields on submission and allow cancellation/disposal
+    without joining a network thread on the media loop.
+
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Sat, 12 Dec 2026 15:45:00 -0500
+
 librustyaxe (0.2.12-1) unstable; urgency=medium
 
   * Add an opt-in SPKI-pinned HTTPS operation for mesh/bootstrap callers.
