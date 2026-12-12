@@ -2,7 +2,7 @@ Source: librustyaxe
 Section: libs
 Priority: optional
 Maintainer: Pripyat Automations <dangerousdevices@istabpeople.com>
-Build-Depends: debhelper-compat (= 13), pkg-config, libglib2.0-dev, libgtk-3-dev <!pkg.librustyaxe.noui !pkg.librustyaxe.nogtk>, libncurses-dev <!pkg.librustyaxe.noui !pkg.librustyaxe.nocurses>, libbsd-dev, libcrypt-dev, libssl-dev, libwslay-dev, libpulse-dev <!pkg.librustyaxe.no-pulse>, libasound2-dev <!pkg.librustyaxe.no-alsa>
+Build-Depends: debhelper-compat (= 13), pkg-config, libglib2.0-dev, libgtk-3-dev <!pkg.librustyaxe.noui !pkg.librustyaxe.nogtk>, libncurses-dev <!pkg.librustyaxe.noui !pkg.librustyaxe.nocurses>, libbsd-dev, libcrypt-dev, libssl-dev, libwslay-dev, libcurl4-openssl-dev <!pkg.librustyaxe.no-http-curl>, libpulse-dev <!pkg.librustyaxe.no-pulse>, libasound2-dev <!pkg.librustyaxe.no-alsa>
 Standards-Version: 4.7.2
 Rules-Requires-Root: no
 Homepage: https://github.com/PripyatAutomations/librustyaxe
@@ -25,6 +25,14 @@ Multi-Arch: same
 Depends: librustyaxe1 (= ${binary:Version}), libbsd-dev, libglib2.0-dev, ${misc:Depends}
 Description: Development files for librustyaxe
  Public headers, linker symlink and pkg-config metadata.
+
+Package: librustyaxe-http-curl
+Architecture: any
+Build-Profiles: <!pkg.librustyaxe.no-http-curl>
+Depends: librustyaxe1 (= ${binary:Version}), ${shlibs:Depends}, ${misc:Depends}
+Description: Optional libcurl HTTP provider for RustyAxe
+ Backend-neutral HTTP calls in librustyaxe use this separately installed
+ libcurl transport. Core RustyAxe and RustyScript do not link libcurl.
 
 Package: librustyaxe-pulseaudio
 Architecture: any

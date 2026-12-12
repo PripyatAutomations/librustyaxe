@@ -90,6 +90,28 @@ char *rr_find_module(const char *name) {
 
    char *cpath = cfg_get_path("path.modules");
    char *tmp = NULL;
+   /* HTTP providers are separate from audio and application modules. */
+   if (name && !strncmp(name, "librustyaxe-http-", 17)) {
+      char *configured = cfg_get_path("path.http-modules");
+      if (configured && *configured) {
+         char *candidate = concat_path(configured, name,
+                                     strstr(name, "." RR_DYNLIB_SUFFIX) ? NULL : RR_DYNLIB_SUFFIX);
+         if (access(candidate, R_OK) == 0) {
+            free(cpath);
+            free(configured);
+            return candidate;
+         }
+         free(candidate);
+      }
+      free(configured);
+      char *standard = concat_path("/usr/lib/rustyrig/modules/http", name,
+                                   strstr(name, "." RR_DYNLIB_SUFFIX) ? NULL : RR_DYNLIB_SUFFIX);
+      if (access(standard, R_OK) == 0) {
+         free(cpath);
+         return standard;
+      }
+      free(standard);
+   }
    /* Shared audio backends are not UI/server plugins. The same installed
     * modules are reusable by either process, with a separate trusted dir. */
    if (name && !strncmp(name, "librustyaxe-", 12)) {
@@ -144,13 +166,13 @@ bool rr_autoload_optional_module(const char *name) {
    bool available = path && access(path, R_OK) == 0;
    free(path);
    if (!available) {
-      Log(LOG_WARN,"module","Audio backend %s not found at resolved module search path; "
-          "set path.audio-modules or install its Debian runtime package",name);
+      Log(LOG_WARN,"module","Optional backend %s not found at resolved module search path; "
+          "set the relevant module path or install its Debian runtime package",name);
       return false;
    }
    const bool loaded=rr_load_module(name);
    if (!loaded)
-      Log(LOG_WARN,"module","Audio backend %s is present but loading or registration failed; "
+      Log(LOG_WARN,"module","Optional backend %s is present but loading or registration failed; "
           "review the preceding dlopen/ABI error",name);
    return loaded;
 }

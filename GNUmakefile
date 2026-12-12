@@ -79,6 +79,27 @@ ifneq ($(ALSA_SDK_READY),yes)
 $(error WITH_ALSA=true requires pkg-config module alsa)
 endif
 endif
+# HTTP is backend-neutral in core; libcurl is an optional module.
+WITH_HTTP_CURL ?= auto
+CURL_SDK_READY := $(shell $(PKG_CONFIG) --exists libcurl && echo yes)
+ifeq ($(WITH_HTTP_CURL),auto)
+WITH_HTTP_CURL := $(if $(filter yes,$(CURL_SDK_READY)),true,false)
+endif
+ifeq ($(filter true false,$(WITH_HTTP_CURL)),)
+$(error WITH_HTTP_CURL must be true, false or auto)
+endif
+ifeq ($(WITH_HTTP_CURL),true)
+ifneq ($(CURL_SDK_READY),yes)
+$(error WITH_HTTP_CURL=true requires the libcurl development SDK)
+endif
+endif
+HTTP_MODULEDIR ?= $(PREFIX)/lib/rustyrig/modules/http
+ifeq ($(MSYSTEM),UCRT64)
+HTTP_CURL_MODULE := $(BUILD_DIR)/http/librustyaxe-http-curl.dll
+else
+HTTP_CURL_MODULE := $(BUILD_DIR)/http/librustyaxe-http-curl.so
+endif
+HTTP_BACKEND_TARGETS := $(if $(filter true,$(WITH_HTTP_CURL)),$(HTTP_CURL_MODULE))
 AUDIO_MODULEDIR ?= $(PREFIX)/lib/rustyrig/modules/audio
 PULSE_MODULE := $(BUILD_DIR)/audio/librustyaxe-pulse.so
 ALSA_MODULE := $(BUILD_DIR)/audio/librustyaxe-alsa.so
@@ -142,7 +163,7 @@ endif
 PC_FILE := $(BUILD_DIR)/librustyaxe.pc
 
 .PHONY: all clean distclean test tests install uninstall irc-build script-build deb src-deb source-deb
-all: $(BUILD_DIR)/generated/librustyaxe/build_config.h $(REAL_LIB) $(PC_FILE) irc-build script-build $(AUDIO_BACKEND_TARGETS)
+all: $(BUILD_DIR)/generated/librustyaxe/build_config.h $(REAL_LIB) $(PC_FILE) irc-build script-build $(AUDIO_BACKEND_TARGETS) $(HTTP_BACKEND_TARGETS)
 ifeq ($(WITH_UI),true)
 all: ui-build
 ifeq ($(WITH_GTK),true)
@@ -207,6 +228,11 @@ endif
 
 # The backends link to RustyAxe and their own runtime libraries only.
 # No host application binary links -lpulse or -lasound through this API.
+$(HTTP_CURL_MODULE): http/module.curl.c http.client.h $(REAL_LIB) | $(BUILD_DIR)/include/librustyaxe
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(AXE_CPPFLAGS) $(CFLAGS) -fPIC -shared -o $@ $< \
+	    -L$(BUILD_DIR) -lrustyaxe $(shell $(PKG_CONFIG) --cflags --libs libcurl)
+
 $(PULSE_MODULE): audio/module.pulse.c audio.host.h $(REAL_LIB) | $(BUILD_DIR)/include/librustyaxe
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(AXE_CPPFLAGS) $(CFLAGS) -fPIC -shared -o $@ $< \
@@ -264,6 +290,10 @@ endif
 	@for h in $(PUBLIC_HEADERS); do install -m644 "$$h" "$(DESTDIR)$(INCLUDEDIR)/librustyaxe/$$h"; done
 	install -m644 $(BUILD_DIR)/generated/librustyaxe/build_config.h "$(DESTDIR)$(INCLUDEDIR)/librustyaxe/build_config.h"
 	install -Dm644 $(PC_FILE) "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyaxe.pc"
+	@mkdir -p "$(DESTDIR)$(HTTP_MODULEDIR)"
+ifeq ($(WITH_HTTP_CURL),true)
+	install -Dm755 $(HTTP_CURL_MODULE) "$(DESTDIR)$(HTTP_MODULEDIR)/$(notdir $(HTTP_CURL_MODULE))"
+endif
 	@mkdir -p "$(DESTDIR)$(AUDIO_MODULEDIR)"
 ifeq ($(WITH_PULSE),true)
 	install -Dm755 $(PULSE_MODULE) "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-pulse.so"
@@ -282,6 +312,7 @@ uninstall:
 	$(UI_MAKE) uninstall DESTDIR=$(DESTDIR)
 	$(MAKE) -C rustyscript uninstall BUILD_DIR="$(abspath $(BUILD_DIR))/script" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
 	$(MAKE) -C librustyirc uninstall BUILD_DIR="$(abspath $(BUILD_DIR))/irc" AXE_BUILD_DIR="$(abspath $(BUILD_DIR))" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
+	rm -f "$(DESTDIR)$(HTTP_MODULEDIR)/librustyaxe-http-curl.so" "$(DESTDIR)$(HTTP_MODULEDIR)/librustyaxe-http-curl.dll"
 	rm -f "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-pulse.so" "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-alsa.so" "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-wasapi.dll"
 ifeq ($(MSYSTEM),UCRT64)
 	rm -f "$(DESTDIR)$(PREFIX)/bin/$(SONAME)" "$(DESTDIR)$(LIBDIR)/$(notdir $(LIB_IMPORT))" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyaxe.pc"
