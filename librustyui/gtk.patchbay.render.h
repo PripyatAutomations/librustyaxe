@@ -321,6 +321,9 @@ static inline void rr_gtk_graph_wire_az(cairo_t *cr, double ax, double ay,
 void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges);
 /* Foreground cable order for the server patchbay: nodes, then cables, then sockets. */
 void rr_gtk_graph_draw_highlight(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges);
+void rr_gtk_graph_draw_highlight_indices(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes,
+                                         const rr_gtk_graph_edge_t *edges, guint n_edges,
+                                         const guint *indices, guint n_indices);
 void rr_gtk_graph_draw_foreground(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges);
 /* Paint only live cables atop an existing graph without repainting blocks.
  * Supports one exact named-port endpoint and one legacy PCM socket. */
