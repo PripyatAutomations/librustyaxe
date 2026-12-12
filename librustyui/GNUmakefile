@@ -4,13 +4,14 @@ REPO_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
 CC ?= cc
 PKG_CONFIG ?= pkg-config
 PREFIX ?= /usr
-LIBDIR ?= $(PREFIX)/lib/$(shell $(CC) -dumpmachine)
+LIBDIR ?= $(if $(filter Darwin,$(shell uname -s)),$(PREFIX)/lib,$(PREFIX)/lib/$(shell $(CC) -dumpmachine))
 INCLUDEDIR ?= $(PREFIX)/include
 DESTDIR ?=
 BUILD_DIR ?= $(REPO_ROOT)/build/ui
 AXE_BUILD_DIR ?= $(REPO_ROOT)/build
 VERSION ?= $(strip $(shell cat $(REPO_ROOT)/.version))
 SOVERSION ?= 1
+DARWIN_HOST := $(filter Darwin,$(shell uname -s))
 TERM_PKG := $(shell $(PKG_CONFIG) --exists tinfo && echo tinfo || echo ncurses)
 WITH_CURSES ?= true
 DEPS := glib-2.0 gio-2.0
@@ -38,6 +39,13 @@ IMPORT_LIB := $(BUILD_DIR)/librustyui.dll.a
 CURSES_LIB := $(BUILD_DIR)/librustyui-curses.dll
 CURSES_SONAME := librustyui-curses.dll
 CURSES_IMPORT := $(BUILD_DIR)/librustyui-curses.dll.a
+else ifeq ($(DARWIN_HOST),Darwin)
+SCRIPT_LIB := $(SCRIPT_BUILD_DIR)/librustyscript.$(SOVERSION).dylib
+AXE_LIB := $(AXE_BUILD_DIR)/librustyaxe.$(SOVERSION).dylib
+REAL_LIB := $(BUILD_DIR)/librustyui.$(SOVERSION).dylib
+SONAME := librustyui.$(SOVERSION).dylib
+CURSES_LIB := $(BUILD_DIR)/librustyui-curses.$(SOVERSION).dylib
+CURSES_SONAME := librustyui-curses.$(SOVERSION).dylib
 else
 SCRIPT_LIB := $(SCRIPT_BUILD_DIR)/librustyscript.so.$(SOVERSION).$(VERSION)
 AXE_LIB := $(AXE_BUILD_DIR)/librustyaxe.so.$(SOVERSION).$(VERSION)
@@ -49,7 +57,7 @@ endif
 PC_FILE := $(BUILD_DIR)/librustyui.pc
 CURSES_PC := $(BUILD_DIR)/librustyui-curses.pc
 UI_CFLAGS := -std=gnu2x -I$(REPO_ROOT) -I$(REPO_ROOT)/rustyscript -I$(CURDIR)/vendor/libtermkey -I$(AXE_BUILD_DIR)/include -I$(AXE_BUILD_DIR)/generated $(shell $(PKG_CONFIG) --cflags $(DEPS))
-UI_LIBS := -L$(SCRIPT_BUILD_DIR) -lrustyscript -L$(AXE_BUILD_DIR) -lrustyaxe $(shell $(PKG_CONFIG) --libs glib-2.0 gio-2.0) -lbsd -pthread -lm
+UI_LIBS := -L$(SCRIPT_BUILD_DIR) -lrustyscript -L$(AXE_BUILD_DIR) -lrustyaxe $(shell $(PKG_CONFIG) --libs glib-2.0 gio-2.0) $(if $(DARWIN_HOST),,-lbsd) -pthread -lm
 TESTS := $(addprefix $(BUILD_DIR)/,test_layout test_form test_workspace test_canvas test_shape test_patchbay test_patchbay_history test_action test_action_patchbay test_patchbay_group test_patchbay_blocks test_patchbay_arrange test_patchbay_style test_patchbay_wire test_schematic test_patchbay_trunk test_tree test_groups test_confirm)
 ifeq ($(WITH_CURSES),true)
 TESTS += $(addprefix $(BUILD_DIR)/,test_mirc test_completion_labels test_input)
@@ -74,6 +82,9 @@ $(BUILD_DIR)/%.o: %.c $(HEADERS) $(wildcard tui/*.h) $(wildcard vendor/libtermke
 $(REAL_LIB): $(OBJECTS) $(AXE_LIB) $(SCRIPT_LIB)
 ifeq ($(MSYSTEM),UCRT64)
 	$(CC) $(LDFLAGS) -shared -Wl,--out-implib,$(IMPORT_LIB) -o $@ $(OBJECTS) $(UI_LIBS)
+else ifeq ($(DARWIN_HOST),Darwin)
+	$(CC) $(LDFLAGS) -dynamiclib -Wl,-install_name,@rpath/$(SONAME) -o $@ $(OBJECTS) $(UI_LIBS)
+	ln -sfn $(notdir $@) $(BUILD_DIR)/librustyui.dylib
 else
 	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $(OBJECTS) $(UI_LIBS)
 	ln -sfn $(notdir $@) $(BUILD_DIR)/$(SONAME)
@@ -83,6 +94,9 @@ endif
 $(CURSES_LIB): $(CURSES_OBJECTS) $(REAL_LIB)
 ifeq ($(MSYSTEM),UCRT64)
 	$(CC) $(LDFLAGS) -shared -Wl,--out-implib,$(CURSES_IMPORT) -o $@ $(CURSES_OBJECTS) -L$(BUILD_DIR) -lrustyui $(UI_LIBS) $(shell $(PKG_CONFIG) --libs $(CURSES_DEPS))
+else ifeq ($(DARWIN_HOST),Darwin)
+	$(CC) $(LDFLAGS) -dynamiclib -Wl,-install_name,@rpath/$(CURSES_SONAME) -o $@ $(CURSES_OBJECTS) -L$(BUILD_DIR) -lrustyui $(UI_LIBS) $(shell $(PKG_CONFIG) --libs $(CURSES_DEPS))
+	ln -sfn $(notdir $@) $(BUILD_DIR)/librustyui-curses.dylib
 else
 	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(CURSES_SONAME) -o $@ $(CURSES_OBJECTS) -L$(BUILD_DIR) -lrustyui $(UI_LIBS) $(shell $(PKG_CONFIG) --libs $(CURSES_DEPS))
 	ln -sfn $(notdir $@) $(BUILD_DIR)/$(CURSES_SONAME)
@@ -112,6 +126,9 @@ ifeq ($(WITH_CURSES),true)
 ifeq ($(MSYSTEM),UCRT64)
 	install -Dm755 $(CURSES_LIB) "$(DESTDIR)$(PREFIX)/bin/$(CURSES_SONAME)"
 	install -Dm644 $(CURSES_IMPORT) "$(DESTDIR)$(LIBDIR)/$(notdir $(CURSES_IMPORT))"
+else ifeq ($(DARWIN_HOST),Darwin)
+	install -Dm755 $(CURSES_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(CURSES_LIB))"
+	ln -sfn $(notdir $(CURSES_LIB)) "$(DESTDIR)$(LIBDIR)/librustyui-curses.dylib"
 else
 	install -Dm755 $(CURSES_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(CURSES_LIB))"
 	ln -sfn $(notdir $(CURSES_LIB)) "$(DESTDIR)$(LIBDIR)/$(CURSES_SONAME)"
@@ -122,6 +139,9 @@ endif
 ifeq ($(MSYSTEM),UCRT64)
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(PREFIX)/bin/$(SONAME)"
 	install -Dm644 $(IMPORT_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(IMPORT_LIB))"
+else ifeq ($(DARWIN_HOST),Darwin)
+	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
+	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/librustyui.dylib"
 else
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
 	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/$(SONAME)"
