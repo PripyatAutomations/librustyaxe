@@ -82,7 +82,8 @@ endif
 AUDIO_MODULEDIR ?= $(PREFIX)/lib/rustyrig/modules/audio
 PULSE_MODULE := $(BUILD_DIR)/audio/librustyaxe-pulse.so
 ALSA_MODULE := $(BUILD_DIR)/audio/librustyaxe-alsa.so
-AUDIO_BACKEND_TARGETS := $(if $(filter true,$(WITH_PULSE)),$(PULSE_MODULE)) $(if $(filter true,$(WITH_ALSA)),$(ALSA_MODULE))
+WASAPI_MODULE := $(BUILD_DIR)/audio/librustyaxe-wasapi.dll
+AUDIO_BACKEND_TARGETS := $(if $(filter true,$(WITH_PULSE)),$(PULSE_MODULE)) $(if $(filter true,$(WITH_ALSA)),$(ALSA_MODULE)) $(if $(filter UCRT64,$(MSYSTEM)),$(WASAPI_MODULE))
 PUBLIC_HEADERS := $(filter-out termkey-internal.h tui.internal.h build_config.h,$(notdir $(wildcard *.h)))
 DEPS := glib-2.0 gio-2.0 openssl
 WITH_UI ?= true
@@ -221,6 +222,13 @@ $(ALSA_MODULE): audio/module.alsa.c audio.host.h $(REAL_LIB) | $(BUILD_DIR)/incl
 	    -L$(BUILD_DIR) -lrustyaxe $(shell $(PKG_CONFIG) --libs alsa) \
 	    $(shell $(PKG_CONFIG) --cflags alsa)
 
+ifeq ($(MSYSTEM),UCRT64)
+$(WASAPI_MODULE): audio/module.wasapi.c audio.host.h $(REAL_LIB) | $(BUILD_DIR)/include/librustyaxe
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(AXE_CPPFLAGS) $(CFLAGS) -shared -o $@ $< \
+	    -L$(BUILD_DIR) -lrustyaxe -lole32 -luuid -lpropsys
+endif
+
 $(PC_FILE): GNUmakefile
 	@mkdir -p $(BUILD_DIR)
 	@printf '%s\n' 'prefix=$(PREFIX)' 'libdir=$(LIBDIR)' 'includedir=$(INCLUDEDIR)' '' \
@@ -263,6 +271,9 @@ endif
 ifeq ($(WITH_ALSA),true)
 	install -Dm755 $(ALSA_MODULE) "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-alsa.so"
 endif
+ifeq ($(MSYSTEM),UCRT64)
+	install -Dm755 $(WASAPI_MODULE) "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-wasapi.dll"
+endif
 	$(MAKE) -C rustyscript install BUILD_DIR="$(abspath $(BUILD_DIR))/script" AXE_BUILD_DIR="$(abspath $(BUILD_DIR))" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
 	$(MAKE) -C librustyirc install BUILD_DIR="$(abspath $(BUILD_DIR))/irc" AXE_BUILD_DIR="$(abspath $(BUILD_DIR))" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
 
@@ -271,7 +282,7 @@ uninstall:
 	$(UI_MAKE) uninstall DESTDIR=$(DESTDIR)
 	$(MAKE) -C rustyscript uninstall BUILD_DIR="$(abspath $(BUILD_DIR))/script" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
 	$(MAKE) -C librustyirc uninstall BUILD_DIR="$(abspath $(BUILD_DIR))/irc" AXE_BUILD_DIR="$(abspath $(BUILD_DIR))" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
-	rm -f "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-pulse.so" "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-alsa.so"
+	rm -f "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-pulse.so" "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-alsa.so" "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-wasapi.dll"
 ifeq ($(MSYSTEM),UCRT64)
 	rm -f "$(DESTDIR)$(PREFIX)/bin/$(SONAME)" "$(DESTDIR)$(LIBDIR)/$(notdir $(LIB_IMPORT))" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyaxe.pc"
 else
