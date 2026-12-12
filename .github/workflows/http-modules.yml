@@ -13,6 +13,7 @@ on:
       - 'debian/rules'
       - 'debian/librustyaxe-http-curl.install'
       - 'tests/test_http_client.c'
+      - 'tests/test_http_pinned.c'
       - '.github/workflows/http-modules.yml'
   pull_request:
   workflow_dispatch:
@@ -46,6 +47,28 @@ jobs:
             -Lbuild -lrustyaxe -Wl,-rpath,"$PWD/build" \
             $(pkg-config --libs glib-2.0) -o /tmp/rr-http-core-test
           /tmp/rr-http-core-test
+      - name: Test real pinned-HTTPS handshake against self-signed issuer
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/rr-http-tls
+          openssl req -x509 -newkey rsa:2048 -nodes -subj '/CN=localhost' \
+            -keyout /tmp/rr-http-tls/key.pem -out /tmp/rr-http-tls/cert.pem \
+            -days 1 >/dev/null 2>&1
+          pin="sha256//$(openssl x509 -in /tmp/rr-http-tls/cert.pem -pubkey -noout |
+             openssl pkey -pubin -outform DER |
+             openssl dgst -sha256 -binary | base64 -w0)"
+          sudo install -Dm755 build/http/librustyaxe-http-curl.so \
+            /usr/lib/rustyrig/modules/http/librustyaxe-http-curl.so
+          cc -std=gnu11 -Wall -Wextra -Werror -Ibuild/include -Ibuild/generated \
+            $(pkg-config --cflags glib-2.0) tests/test_http_pinned.c \
+            -Lbuild -lrustyaxe -Wl,-rpath,"$PWD/build" \
+            $(pkg-config --libs glib-2.0) -o /tmp/rr-http-pinned-test
+          openssl s_server -accept 18443 -key /tmp/rr-http-tls/key.pem \
+            -cert /tmp/rr-http-tls/cert.pem -www >/tmp/rr-http-tls/server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          sleep 2
+          /tmp/rr-http-pinned-test https://127.0.0.1:18443/ "$pin"
       - name: Verify installed optional provider
         run: |
           target=$(mktemp -d)
