@@ -1450,20 +1450,23 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
     * mixers stack unrelated cyan/magenta/inactive cables in the same
     * vertical run. The final few pixels must converge at a shared socket,
     * but the long approach stems should remain independently traceable. */
-   /* Live and inactive cables get separate approach lanes. Dashed branches
-    * should not cover a healthy cable for the entire common stem. */
+   /* Separate BOTH fan-in and fan-out lanes. When one source feeds live
+    * and inactive destinations, keep the dashed branch outside the live
+    * cable bundle instead of painting over its common departure stem. */
    const gboolean inactive = e->pending || a->stale || a->failed || b->stale || b->failed;
    unsigned lane = 0, live = 0;
    for (guint j=0; j<edge_count; j++) {
       const rr_gtk_graph_edge_t *other=&edges[j];
-      if (other->trunk_pair || other->to != e->to || other->from >= count ||
-          nodes[other->from].hidden) continue;
-      const gboolean other_inactive = other->pending || nodes[other->from].stale ||
-         nodes[other->from].failed || b->stale || b->failed;
+      if (other->trunk_pair || (other->to != e->to && other->from != e->from) ||
+          other->from >= count || other->to >= count ||
+          nodes[other->from].hidden || nodes[other->to].hidden) continue;
+      const gboolean other_inactive = other->pending ||
+         nodes[other->from].stale || nodes[other->from].failed ||
+         nodes[other->to].stale || nodes[other->to].failed;
       if (!other_inactive) live++;
       if (j < index && other_inactive == inactive) lane++;
    }
-   if (inactive && live) lane += live + 2; /* Separate by at least 16 px. */
+   if (inactive && live) lane += live + 2; /* At least 16px beyond live lanes. */
    double bottom = MAX(a->y+rr_gtk_graph_node_height(a),b->y+rr_gtk_graph_node_height(b));
    rrui_wire_style_t style=rr_gtk_graph_wire_style(rr_gtk_graph_rackbay_style());
    if (style == RRUI_WIRE_CURVED) return empty;
