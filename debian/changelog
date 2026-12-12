@@ -1,3 +1,11 @@
+librustyaxe (0.2.12-1) unstable; urgency=medium
+
+  * Add an opt-in SPKI-pinned HTTPS operation for mesh/bootstrap callers.
+    Requests fail closed on unsupported pins; normal TLS verification remains
+    strict for ordinary HTTP requests and alternate backend modules.
+
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Sat, 12 Dec 2026 14:00:00 -0500
+
 librustyaxe (0.2.11-1) unstable; urgency=medium
 
   * Extend the HTTP transport ABI with optional response-header callbacks.

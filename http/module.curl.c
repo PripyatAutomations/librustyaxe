@@ -49,8 +49,9 @@ static int check_cancel(void *opaque, curl_off_t a, curl_off_t b, curl_off_t c, 
    gint *flag = opaque;
    return flag && g_atomic_int_get(flag) != 0;
 }
-static bool curl_perform_extended(const rr_http_request_t *req, rr_http_response_t *res,
-                                  rr_http_header_fn on_header, void *header_user) {
+static bool curl_perform_common(const rr_http_request_t *req, rr_http_response_t *res,
+                                rr_http_header_fn on_header, void *header_user,
+                                const char *pin) {
    if (!req || !req->url || !res) return false;
    const char *method = req->method ? req->method : "GET";
    if (strcmp(method, "GET") && strcmp(method, "POST")) {
@@ -117,6 +118,17 @@ static bool curl_perform_extended(const rr_http_request_t *req, rr_http_response
    curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, req->timeout_ms > 0 ? req->timeout_ms : 25000L);
    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+   if (pin) {
+      /* Mesh bootstrap can use a self-signed issuer, but MUST authenticate
+       * the exact SPKI. If the backend cannot pin, refuse the request. */
+      if (curl_easy_setopt(curl, CURLOPT_PINNEDPUBLICKEY, pin) != CURLE_OK ||
+          curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L) != CURLE_OK ||
+          curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L) != CURLE_OK) {
+         valid = false;
+         res->error = g_strdup("Pinned issuer TLS not supported by this HTTP provider");
+         goto done;
+      }
+   }
    curl_easy_setopt(curl, CURLOPT_USERAGENT, req->user_agent ? req->user_agent : "RustyAxe-HTTP/1");
    curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
    if (req->proxy) curl_easy_setopt(curl, CURLOPT_PROXY, req->proxy);
@@ -145,13 +157,22 @@ done:
    curl_easy_cleanup(curl);
    return valid && res->transport_code == 0;
 }
+static bool curl_perform_extended(const rr_http_request_t *req, rr_http_response_t *res,
+                                  rr_http_header_fn on_header, void *header_user) {
+   return curl_perform_common(req, res, on_header, header_user, NULL);
+}
+static bool curl_perform_pinned(const rr_http_request_t *req, rr_http_response_t *res,
+                                const char *pin) {
+   return curl_perform_common(req, res, NULL, NULL, pin);
+}
 static bool curl_perform(const rr_http_request_t *req, rr_http_response_t *res) {
    return curl_perform_extended(req, res, NULL, NULL);
 }
 bool rr_module_init(void) {
    if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) return false;
    return rr_http_backend_register(RR_HTTP_BACKEND_ABI, curl_perform) &&
-          rr_http_backend_register_extended(RR_HTTP_EXTENDED_ABI, curl_perform_extended);
+          rr_http_backend_register_extended(RR_HTTP_EXTENDED_ABI, curl_perform_extended) &&
+          rr_http_backend_register_pinned(RR_HTTP_PINNED_ABI, curl_perform_pinned);
 }
 /* Keep the backend mapped: concurrent requests may still hold code pointers. */
 bool rr_module_can_unload(void) { return false; }

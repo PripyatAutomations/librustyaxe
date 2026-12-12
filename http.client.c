@@ -9,6 +9,7 @@
 static GMutex backend_lock;
 static rr_http_backend_perform_fn active_backend;
 static rr_http_backend_perform_extended_fn extended_backend;
+static rr_http_backend_perform_pinned_fn pinned_backend;
 static gsize autoload_attempted;
 
 bool rr_http_backend_register(uint32_t abi, rr_http_backend_perform_fn fn) {
@@ -27,6 +28,52 @@ bool rr_http_backend_register_extended(uint32_t abi, rr_http_backend_perform_ext
    if (accepted) extended_backend = fn;
    g_mutex_unlock(&backend_lock);
    return accepted;
+}
+
+bool rr_http_backend_register_pinned(uint32_t abi, rr_http_backend_perform_pinned_fn fn) {
+   if (abi != RR_HTTP_PINNED_ABI || !fn) return false;
+   g_mutex_lock(&backend_lock);
+   bool accepted = !pinned_backend || pinned_backend == fn;
+   if (accepted) pinned_backend = fn;
+   g_mutex_unlock(&backend_lock);
+   return accepted;
+}
+static bool valid_pin(const char *spki) {
+   if (!spki || !g_str_has_prefix(spki, "sha256//")) return false;
+   const char *encoded = spki + strlen("sha256//");
+   if (strlen(encoded) != 44) return false;
+   gsize n = 0;
+   guchar *decoded = g_base64_decode(encoded, &n);
+   char *canonical = decoded ? g_base64_encode(decoded, n) : NULL;
+   bool valid = decoded && n == 32 && canonical && !strcmp(encoded, canonical);
+   g_free(decoded);
+   g_free(canonical);
+   return valid;
+}
+bool rr_http_perform_pinned(const rr_http_request_t *request,
+                            rr_http_response_t *response, const char *sha256_spki) {
+   if (!response) return false;
+   memset(response, 0, sizeof(*response));
+   if (!request || !request->url || !g_str_has_prefix(request->url, "https://") ||
+       !valid_pin(sha256_spki)) {
+      response->error = g_strdup("Invalid pinned HTTPS request");
+      return false;
+   }
+   g_mutex_lock(&backend_lock);
+   rr_http_backend_perform_pinned_fn pinned = pinned_backend;
+   g_mutex_unlock(&backend_lock);
+   if (!pinned && g_once_init_enter(&autoload_attempted)) {
+      rr_autoload_optional_module("librustyaxe-http-curl");
+      g_once_init_leave(&autoload_attempted, 1);
+   }
+   g_mutex_lock(&backend_lock);
+   pinned = pinned_backend;
+   g_mutex_unlock(&backend_lock);
+   if (!pinned) {
+      response->error = g_strdup("HTTP backend cannot enforce SPKI pinning; request refused");
+      return false;
+   }
+   return pinned(request, response, sha256_spki);
 }
 
 void rr_http_response_clear(rr_http_response_t *response) {

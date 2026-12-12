@@ -62,6 +62,16 @@ bool rr_http_perform_extended(
  * Returns false on transport/backend failure, not on HTTP 4xx/5xx.
  * Always initialize the output with {0}, then rr_http_response_clear().
  * A missing optional backend is a reported error, not a disabled feature. */
+/* Security-sensitive bootstrap requests must be pinned or fail closed.
+ * This ABI exists separately so an alternate backend can explicitly decline
+ * SPKI pinning without downgrading to an ordinary TLS request. */
+#define RR_HTTP_PINNED_ABI 3u
+typedef bool (*rr_http_backend_perform_pinned_fn)(
+    const rr_http_request_t *, rr_http_response_t *, const char *sha256_spki);
+bool rr_http_backend_register_pinned(uint32_t abi, rr_http_backend_perform_pinned_fn fn);
+bool rr_http_perform_pinned(const rr_http_request_t *request,
+                            rr_http_response_t *response, const char *sha256_spki);
+
 bool rr_http_perform(const rr_http_request_t *request, rr_http_response_t *response);
 void rr_http_response_clear(rr_http_response_t *response);
 

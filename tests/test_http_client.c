@@ -48,5 +48,11 @@ int main(void) {
    assert(rr_http_parse_date("Sunday, 06-Nov-94 08:49:37 GMT") == 784111777LL);
    assert(rr_http_parse_date("Sun Nov  6 08:49:37 1994") == 784111777LL);
    assert(rr_http_parse_date("bogus") == -1);
+   assert(!rr_http_perform_pinned(&request, &result, "invalid"));
+   assert(result.error && strstr(result.error, "Invalid pinned"));
+   rr_http_response_clear(&result);
+   assert(!rr_http_perform_pinned(&request, &result, "sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));
+   assert(result.error && strstr(result.error, "cannot enforce"));
+   rr_http_response_clear(&result);
    puts("PASS: backend-neutral HTTP ABI, response ownership and registration");
 }
