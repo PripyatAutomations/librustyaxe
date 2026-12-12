@@ -1470,7 +1470,11 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
          (other->exact_ports || other->exact_to) == (e->exact_ports || e->exact_to) &&
          ((e->exact_ports || e->exact_to) ?
            other->to_port == e->to_port : other->dst_pin == e->dst_pin);
-      if (!source_match && !target_match) continue;
+      /* Distinct pins on the same pair of blocks still share a corridor;
+        * reserve stable separate routes rather than overlapping stems. */
+       const gboolean parallel_match = other->from == e->from &&
+                                       other->to == e->to;
+       if (!source_match && !target_match && !parallel_match) continue;
       const gboolean other_inactive = other->pending ||
          nodes[other->from].stale || nodes[other->from].failed ||
          nodes[other->to].stale || nodes[other->to].failed;
@@ -1490,7 +1494,18 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
                (other->from == e->from && j < index)));
          }
       }
-      if (other_inactive == inactive && prior) lane++;
+      if (parallel_match) {
+          /* Sort equal-node links by physical pin identity, not by
+           * volatile enumeration order. Duplicate port pairs use index. */
+          unsigned os = (other->exact_ports || other->exact_from) ?
+                         other->from_port : other->src_pin;
+          unsigned es = (e->exact_ports || e->exact_from) ? e->from_port : e->src_pin;
+          unsigned ot = (other->exact_ports || other->exact_to) ?
+                         other->to_port : other->dst_pin;
+          unsigned et = (e->exact_ports || e->exact_to) ? e->to_port : e->dst_pin;
+          prior = os < es || (os == es && (ot < et || (ot == et && j < index)));
+       }
+       if (other_inactive == inactive && prior) lane++;
    }
    /* Keep inactive red remembered topology apart from live PCM: a short
     * gap separates the bundles, not one giant offset for every wire. */
