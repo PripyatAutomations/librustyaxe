@@ -48,6 +48,17 @@ gboolean rrui_actions_invoke(rrui_actions_t *, const char *id, GVariant *args, G
 gboolean rrui_actions_observe(rrui_actions_t *, const char *id, GVariant *args,
       const char *inverse_id, GVariant *inverse_args, GError **);
 
+/* Adopt an already-confirmed, non-reversible host mutation. The action must
+ * be registered with RRUI_ACTION_RECORD and have a safe replay handler.
+ * This does not call the handler: the host must have fully applied and
+ * validated the command, including any remote ACK. Recording appends the
+ * semantic command; undo/redo history is invalidated. This is never for
+ * queued requests, speculative GUI state, or ephemeral PTT/transmit state.
+ * A registered but nonrecordable action marks an active recording incomplete.
+ */
+gboolean rrui_actions_observe_applied(rrui_actions_t *, const char *id,
+      GVariant *args, GError **);
+
 /* A history step succeeds only when the inverse/forward action succeeds.
  * On external changes, invalidate history unless the application can prove
  * stored inverses are still safe. Irreversible mutations invalidate history. */
