@@ -104,7 +104,9 @@ AUDIO_MODULEDIR ?= $(PREFIX)/lib/rustyrig/modules/audio
 PULSE_MODULE := $(BUILD_DIR)/audio/librustyaxe-pulse.so
 ALSA_MODULE := $(BUILD_DIR)/audio/librustyaxe-alsa.so
 WASAPI_MODULE := $(BUILD_DIR)/audio/librustyaxe-wasapi.dll
-AUDIO_BACKEND_TARGETS := $(if $(filter true,$(WITH_PULSE)),$(PULSE_MODULE)) $(if $(filter true,$(WITH_ALSA)),$(ALSA_MODULE)) $(if $(filter UCRT64,$(MSYSTEM)),$(WASAPI_MODULE))
+COREAUDIO_MODULE := $(BUILD_DIR)/audio/librustyaxe-coreaudio.so
+DARWIN_HOST := $(filter Darwin,$(shell uname -s))
+AUDIO_BACKEND_TARGETS := $(if $(filter true,$(WITH_PULSE)),$(PULSE_MODULE)) $(if $(filter true,$(WITH_ALSA)),$(ALSA_MODULE)) $(if $(filter UCRT64,$(MSYSTEM)),$(WASAPI_MODULE)) $(if $(DARWIN_HOST),$(COREAUDIO_MODULE))
 PUBLIC_HEADERS := $(filter-out termkey-internal.h tui.internal.h build_config.h,$(notdir $(wildcard *.h)))
 DEPS := glib-2.0 gio-2.0 openssl
 WITH_UI ?= true
@@ -255,6 +257,20 @@ $(WASAPI_MODULE): audio/module.wasapi.c audio.host.h $(REAL_LIB) | $(BUILD_DIR)/
 	    -L$(BUILD_DIR) -lrustyaxe -lole32 -luuid -lpropsys
 endif
 
+# Isolated macOS module smoke build. This does not imply core libraries,
+# network transports, GTK or server modules compile on Darwin yet.
+ifeq ($(DARWIN_HOST),Darwin)
+$(COREAUDIO_MODULE): audio/module.coreaudio.c audio.host.h
+	@mkdir -p $(dir $@)
+	$(CC) -std=gnu2x -Wall -Wextra -Werror -fPIC -bundle -undefined dynamic_lookup \
+	    -I$(abspath ..) -o $@ $< \
+	    -framework CoreAudio -framework AudioToolbox -framework CoreFoundation
+
+.PHONY: macos-coreaudio-smoke
+macos-coreaudio-smoke: $(COREAUDIO_MODULE)
+	@file $(COREAUDIO_MODULE)
+endif
+
 $(PC_FILE): GNUmakefile
 	@mkdir -p $(BUILD_DIR)
 	@printf '%s\n' 'prefix=$(PREFIX)' 'libdir=$(LIBDIR)' 'includedir=$(INCLUDEDIR)' '' \
@@ -304,6 +320,9 @@ endif
 ifeq ($(MSYSTEM),UCRT64)
 	install -Dm755 $(WASAPI_MODULE) "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-wasapi.dll"
 endif
+ifeq ($(DARWIN_HOST),Darwin)
+	install -Dm755 $(COREAUDIO_MODULE) "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-coreaudio.so"
+endif
 	$(MAKE) -C rustyscript install BUILD_DIR="$(abspath $(BUILD_DIR))/script" AXE_BUILD_DIR="$(abspath $(BUILD_DIR))" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
 	$(MAKE) -C librustyirc install BUILD_DIR="$(abspath $(BUILD_DIR))/irc" AXE_BUILD_DIR="$(abspath $(BUILD_DIR))" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
 
@@ -313,7 +332,7 @@ uninstall:
 	$(MAKE) -C rustyscript uninstall BUILD_DIR="$(abspath $(BUILD_DIR))/script" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
 	$(MAKE) -C librustyirc uninstall BUILD_DIR="$(abspath $(BUILD_DIR))/irc" AXE_BUILD_DIR="$(abspath $(BUILD_DIR))" VERSION=$(VERSION) SOVERSION=$(SOVERSION) PREFIX=$(PREFIX) LIBDIR=$(LIBDIR) INCLUDEDIR=$(INCLUDEDIR) DESTDIR=$(DESTDIR)
 	rm -f "$(DESTDIR)$(HTTP_MODULEDIR)/librustyaxe-http-curl.so" "$(DESTDIR)$(HTTP_MODULEDIR)/librustyaxe-http-curl.dll"
-	rm -f "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-pulse.so" "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-alsa.so" "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-wasapi.dll"
+	rm -f "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-pulse.so" "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-alsa.so" "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-wasapi.dll" "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-coreaudio.so"
 ifeq ($(MSYSTEM),UCRT64)
 	rm -f "$(DESTDIR)$(PREFIX)/bin/$(SONAME)" "$(DESTDIR)$(LIBDIR)/$(notdir $(LIB_IMPORT))" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyaxe.pc"
 else
