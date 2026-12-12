@@ -62,6 +62,7 @@ debian/tmp/
 
 # Generated package staging trees (directory-only, never *.install or scripts)
 /debian/librustyaxe-alsa/
+/debian/librustyaxe-http-curl/
 /debian/librustyaxe-pulseaudio/
 /debian/librustyui-gtk1/
 /debian/librustyui-gtk-dev/
