@@ -3,12 +3,13 @@
 REPO_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
 CC ?= cc
 PREFIX ?= /usr
-LIBDIR ?= $(PREFIX)/lib/$(shell $(CC) -dumpmachine)
+LIBDIR ?= $(if $(filter Darwin,$(shell uname -s)),$(PREFIX)/lib,$(PREFIX)/lib/$(shell $(CC) -dumpmachine))
 INCLUDEDIR ?= $(PREFIX)/include
 DESTDIR ?=
 BUILD_DIR ?= $(REPO_ROOT)/build/script
 VERSION ?= $(strip $(shell cat $(REPO_ROOT)/.version))
 SOVERSION ?= 1
+DARWIN_HOST := $(filter Darwin,$(shell uname -s))
 AXE_BUILD_DIR ?= $(REPO_ROOT)/build
 CFLAGS += -std=gnu2x -Wall -Wextra -Werror -pedantic
 SOURCES := remote.pin.c rrscript.c runtime.c audio.logic.c control.graph.c patchbay.c script.block.c script.block.patch.c
@@ -17,6 +18,9 @@ ifeq ($(MSYSTEM),UCRT64)
 REAL_LIB := $(BUILD_DIR)/librustyscript.dll
 SONAME := librustyscript.dll
 IMPORT_LIB := $(BUILD_DIR)/librustyscript.dll.a
+else ifeq ($(DARWIN_HOST),Darwin)
+REAL_LIB := $(BUILD_DIR)/librustyscript.$(SOVERSION).dylib
+SONAME := librustyscript.$(SOVERSION).dylib
 else
 REAL_LIB := $(BUILD_DIR)/librustyscript.so.$(SOVERSION).$(VERSION)
 SONAME := librustyscript.so.$(SOVERSION)
@@ -31,6 +35,9 @@ $(BUILD_DIR)/%.o: %.c rrscript.h runtime.h audio.logic.h control.graph.h patchba
 $(REAL_LIB): $(OBJECTS)
 ifeq ($(MSYSTEM),UCRT64)
 	$(CC) $(LDFLAGS) -shared -Wl,--out-implib,$(IMPORT_LIB) -o $@ $(OBJECTS) -L$(AXE_BUILD_DIR) -lrustyaxe
+else ifeq ($(DARWIN_HOST),Darwin)
+	$(CC) $(LDFLAGS) -dynamiclib -Wl,-install_name,@rpath/$(SONAME) -o $@ $(OBJECTS) -L$(AXE_BUILD_DIR) -lrustyaxe
+	ln -sfn $(notdir $@) $(BUILD_DIR)/librustyscript.dylib
 else
 	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $(OBJECTS) -L$(AXE_BUILD_DIR) -lrustyaxe
 	ln -sfn $(notdir $@) $(BUILD_DIR)/$(SONAME)
@@ -72,6 +79,9 @@ install: all
 ifeq ($(MSYSTEM),UCRT64)
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(PREFIX)/bin/$(SONAME)"
 	install -Dm644 $(IMPORT_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(IMPORT_LIB))"
+else ifeq ($(DARWIN_HOST),Darwin)
+	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
+	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/librustyscript.dylib"
 else
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
 	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/$(SONAME)"
@@ -83,6 +93,8 @@ endif
 uninstall:
 ifeq ($(MSYSTEM),UCRT64)
 	rm -f "$(DESTDIR)$(PREFIX)/bin/$(SONAME)" "$(DESTDIR)$(LIBDIR)/$(notdir $(IMPORT_LIB))" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyscript.pc"
+else ifeq ($(DARWIN_HOST),Darwin)
+	rm -f "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))" "$(DESTDIR)$(LIBDIR)/librustyscript.dylib" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyscript.pc"
 else
 	rm -f "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))" "$(DESTDIR)$(LIBDIR)/$(SONAME)" "$(DESTDIR)$(LIBDIR)/librustyscript.so" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyscript.pc"
 endif
