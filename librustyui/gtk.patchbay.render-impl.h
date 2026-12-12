@@ -751,7 +751,11 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    /* Keep the stable socket identifier "NOTCH ACTIVE" for scripts and
     * hit-testing, but shorten its display caption inside the 72px inset
     * utility tab. The full name remains in the port catalog and tooltip. */
-   const char *caption = !strcmp(p->name, "NOTCH ACTIVE") ? "ACTIVE" : p->name;
+   /* AUDIO is a signal type, never a stereo cable. Preserve the actual
+    * descriptor name (L IN/R IN, PCM RX, etc.) for scripting and tooltips;
+    * each visible cable carries exactly one mono channel. */
+   const char *caption = p->signal == RR_GTK_GRAPH_SIGNAL_AUDIO ? "AUDIO" :
+      !strcmp(p->name, "NOTCH ACTIVE") ? "ACTIVE" : p->name;
    char state_caption[96];
    if (p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN && p->show_boolean_state) {
       g_snprintf(state_caption, sizeof(state_caption), "%s %c", caption,
@@ -1445,30 +1449,56 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    double x1 = b->x+(bp?bp->x:0.)+td*6.;
    double y0 = ap?a->y+ap->y:pin_y(a,e->src_pin,FALSE);
    double y1 = bp?b->y+bp->y:pin_y(b,e->dst_pin,FALSE);
-   /* Reserve a distinct entry lane for every cable feeding this block.
-    * Counting only identical source/destination pairs made multi-source
-    * mixers stack unrelated cyan/magenta/inactive cables in the same
-    * vertical run. The final few pixels must converge at a shared socket,
-    * but the long approach stems should remain independently traceable. */
-   /* Separate BOTH fan-in and fan-out lanes. When one source feeds live
-    * and inactive destinations, keep the dashed branch outside the live
-    * cable bundle instead of painting over its common departure stem. */
+   /* Fanout/fanin split lanes are per SIGNAL PIN, never per whole block:
+    * L/R are separate mono nets, as are KEY, COS and every numbered pin.
+    * Stable geometric ordering prevents cables jumping lanes when the
+    * snapshot enumerates links in a different order. */
    const gboolean inactive = e->pending || a->stale || a->failed || b->stale || b->failed;
    unsigned lane = 0, live = 0;
    for (guint j=0; j<edge_count; j++) {
       const rr_gtk_graph_edge_t *other=&edges[j];
-      if (other->trunk_pair || (other->to != e->to && other->from != e->from) ||
+      if (other->trunk_pair || other->kind != e->kind ||
           other->from >= count || other->to >= count ||
           nodes[other->from].hidden || nodes[other->to].hidden) continue;
+      const gboolean source_match = other->from == e->from &&
+         (other->exact_ports || other->exact_from) == (e->exact_ports || e->exact_from) &&
+         ((e->exact_ports || e->exact_from) ?
+           other->from_port == e->from_port : other->src_pin == e->src_pin);
+      const gboolean target_match = other->to == e->to &&
+         (other->exact_ports || other->exact_to) == (e->exact_ports || e->exact_to) &&
+         ((e->exact_ports || e->exact_to) ?
+           other->to_port == e->to_port : other->dst_pin == e->dst_pin);
+      if (!source_match && !target_match) continue;
       const gboolean other_inactive = other->pending ||
          nodes[other->from].stale || nodes[other->from].failed ||
          nodes[other->to].stale || nodes[other->to].failed;
       if (!other_inactive) live++;
-      if (j < index && other_inactive == inactive) lane++;
+      /* Order the branches by their other endpoint's visual position.
+       * Only ties require the stable node index or edge index. */
+      double key_y = source_match ? b->y : a->y;
+      double key_x = source_match ? b->x : a->x;
+      double other_y = source_match ? nodes[other->to].y : nodes[other->from].y;
+      double other_x = source_match ? nodes[other->to].x : nodes[other->from].x;
+      gboolean prior = other_y < key_y;
+      if (other_y == key_y) {
+         prior = other_x < key_x;
+         if (other_x == key_x) {
+            prior = other->to < e->to ||
+               (other->to == e->to && (other->from < e->from ||
+               (other->from == e->from && j < index)));
+         }
+      }
+      if (other_inactive == inactive && prior) lane++;
    }
-   if (inactive && live) lane += live + 2; /* At least 16px beyond live lanes. */
+   /* Keep inactive red remembered topology apart from live PCM: a short
+    * gap separates the bundles, not one giant offset for every wire. */
+   if (inactive && live) lane += live + 2;
    double bottom = MAX(a->y+rr_gtk_graph_node_height(a),b->y+rr_gtk_graph_node_height(b));
    rrui_wire_style_t style=rr_gtk_graph_wire_style(rr_gtk_graph_rackbay_style());
+   /* Remembered inactive connections should use legible orthogonal
+    * fanout, not a nest of large dashed cubic curves over live cables.
+    * Respect explicit Curved user preference; AUTO alone is simplified. */
+   if (inactive && style == RRUI_WIRE_AUTO) style = RRUI_WIRE_ROUTED;
    if (style == RRUI_WIRE_CURVED) return empty;
    /* Adjacent, facing sockets with a clear horizontal corridor need no
     * maze, heap allocation or cache-key construction. Their normal cubic
@@ -1724,7 +1754,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          /* Keep remembered topology visible but unmistakably not live. */
          const double inactive_dashes[] = {8., 6.};
          cairo_set_dash(cr, inactive_dashes, 2, 0.);
-         cairo_set_source_rgba(cr, 1., .27, .32, graph_highlight_paint ? .35 : .82);
+         cairo_set_source_rgba(cr, 1., .32, .36, graph_highlight_paint ? .28 : .60);
       } else if (graph_highlight_paint) {
          cairo_set_dash(cr, NULL, 0, 0);
          /* Amber/orange silhouette remains visually distinct from blue,
@@ -2143,7 +2173,7 @@ static void graph_pin_backing(cairo_t *cr, double x, double y, rrui_patch_signal
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
       cairo_set_font_size(cr, 9.);
       cairo_set_source_rgba(cr, .98, .99, 1., .94);
-      const char *name = type == RRUI_PATCH_AUDIO_R ? (output ? "R OUT" : "R IN") : (output ? "L OUT" : "L IN");
+      const char *name = "AUDIO";
       cairo_move_to(cr, output ? x - w + 9. : x + 23., y + 11.);
       cairo_show_text(cr, name);
    }
