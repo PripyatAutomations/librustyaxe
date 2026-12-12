@@ -9,6 +9,7 @@
 #include <sched.h>
 #include <sys/resource.h>
 #include <string.h>
+#ifndef __APPLE__
 static int native_policy(ra_sched_class_t policy) {
    switch (policy) {
       case RA_SCHED_NORMAL: {
@@ -38,12 +39,25 @@ static int native_policy(ra_sched_class_t policy) {
    }
 }
 
+#endif
 int ra_sched_apply(pid_t pid, const ra_sched_options_t *options) {
    if (!options || pid < 0) {
       errno = EINVAL;
 
       return -1;
    }
+#ifdef __APPLE__
+   /* Darwin offers per-thread scheduling, not Linux's process-wide
+    * sched_setscheduler(). Never silently claim realtime priority. */
+   if (options->policy != RA_SCHED_NORMAL && options->policy != RA_SCHED_BATCH &&
+       options->policy != RA_SCHED_IDLE) {
+      errno = ENOTSUP;
+      return -1;
+   }
+   if (!options->set_nice) return 0;
+   if (options->nice < -20 || options->nice > 19) { errno = EINVAL; return -1; }
+   return setpriority(PRIO_PROCESS, (id_t)pid, options->nice);
+#else
    int policy = native_policy(options->policy);
 
    if (policy < 0) {
@@ -71,6 +85,7 @@ int ra_sched_apply(pid_t pid, const ra_sched_options_t *options) {
    }
 
    return 0;
+#endif
 }
 
 int ra_sched_drop_rt(pid_t pid, int nice_value) {
@@ -85,6 +100,15 @@ int ra_sched_query(pid_t pid, ra_sched_options_t *options) {
 
       return -1;
    }
+#ifdef __APPLE__
+   memset(options, 0, sizeof(*options));
+   options->policy = RA_SCHED_NORMAL;
+   errno = 0;
+   options->nice = getpriority(PRIO_PROCESS, (id_t)pid);
+   if (errno) return -1;
+   options->set_nice = true;
+   return 0;
+#else
    int policy = sched_getscheduler(pid);
 
    if (policy < 0) {
@@ -138,6 +162,7 @@ int ra_sched_query(pid_t pid, ra_sched_options_t *options) {
    options->set_nice = true;
 
    return 0;
+#endif
 }
 
 const char *ra_sched_class_name(ra_sched_class_t policy) {
@@ -164,6 +189,17 @@ const char *ra_sched_class_name(ra_sched_class_t policy) {
 }
 
 int ra_sched_apply_profile(pid_t pid, const char *name) {
+#ifdef __APPLE__
+   if (pid < 0) { errno = EINVAL; return -1; }
+   if (!name || !*name || !strcmp(name, "normal")) return 0;
+   if (!strcmp(name, "realtime-audio")) { errno = ENOTSUP; return -1; }
+   int nice_value;
+   if (!strcmp(name, "background")) nice_value = 5;
+   else if (!strcmp(name, "idle")) nice_value = 10;
+   else if (!strcmp(name, "interactive")) nice_value = -2;
+   else { errno = EINVAL; return -1; }
+   return setpriority(PRIO_PROCESS, (id_t)pid, nice_value);
+#else
    if (!name || !*name || !strcmp(name, "normal")) {
       /* Avoid a redundant sched_setscheduler() on an ordinary worker:
        * container/LSM policy can reject even an unchanged scheduler. Only call the kernel if an inherited policy needs demotion. */
@@ -204,4 +240,5 @@ int ra_sched_apply_profile(pid_t pid, const char *name) {
    }
 
    return ra_sched_apply(pid, &p);
+#endif
 }
