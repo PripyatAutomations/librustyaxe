@@ -98,6 +98,12 @@ int main(void) {
    g_variant_unref(history);
    source = rrui_actions_record_stop(a, NULL);
    assert(source && strstr(source, "test.external"));
+   rrs_vm_t *replay = rrs_vm_new();
+   assert(rrui_actions_bind(a, replay));
+   assert(rrs_vm_load(replay, source));
+   assert(rrs_vm_invoke(replay, RRSCRIPT_COMMAND, "/recorded-macro", NULL));
+   assert(!strcmp(value, "external"));
+   rrs_vm_free(replay);
    g_free(source);
    GVariant *invalid = g_variant_ref_sink(g_variant_new("(i)", 17));
    assert(!rrui_actions_observe_applied(a, ext.id, invalid, NULL));
