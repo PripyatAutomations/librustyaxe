@@ -3,6 +3,8 @@
 #include <librustyaxe/module.h>
 #include <glib.h>
 #include <string.h>
+#include <stdio.h>
+#include <limits.h>
 
 static GMutex backend_lock;
 static rr_http_backend_perform_fn active_backend;
@@ -71,4 +73,39 @@ bool rr_http_perform_extended(const rr_http_request_t *request, rr_http_response
 }
 bool rr_http_perform(const rr_http_request_t *request, rr_http_response_t *response) {
    return rr_http_perform_extended(request, response, NULL, NULL);
+}
+
+/* HTTP-date is English and always UTC; avoid process locale/timezone changes. */
+gint64 rr_http_parse_date(const char *value) {
+   if (!value) return -1;
+   int day = 0, year = 0, hour = 0, minute = 0, second = 0;
+   char weekday[20] = {0}, month[4] = {0}, zone[8] = {0};
+   const char *const months[] = {"Jan","Feb","Mar","Apr","May","Jun",
+                                  "Jul","Aug","Sep","Oct","Nov","Dec"};
+   int n = sscanf(value, "%19[^,], %d %3s %d %d:%d:%d %7s",
+                  weekday, &day, month, &year, &hour, &minute, &second, zone);
+   if (n != 8 || strcmp(zone, "GMT")) {
+      memset(weekday, 0, sizeof(weekday));
+      n = sscanf(value, "%19[^,], %d-%3s-%d %d:%d:%d %7s",
+                 weekday, &day, month, &year, &hour, &minute, &second, zone);
+      if (n == 8 && !strcmp(zone, "GMT") && year < 100)
+         year += year < 70 ? 2000 : 1900;
+      else if (n != 8 || strcmp(zone, "GMT")) {
+         memset(weekday, 0, sizeof(weekday));
+         memset(zone, 0, sizeof(zone));
+         n = sscanf(value, "%19s %3s %d %d:%d:%d %d",
+                    weekday, month, &day, &hour, &minute, &second, &year);
+         if (n != 7) return -1;
+      }
+   }
+   int m = 0;
+   for (int i = 0; i < 12; i++)
+      if (!g_ascii_strcasecmp(month, months[i])) { m = i + 1; break; }
+   if (!m || year < 1 || year > 9999 || hour < 0 || hour > 23 ||
+       minute < 0 || minute > 59 || second < 0 || second > 59) return -1;
+   GDateTime *date = g_date_time_new_utc(year, m, day, hour, minute, second);
+   if (!date) return -1;
+   gint64 timestamp = g_date_time_to_unix(date);
+   g_date_time_unref(date);
+   return timestamp;
 }

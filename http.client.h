@@ -64,4 +64,8 @@ bool rr_http_perform_extended(
  * A missing optional backend is a reported error, not a disabled feature. */
 bool rr_http_perform(const rr_http_request_t *request, rr_http_response_t *response);
 void rr_http_response_clear(rr_http_response_t *response);
+
+/* RFC 7231 HTTP-date parser (IMF-fixdate, RFC 850, asctime).
+ * UTC Unix timestamp or -1 for an invalid date; no libcurl dependency. */
+gint64 rr_http_parse_date(const char *value);
 #endif

@@ -44,5 +44,9 @@ int main(void) {
    assert(headers_seen == 1);
    assert(requests == 3);
    rr_http_response_clear(&result);
+   assert(rr_http_parse_date("Sun, 06 Nov 1994 08:49:37 GMT") == 784111777LL);
+   assert(rr_http_parse_date("Sunday, 06-Nov-94 08:49:37 GMT") == 784111777LL);
+   assert(rr_http_parse_date("Sun Nov  6 08:49:37 1994") == 784111777LL);
+   assert(rr_http_parse_date("bogus") == -1);
    puts("PASS: backend-neutral HTTP ABI, response ownership and registration");
 }
