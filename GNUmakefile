@@ -146,6 +146,10 @@ ifeq ($(MSYSTEM),UCRT64)
 # MinGW has neither glibc's libcrypt nor the POSIX libdl; WinSock and
 # native libmd are required by Windows networking and static libbsd.
 AXE_LDLIBS := $(shell $(PKG_CONFIG) --libs $(DEPS)) -lbsd -lmd -lws2_32 -lm -pthread -lssl -lcrypto -lwslay
+else ifeq ($(DARWIN_HOST),Darwin)
+# libSystem provides dlopen and the POSIX runtime on macOS.
+# Avoid Linux-only libcrypt/libbsd linker assumptions.
+AXE_LDLIBS := $(shell $(PKG_CONFIG) --libs $(DEPS) libwslay 2>/dev/null) -lm -pthread
 else
 AXE_LDLIBS := $(shell $(PKG_CONFIG) --libs $(DEPS)) -lbsd -lcrypt -ldl -lm -pthread -lssl -lcrypto -lwslay
 endif
@@ -158,6 +162,9 @@ ifeq ($(MSYSTEM),UCRT64)
 REAL_LIB := $(BUILD_DIR)/librustyaxe.dll
 SONAME := librustyaxe.dll
 LIB_IMPORT := $(BUILD_DIR)/librustyaxe.dll.a
+else ifeq ($(DARWIN_HOST),Darwin)
+REAL_LIB := $(BUILD_DIR)/librustyaxe.$(SOVERSION).dylib
+SONAME := librustyaxe.$(SOVERSION).dylib
 else
 REAL_LIB := $(BUILD_DIR)/librustyaxe.so.$(SOVERSION).$(VERSION)
 SONAME := librustyaxe.so.$(SOVERSION)
@@ -222,6 +229,9 @@ endif
 $(REAL_LIB): $(OBJECTS)
 ifeq ($(MSYSTEM),UCRT64)
 	$(CC) $(LDFLAGS) -shared -Wl,--out-implib,$(LIB_IMPORT) -o $@ $^ $(AXE_LDLIBS)
+else ifeq ($(DARWIN_HOST),Darwin)
+	$(CC) $(LDFLAGS) -dynamiclib -Wl,-install_name,@rpath/$(SONAME) -o $@ $^ $(AXE_LDLIBS)
+	ln -sfn $(notdir $@) $(BUILD_DIR)/librustyaxe.dylib
 else
 	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $^ $(AXE_LDLIBS)
 	ln -sfn $(notdir $@) $(BUILD_DIR)/$(SONAME)
@@ -297,6 +307,9 @@ endif
 ifeq ($(MSYSTEM),UCRT64)
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(PREFIX)/bin/$(SONAME)"
 	install -Dm644 $(LIB_IMPORT) "$(DESTDIR)$(LIBDIR)/$(notdir $(LIB_IMPORT))"
+else ifeq ($(DARWIN_HOST),Darwin)
+	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
+	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/librustyaxe.dylib"
 else
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
 	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/$(SONAME)"
@@ -335,6 +348,8 @@ uninstall:
 	rm -f "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-pulse.so" "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-alsa.so" "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-wasapi.dll" "$(DESTDIR)$(AUDIO_MODULEDIR)/librustyaxe-coreaudio.so"
 ifeq ($(MSYSTEM),UCRT64)
 	rm -f "$(DESTDIR)$(PREFIX)/bin/$(SONAME)" "$(DESTDIR)$(LIBDIR)/$(notdir $(LIB_IMPORT))" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyaxe.pc"
+else ifeq ($(DARWIN_HOST),Darwin)
+	rm -f "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))" "$(DESTDIR)$(LIBDIR)/librustyaxe.dylib" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyaxe.pc"
 else
 	rm -f "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))" "$(DESTDIR)$(LIBDIR)/$(SONAME)" "$(DESTDIR)$(LIBDIR)/librustyaxe.so" "$(DESTDIR)$(LIBDIR)/pkgconfig/librustyaxe.pc"
 endif

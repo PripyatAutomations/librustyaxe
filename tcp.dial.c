@@ -98,7 +98,22 @@ static int connect_host(const char *host, unsigned port, char *reason, size_t re
    int last_error = 0;
 
    for (struct addrinfo *a = list; a; a = a->ai_next) {
+#if defined(SOCK_NONBLOCK) && defined(SOCK_CLOEXEC)
       fd = socket(a->ai_family, a->ai_socktype | SOCK_NONBLOCK | SOCK_CLOEXEC, a->ai_protocol);
+#else
+      fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
+      if (fd >= 0) {
+         int flags = fcntl(fd, F_GETFL, 0);
+         int fd_flags = fcntl(fd, F_GETFD, 0);
+         if (flags < 0 || fd_flags < 0 ||
+             fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0 ||
+             fcntl(fd, F_SETFD, fd_flags | FD_CLOEXEC) < 0) {
+            last_error = errno;
+            close(fd);
+            fd = -1;
+         }
+      }
+#endif
 
       if (fd < 0) {
          last_error = errno;

@@ -46,10 +46,10 @@ static int cfg_fnmatch(const char *pattern, const char *name, int flags) {
 #include <librrprotocol/rrprotocol.h>
 #endif
 
-/* ELF can resolve the application's optional defcfg as a weak symbol.
- * PE DLLs cannot: the first cfg_set_defaults() call registers the application's
- * own defaults explicitly, without a reverse import from its executable. */
-#ifdef _WIN32
+/* ELF can resolve an application's optional defcfg as a weak symbol.
+ * PE DLLs and Mach-O dylibs instead register defaults explicitly; the
+ * shared library must not import application-owned symbols to load. */
+#if defined(_WIN32) || defined(__APPLE__)
 static defconfig_t *registered_defcfg;
 #elif defined(__GNUC__) || defined(__clang__)
 extern defconfig_t defcfg[] __attribute__((weak));
@@ -112,7 +112,7 @@ bool cfg_set_defaults(dict *d, defconfig_t *defaults) {
       return false;
    }
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
    if (!registered_defcfg) registered_defcfg = defaults;
 #endif
    if (cfg_parser_verbose()) {
@@ -145,7 +145,7 @@ bool cfg_set_defaults(dict *d, defconfig_t *defaults) {
 }
 
 const defconfig_t *cfg_defconfig_find(const char *key) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
    const defconfig_t *defaults = registered_defcfg;
 #else
    const defconfig_t *defaults = defcfg;

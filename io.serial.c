@@ -41,8 +41,12 @@ static bool baud_speed(unsigned baud, speed_t *speed) {
       RATE(57600);
       RATE(115200);
       RATE(230400);
+#ifdef B460800
       RATE(460800);
+#endif
+#ifdef B921600
       RATE(921600);
+#endif
       default: {
          errno = EINVAL;
 
@@ -55,7 +59,14 @@ static bool baud_speed(unsigned baud, speed_t *speed) {
 #endif
 static bool baud_supported(unsigned baud) {
    static const unsigned rates[] = {0, 1200, 2400, 4800, 9600, 19200, 38400,
-                                    57600, 115200, 230400, 460800, 921600};
+                                    57600, 115200, 230400
+#ifdef B460800
+                                    , 460800
+#endif
+#ifdef B921600
+                                    , 921600
+#endif
+   };
    for (size_t i = 0; i < sizeof(rates)/sizeof(rates[0]); i++) {
       if (rates[i] == baud) return true;
    }

@@ -10,7 +10,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <errno.h>
+#if defined(__APPLE__)
+/* Darwin supplies strlcpy/strlcat in the system C library. */
+#include <string.h>
+#else
 #include <bsd/string.h>
+#endif
 #ifndef _WIN32
 #include <sys/resource.h>
 #endif

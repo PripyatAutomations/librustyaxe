@@ -74,9 +74,19 @@ static void *resolve_worker(void *opaque) {
 static bool resolve_start(tcp_client_t *c) {
    int pair[2];
 
-   if (socketpair(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0, pair) < 0) {
+#ifdef SOCK_CLOEXEC
+   if (socketpair(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0, pair) < 0) return false;
+#else
+   if (socketpair(AF_UNIX, SOCK_DGRAM, 0, pair) < 0) return false;
+   int flags0 = fcntl(pair[0], F_GETFD, 0);
+   int flags1 = fcntl(pair[1], F_GETFD, 0);
+   if (flags0 < 0 || flags1 < 0 ||
+       fcntl(pair[0], F_SETFD, flags0 | FD_CLOEXEC) < 0 ||
+       fcntl(pair[1], F_SETFD, flags1 | FD_CLOEXEC) < 0) {
+      close(pair[0]);close(pair[1]);
       return false;
    }
+#endif
    tcp_task_t *task = calloc(1, sizeof(*task));
 
    if (!task) {
