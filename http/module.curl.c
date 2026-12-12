@@ -8,7 +8,7 @@
 #include <stdint.h>
 #define DEFAULT_MAX_BODY (8u * 1024u * 1024u)
 
-typedef struct { rr_http_response_t *response; size_t max; } transfer_t;
+typedef struct { rr_http_response_t *response; size_t max; rr_http_header_fn on_header; void *header_user; } transfer_t;
 static size_t write_body(char *ptr, size_t size, size_t nmemb, void *user) {
    transfer_t *ctx = user;
    if (size && nmemb > G_MAXSIZE / size) return 0;
@@ -26,6 +26,7 @@ static size_t header_line(char *line, size_t size, size_t nmemb, void *user) {
    transfer_t *ctx = user;
    if (size && nmemb > G_MAXSIZE / size) return 0;
    size_t n = size * nmemb;
+   if (ctx->on_header) ctx->on_header(line, n, ctx->header_user);
    static const struct { const char *header; size_t len; size_t offset; } names[] = {
       {"etag:", 5, offsetof(rr_http_response_t, etag)},
       {"last-modified:", 14, offsetof(rr_http_response_t, last_modified)},
@@ -48,7 +49,8 @@ static int check_cancel(void *opaque, curl_off_t a, curl_off_t b, curl_off_t c, 
    gint *flag = opaque;
    return flag && g_atomic_int_get(flag) != 0;
 }
-static bool curl_perform(const rr_http_request_t *req, rr_http_response_t *res) {
+static bool curl_perform_extended(const rr_http_request_t *req, rr_http_response_t *res,
+                                  rr_http_header_fn on_header, void *header_user) {
    if (!req || !req->url || !res) return false;
    const char *method = req->method ? req->method : "GET";
    if (strcmp(method, "GET") && strcmp(method, "POST")) {
@@ -75,7 +77,7 @@ static bool curl_perform(const rr_http_request_t *req, rr_http_response_t *res) 
    }
    CURL *curl = curl_easy_init();
    if (!curl) { res->error = g_strdup("Unable to initialize curl"); return false; }
-   transfer_t ctx = {res, req->max_body ? req->max_body : DEFAULT_MAX_BODY};
+   transfer_t ctx = {res, req->max_body ? req->max_body : DEFAULT_MAX_BODY, on_header, header_user};
    struct curl_slist *headers = NULL;
    bool valid = true;
    for (size_t i = 0; i < req->header_count; i++) {
@@ -143,9 +145,13 @@ done:
    curl_easy_cleanup(curl);
    return valid && res->transport_code == 0;
 }
+static bool curl_perform(const rr_http_request_t *req, rr_http_response_t *res) {
+   return curl_perform_extended(req, res, NULL, NULL);
+}
 bool rr_module_init(void) {
    if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) return false;
-   return rr_http_backend_register(RR_HTTP_BACKEND_ABI, curl_perform);
+   return rr_http_backend_register(RR_HTTP_BACKEND_ABI, curl_perform) &&
+          rr_http_backend_register_extended(RR_HTTP_EXTENDED_ABI, curl_perform_extended);
 }
 /* Keep the backend mapped: concurrent requests may still hold code pointers. */
 bool rr_module_can_unload(void) { return false; }

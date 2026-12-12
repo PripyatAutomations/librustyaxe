@@ -44,6 +44,20 @@ typedef bool (*rr_http_backend_perform_fn)(
     const rr_http_request_t *, rr_http_response_t *);
 bool rr_http_backend_register(uint32_t abi, rr_http_backend_perform_fn fn);
 
+/* Optional v2 header stream. Existing ABI-1 request/response struct sizes
+ * are unchanged; backends that cannot provide headers fail explicitly. */
+#define RR_HTTP_EXTENDED_ABI 2u
+typedef void (*rr_http_header_fn)(const char *line, size_t length, void *user);
+typedef bool (*rr_http_backend_perform_extended_fn)(
+    const rr_http_request_t *, rr_http_response_t *,
+    rr_http_header_fn, void *header_user);
+bool rr_http_backend_register_extended(
+    uint32_t abi, rr_http_backend_perform_extended_fn fn);
+bool rr_http_perform_extended(
+    const rr_http_request_t *request, rr_http_response_t *response,
+    rr_http_header_fn on_header, void *header_user);
+
+
 /* Synchronous, thread-safe; callers do not hold the GUI/event loop.
  * Returns false on transport/backend failure, not on HTTP 4xx/5xx.
  * Always initialize the output with {0}, then rr_http_response_clear().
