@@ -23,9 +23,11 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Install modern GNU Make
+        run: brew install make pkgconf
       - name: Compile standalone native CoreAudio module
         run: |
-          make macos-coreaudio-smoke CC=clang
+          gmake macos-coreaudio-smoke CC=clang
           file build/audio/librustyaxe-coreaudio.so
           otool -L build/audio/librustyaxe-coreaudio.so
           nm -g build/audio/librustyaxe-coreaudio.so | grep _rr_module_init
