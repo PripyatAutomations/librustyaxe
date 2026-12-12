@@ -1,0 +1,31 @@
+name: macOS RustyIRC native dylib
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'librustyirc/**'
+      - '.github/workflows/macos-rustyirc.yml'
+  pull_request:
+    paths:
+      - 'librustyirc/**'
+      - '.github/workflows/macos-rustyirc.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  irc:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install native library prerequisites
+        run: brew install make pkgconf glib openssl@3 wslay
+      - name: Build RustyAxe and RustyIRC
+        env:
+          CC: clang
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix)/lib/pkgconfig"
+          gmake build/librustyaxe.1.dylib WITH_UI=false WITH_GTK=false WITH_PULSE=false WITH_ALSA=false WITH_HTTP_CURL=false
+          gmake -C librustyirc all
+          otool -L build/irc/librustyirc.1.dylib
