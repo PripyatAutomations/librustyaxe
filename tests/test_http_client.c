@@ -54,5 +54,17 @@ int main(void) {
    assert(!rr_http_perform_pinned(&request, &result, "sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));
    assert(result.error && strstr(result.error, "cannot enforce"));
    rr_http_response_clear(&result);
+   rr_http_async_t *pending = rr_http_async_start(&request);
+   assert(pending);
+   for (unsigned i = 0; i < 2000 && !rr_http_async_ready(pending); ++i)
+      g_usleep(1000);
+   assert(rr_http_async_ready(pending));
+   bool succeeded = false;
+   assert(rr_http_async_take(pending, &result, &succeeded));
+   assert(succeeded && result.status == 200 && result.length == 12);
+   rr_http_response_clear(&result);
+   pending = rr_http_async_start(&request);
+   assert(pending);
+   rr_http_async_dispose(pending); /* must not block or use freed memory */
    puts("PASS: backend-neutral HTTP ABI, response ownership and registration");
 }

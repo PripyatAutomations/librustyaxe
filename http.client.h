@@ -78,4 +78,19 @@ void rr_http_response_clear(rr_http_response_t *response);
 /* RFC 7231 HTTP-date parser (IMF-fixdate, RFC 850, asctime).
  * UTC Unix timestamp or -1 for an invalid date; no libcurl dependency. */
 gint64 rr_http_parse_date(const char *value);
+/* One-shot async convenience wrapper for callers with a polling event loop.
+ * The worker owns deep copies of every request field. Never blocks on
+ * dispose(), including when a network transfer is still cancelling.
+ *
+ * Once ready, take() moves the response, returns true and consumes job;
+ * `success` indicates transport success separately from HTTP status.
+ * If not ready, take() returns false and does not touch the outputs.
+ * Always rr_http_response_clear() a successfully taken response. */
+typedef struct rr_http_async rr_http_async_t;
+rr_http_async_t *rr_http_async_start(const rr_http_request_t *request);
+bool rr_http_async_ready(const rr_http_async_t *job);
+bool rr_http_async_take(rr_http_async_t *job, rr_http_response_t *response, bool *success);
+void rr_http_async_cancel(rr_http_async_t *job);
+void rr_http_async_dispose(rr_http_async_t *job);
+
 #endif

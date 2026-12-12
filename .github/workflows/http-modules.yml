@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'http.client.*'
+      - 'http.async.c'
       - 'http/**'
       - 'module.c'
       - 'module.h'

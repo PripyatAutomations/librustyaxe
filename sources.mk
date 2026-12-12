@@ -23,7 +23,7 @@ librustyaxe_objs += logger.o
 librustyaxe_objs += log-queue.o
 librustyaxe_objs += maidenhead.o
 librustyaxe_objs += module.o
-librustyaxe_objs += http.client.o
+librustyaxe_objs += http.client.o http.async.o
 ifneq ($(LIBRUSTYAXE_STANDALONE),true)
 ifeq ($(USE_MONGOOSE),true)
 librustyaxe_objs += mongoose.o
