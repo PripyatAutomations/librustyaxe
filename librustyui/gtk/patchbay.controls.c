@@ -305,12 +305,15 @@ rrui_gtk_patch_docking_controls_t rrui_gtk_patch_docking_settings(
    GtkWidget *parent, gboolean enabled, double capture_px,
    double release_px, double speed_px_s, GCallback changed, gpointer user) {
    rrui_gtk_patch_docking_controls_t out = {0};
-   /* Keep the large configuration form collapsed in compact patchbay
-    * settings popovers so it cannot push other controls offscreen. */
-   GtkWidget *section = gtk_expander_new("Magnetic docking");
+   /* Use the same nested popover pattern as View Navigation and Block
+    * Movement: opening docking settings must not expand the parent menu. */
+   GtkWidget *section = gtk_menu_button_new();
+   gtk_button_set_label(GTK_BUTTON(section), "Magnetic Docking ▸");
+   GtkWidget *submenu = gtk_popover_new(section);
    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
    gtk_container_set_border_width(GTK_CONTAINER(box), 8);
-   gtk_container_add(GTK_CONTAINER(section), box);
+   gtk_container_add(GTK_CONTAINER(submenu), box);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(section), submenu);
    out.enabled = gtk_check_button_new_with_label("Dock nearby blocks belonging to the same rig group");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(out.enabled), enabled);
    gtk_box_pack_start(GTK_BOX(box), out.enabled, FALSE, FALSE, 0);
