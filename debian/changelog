@@ -1,3 +1,13 @@
+librustyaxe (0.2.10-1) unstable; urgency=medium
+
+  * Introduce a backend-neutral HTTP transport ABI in librustyaxe.
+  * Package the curl implementation as optional librustyaxe-http-curl,
+    leaving the core runtime independent of the libcurl SDK and library.
+  * Resolve HTTP providers from a dedicated module path, independent of
+    optional Mongoose and WebSocket transport settings.
+
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Sat, 12 Dec 2026 13:00:00 -0500
+
 librustyaxe (0.2.9-1) unstable; urgency=medium
 
   * Compile common GTK patchbay controls, editor, history, pages and views
