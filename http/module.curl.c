@@ -64,6 +64,11 @@ static bool curl_perform(const rr_http_request_t *req, rr_http_response_t *res) 
       res->error = g_strdup("Invalid HTTP scheme");
       return false;
    }
+   if (strlen(req->url) > 4096 || req->header_count > 64 ||
+       req->body_length > DEFAULT_MAX_BODY) {
+      res->error = g_strdup("HTTP request exceeds limits");
+      return false;
+   }
    if (req->body_length && !req->body) {
       res->error = g_strdup("Invalid POST body");
       return false;

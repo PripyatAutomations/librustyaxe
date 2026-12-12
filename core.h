@@ -33,6 +33,7 @@
 #include <librustyaxe/logger.h>
 #include <librustyaxe/maidenhead.h>
 #include <librustyaxe/module.h>
+#include <librustyaxe/http.client.h>
 #include <librustyaxe/posix.h>
 #include <librustyaxe/ringbuffer.h>
 #include <librustyaxe/util.file.h>

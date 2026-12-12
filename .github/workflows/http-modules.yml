@@ -1,0 +1,65 @@
+name: Optional HTTP backend
+on:
+  push:
+    paths:
+      - 'http.client.*'
+      - 'http/**'
+      - 'module.c'
+      - 'module.h'
+      - 'sources.mk'
+      - 'GNUmakefile'
+      - '.version'
+      - 'debian/control'
+      - 'debian/rules'
+      - 'debian/librustyaxe-http-curl.install'
+      - 'tests/test_http_client.c'
+      - '.github/workflows/http-modules.yml'
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: optional-http-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y make gcc pkg-config libglib2.0-dev libbsd-dev libcrypt-dev libssl-dev libwslay-dev libcurl4-openssl-dev
+      - name: Build core with curl backend isolated
+        run: |
+          make -j2 WITH_UI=false WITH_PULSE=false WITH_ALSA=false WITH_HTTP_CURL=true all
+          test -s build/http/librustyaxe-http-curl.so
+          if readelf -d build/librustyaxe.so.1 | grep -E 'NEEDED.*libcurl'; then
+            echo 'Core RustyAxe links libcurl' >&2
+            exit 1
+          fi
+          readelf -d build/http/librustyaxe-http-curl.so | grep -E 'NEEDED.*libcurl'
+      - name: Test backend-neutral ABI
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -Ibuild/include -Ibuild/generated \
+            $(pkg-config --cflags glib-2.0) tests/test_http_client.c \
+            -Lbuild -lrustyaxe -Wl,-rpath,"$PWD/build" \
+            $(pkg-config --libs glib-2.0) -o /tmp/rr-http-core-test
+          /tmp/rr-http-core-test
+      - name: Verify installed optional provider
+        run: |
+          target=$(mktemp -d)
+          trap 'rm -rf "$target"' EXIT
+          make WITH_UI=false WITH_PULSE=false WITH_ALSA=false WITH_HTTP_CURL=true DESTDIR="$target" install
+          test -s "$target/usr/lib/rustyrig/modules/http/librustyaxe-http-curl.so"
+      - name: Minimal host cannot link curl into core
+        run: |
+          make clean
+          sudo apt-get remove -y libcurl4-openssl-dev libcurl4-gnutls-dev libcurl4-nss-dev libproj-dev
+          if pkg-config --exists libcurl; then
+            echo "libcurl SDK remains installed" >&2
+            exit 1
+          fi
+          make -j2 WITH_UI=false WITH_PULSE=false WITH_ALSA=false WITH_HTTP_CURL=false all
+          test ! -e build/http/librustyaxe-http-curl.so
+          ! readelf -d build/librustyaxe.so.1 | grep -E 'NEEDED.*libcurl'
