@@ -1450,13 +1450,20 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
     * mixers stack unrelated cyan/magenta/inactive cables in the same
     * vertical run. The final few pixels must converge at a shared socket,
     * but the long approach stems should remain independently traceable. */
-   unsigned lane = 0;
-   for (guint j=0; j<index; j++) {
-      if (!edges[j].trunk_pair && edges[j].to == e->to &&
-          edges[j].from < count && !nodes[edges[j].from].hidden) {
-         lane++;
-      }
+   /* Live and inactive cables get separate approach lanes. Dashed branches
+    * should not cover a healthy cable for the entire common stem. */
+   const gboolean inactive = e->pending || a->stale || a->failed || b->stale || b->failed;
+   unsigned lane = 0, live = 0;
+   for (guint j=0; j<edge_count; j++) {
+      const rr_gtk_graph_edge_t *other=&edges[j];
+      if (other->trunk_pair || other->to != e->to || other->from >= count ||
+          nodes[other->from].hidden) continue;
+      const gboolean other_inactive = other->pending || nodes[other->from].stale ||
+         nodes[other->from].failed || b->stale || b->failed;
+      if (!other_inactive) live++;
+      if (j < index && other_inactive == inactive) lane++;
    }
+   if (inactive && live) lane += live + 2; /* Separate by at least 16 px. */
    double bottom = MAX(a->y+rr_gtk_graph_node_height(a),b->y+rr_gtk_graph_node_height(b));
    rrui_wire_style_t style=rr_gtk_graph_wire_style(rr_gtk_graph_rackbay_style());
    if (style == RRUI_WIRE_CURVED) return empty;
@@ -1551,11 +1558,13 @@ static void graph_routed_path(cairo_t *cr, const rrui_wire_route_t *r) {
    cairo_line_to(cr,r->p[r->count-1].x,r->p[r->count-1].y);
 }
 static gboolean graph_highlight_paint;
+static const gboolean *graph_highlight_edge_mask;
 /* Wire-end markers are drawn in a separate foreground pass. */
 /* Single cable painter shared by the local and remote render order. */
 static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
    cairo_set_line_width(cr, graph_highlight_paint ? 8. : 2.);
    for (guint i = 0; i < n_edges; i++) {
+      if (graph_highlight_edge_mask && !graph_highlight_edge_mask[i]) continue;
       const rr_gtk_graph_edge_t *e = &edges[i];
 
       if (e->from >= n_nodes || e->to >= n_nodes) {
@@ -1812,6 +1821,7 @@ static void graph_wire_source_marker(cairo_t *cr, double x, double y, gboolean s
  * This also prevents markers from appearing on unconnected inputs. */
 static void graph_draw_wire_markers(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint node_count, const rr_gtk_graph_edge_t *edges, guint edge_count) {
    for (guint i = 0; i < edge_count; i++) {
+      if (graph_highlight_edge_mask && !graph_highlight_edge_mask[i]) continue;
       const rr_gtk_graph_edge_t *e = &edges[i];
       if (e->from >= node_count || e->to >= node_count) {
          continue;
@@ -1906,8 +1916,6 @@ static void graph_draw_wire_markers(cairo_t *cr, const rr_gtk_graph_node_t *node
          graph_wire_source_marker(cr, sx, sy, source_right, bidirectional);
          graph_wire_end_marker(cr, ex, ey, receiving_on_right_edge, bidirectional);
       }
-      rr_gtk_graph_wire_az_mark(cr, sx + (source_right ? 18. : -18.), sy, "A", inactive);
-      rr_gtk_graph_wire_az_mark(cr, ex + (receiving_on_right_edge ? 18. : -18.), ey, "Z", inactive);
    }
 }
 static void graph_redraw_sockets(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes) {
@@ -2668,6 +2676,30 @@ void rr_gtk_graph_draw_highlight(cairo_t *cr, const rr_gtk_graph_node_t *nodes, 
    graph_redraw_sockets(cr, nodes, n_nodes);
    graph_draw_wire_markers(cr, nodes, n_nodes, edges, n_edges);
    cairo_restore(cr);
+}
+/* Keep original edge indices during the highlighted rerender: otherwise
+ * destination lane numbering changes and smart-routed wire paths shift. */
+void rr_gtk_graph_draw_highlight_indices(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes,
+                                         const rr_gtk_graph_edge_t *edges, guint n_edges,
+                                         const guint *indices, guint n_indices) {
+   if (!cr || !nodes || !edges || !indices || !n_indices || !n_edges) return;
+   gboolean *mask = g_new0(gboolean, n_edges);
+   for (guint i = 0; i < n_indices; i++)
+      if (indices[i] < n_edges) mask[indices[i]] = TRUE;
+   cairo_save(cr);
+   cairo_save(cr);
+   graph_highlight_clip_outside_nodes(cr, nodes, n_nodes);
+   graph_highlight_edge_mask = mask;
+   graph_highlight_paint = TRUE;
+   graph_draw_edges(cr, nodes, n_nodes, edges, n_edges);
+   graph_highlight_paint = FALSE;
+   graph_draw_edges(cr, nodes, n_nodes, edges, n_edges);
+   cairo_restore(cr);
+   graph_redraw_sockets(cr, nodes, n_nodes);
+   graph_draw_wire_markers(cr, nodes, n_nodes, edges, n_edges);
+   graph_highlight_edge_mask = NULL;
+   cairo_restore(cr);
+   g_free(mask);
 }
 void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
    graph_draw_internal(cr, nodes, n_nodes, edges, n_edges, FALSE);
