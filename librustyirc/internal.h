@@ -10,7 +10,11 @@
 #include <strings.h>
 #include <ctype.h>
 #include <stdint.h>
+#ifdef __APPLE__
+#include <string.h>
+#else
 #include <bsd/string.h>
+#endif
 #include <librustyaxe/util.mem.h>
 #include "irc.channel.h"
 #include "irc.modes.h"
