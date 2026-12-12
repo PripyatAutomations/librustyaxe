@@ -83,6 +83,27 @@ int main(void) {
    source = rrui_actions_record_stop(a, NULL);
    assert(source && strstr(source, "committed"));
    g_free(source);
+   /* External asynchronous commit: record once after confirmation,
+    * never run apply twice and never preserve an invalid inverse history. */
+   rrui_action_desc_t ext = {"test.external", "Confirmed external mutation", "(s)",
+      RRUI_ACTION_RECORD, set, &value, NULL};
+   assert(rrui_actions_register(a, &ext, NULL));
+   assert(rrui_actions_record_start(a, NULL));
+   GVariant *confirmed = g_variant_ref_sink(g_variant_new("(s)", "external"));
+   assert(rrui_actions_observe_applied(a, ext.id, confirmed, NULL));
+   /* Observing must not invoke an action (the external host already did). */
+   assert(strcmp(value, "external") != 0);
+   history = rrui_actions_history(a);
+   assert(g_variant_n_children(history) == 0);
+   g_variant_unref(history);
+   source = rrui_actions_record_stop(a, NULL);
+   assert(source && strstr(source, "test.external"));
+   g_free(source);
+   GVariant *invalid = g_variant_ref_sink(g_variant_new("(i)", 17));
+   assert(!rrui_actions_observe_applied(a, ext.id, invalid, NULL));
+   g_variant_unref(invalid);
+   g_variant_unref(confirmed);
+   assert(rrui_actions_unregister(a, ext.id));
    assert(rrui_actions_unregister(a, d.id));
    assert(!invoke(a, d.id, "missing"));
    rrs_vm_free(vm);
