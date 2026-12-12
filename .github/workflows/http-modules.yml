@@ -63,8 +63,9 @@ jobs:
             $(pkg-config --cflags glib-2.0) tests/test_http_pinned.c \
             -Lbuild -lrustyaxe -Wl,-rpath,"$PWD/build" \
             $(pkg-config --libs glib-2.0) -o /tmp/rr-http-pinned-test
-          openssl s_server -accept 18443 -key /tmp/rr-http-tls/key.pem \
-            -cert /tmp/rr-http-tls/cert.pem -www >/tmp/rr-http-tls/server.log 2>&1 &
+          python3 tests/http_pinned_server.py 18443 \
+            /tmp/rr-http-tls/key.pem /tmp/rr-http-tls/cert.pem \
+            >/tmp/rr-http-tls/server.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           sleep 2
