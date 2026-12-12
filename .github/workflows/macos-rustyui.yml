@@ -1,0 +1,39 @@
+name: macOS RustyUI and GTK3 renderer
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'librustyui/**'
+      - '.github/workflows/macos-rustyui.yml'
+  pull_request:
+    paths:
+      - 'librustyui/**'
+      - '.github/workflows/macos-rustyui.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install native GTK3 build dependencies
+        run: brew install make pkgconf glib openssl@3 wslay gtk+3
+      - name: Build RustyAxe and RustyScript
+        env:
+          CC: clang
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix)/lib/pkgconfig"
+          gmake build/librustyaxe.1.dylib WITH_UI=false WITH_GTK=false WITH_PULSE=false WITH_ALSA=false WITH_HTTP_CURL=false
+          gmake -C rustyscript all
+      - name: Link RustyUI core and GTK3 renderer
+        env:
+          CC: clang
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix)/lib/pkgconfig"
+          gmake -C librustyui all WITH_CURSES=false
+          gmake -C librustyui/gtk all
+          otool -L build/ui/librustyui.1.dylib
+          otool -L build/ui-gtk/librustyui-gtk.1.dylib

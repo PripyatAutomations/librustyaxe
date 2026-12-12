@@ -5,11 +5,12 @@ REPO_ROOT := $(abspath ../..)
 CC ?= cc
 PKG_CONFIG ?= pkg-config
 PREFIX ?= /usr
-LIBDIR ?= $(PREFIX)/lib/$(shell $(CC) -dumpmachine)
+LIBDIR ?= $(if $(filter Darwin,$(shell uname -s)),$(PREFIX)/lib,$(PREFIX)/lib/$(shell $(CC) -dumpmachine))
 INCLUDEDIR ?= $(PREFIX)/include
 DESTDIR ?=
 VERSION ?= $(strip $(shell cat $(REPO_ROOT)/.version))
 SOVERSION ?= 1
+DARWIN_HOST := $(filter Darwin,$(shell uname -s))
 BUILD_DIR ?= $(REPO_ROOT)/build/ui-gtk
 UI_BUILD_DIR ?= $(REPO_ROOT)/build/ui
 GTK_DEPS := gtk+-3.0 pangocairo
@@ -18,6 +19,10 @@ SONAME := librustyui-gtk.dll
 REAL_LIB := $(BUILD_DIR)/librustyui-gtk.dll
 IMPORT_LIB := $(BUILD_DIR)/librustyui-gtk.dll.a
 UI_LIB := $(UI_BUILD_DIR)/librustyui.dll
+else ifeq ($(DARWIN_HOST),Darwin)
+SONAME := librustyui-gtk.$(SOVERSION).dylib
+REAL_LIB := $(BUILD_DIR)/$(SONAME)
+UI_LIB := $(UI_BUILD_DIR)/librustyui.$(SOVERSION).dylib
 else
 SONAME := librustyui-gtk.so.$(SOVERSION)
 REAL_LIB := $(BUILD_DIR)/$(SONAME).$(VERSION)
@@ -51,6 +56,9 @@ $(PATCH_OBJS): $(BUILD_DIR)/%.o: %.c GNUmakefile
 $(REAL_LIB): $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(PATCH_OBJS) $(UI_LIB)
 ifeq ($(MSYSTEM),UCRT64)
 	$(CC) $(LDFLAGS) -shared -Wl,--out-implib,$(IMPORT_LIB) -o $@ $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(PATCH_OBJS) $(GTK_LIBS)
+else ifeq ($(DARWIN_HOST),Darwin)
+	$(CC) $(LDFLAGS) -dynamiclib -Wl,-install_name,@rpath/$(SONAME) -o $@ $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(PATCH_OBJS) $(GTK_LIBS)
+	ln -sfn $(notdir $@) $(BUILD_DIR)/librustyui-gtk.dylib
 else
 	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(PATCH_OBJS) $(GTK_LIBS)
 	ln -sfn $(notdir $@) $(BUILD_DIR)/$(SONAME)
@@ -88,6 +96,9 @@ install: all
 ifeq ($(MSYSTEM),UCRT64)
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(PREFIX)/bin/$(SONAME)"
 	install -Dm644 $(IMPORT_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(IMPORT_LIB))"
+else ifeq ($(DARWIN_HOST),Darwin)
+	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
+	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/librustyui-gtk.dylib"
 else
 	install -Dm755 $(REAL_LIB) "$(DESTDIR)$(LIBDIR)/$(notdir $(REAL_LIB))"
 	ln -sfn $(notdir $(REAL_LIB)) "$(DESTDIR)$(LIBDIR)/$(SONAME)"
