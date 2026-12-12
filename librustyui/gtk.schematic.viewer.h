@@ -149,8 +149,14 @@ static inline void rrui_schematic_viewer_draw(cairo_t *cr,const rrui_patch_view_
    rrui_schematic_viewer_t *v=user;
    rrui_gtk_patch_editor_t *e=rrui_gtk_patch_editor_get(v->canvas);
    cairo_save(cr);
-   cairo_set_source_surface(cr,rrui_schematic_viewer_record(v),0.,0.);
-   cairo_paint(cr);
+   /* Drawing the cached unbounded recording surface into a translated
+    * X11/GTK window can leave speckled stale tiles after panning. Replay
+    * through the current device-space clip directly instead. Keep the
+    * recording surface for vector SVG export only. */
+   rrui_gtk_schematic_draw(cr,v->nodes,v->count,
+      v->preview_without_wires?NULL:v->edges,
+      v->preview_without_wires?0:v->edge_count,true);
+   rrui_schematic_viewer_draw_references(cr,v);
    cairo_set_source_rgb(cr,.16,.45,.70);
    cairo_set_line_width(cr,1.4/fmax(.1,view->zoom));
    const double dash[]={3./fmax(.1,view->zoom),3./fmax(.1,view->zoom)};
