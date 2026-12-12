@@ -1479,18 +1479,26 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
       double key_x = source_match ? b->x : a->x;
       double other_y = source_match ? nodes[other->to].y : nodes[other->from].y;
       double other_x = source_match ? nodes[other->to].x : nodes[other->from].x;
-      if (other_inactive == inactive &&
-          (other_y < key_y || (other_y == key_y &&
-           (other_x < key_x || (other_x == key_x &&
-           (other->to < e->to || (other->to == e->to &&
-           (other->from < e->from || (other->from == e->from && j < index)))))))))
-         lane++;
+      gboolean prior = other_y < key_y;
+      if (other_y == key_y) {
+         prior = other_x < key_x;
+         if (other_x == key_x) {
+            prior = other->to < e->to ||
+               (other->to == e->to && (other->from < e->from ||
+               (other->from == e->from && j < index)));
+         }
+      }
+      if (other_inactive == inactive && prior) lane++;
    }
    /* Keep inactive red remembered topology apart from live PCM: a short
     * gap separates the bundles, not one giant offset for every wire. */
    if (inactive && live) lane += live + 2;
    double bottom = MAX(a->y+rr_gtk_graph_node_height(a),b->y+rr_gtk_graph_node_height(b));
    rrui_wire_style_t style=rr_gtk_graph_wire_style(rr_gtk_graph_rackbay_style());
+   /* Remembered inactive connections should use legible orthogonal
+    * fanout, not a nest of large dashed cubic curves over live cables.
+    * Respect explicit Curved user preference; AUTO alone is simplified. */
+   if (inactive && style == RRUI_WIRE_AUTO) style = RRUI_WIRE_ROUTED;
    if (style == RRUI_WIRE_CURVED) return empty;
    /* Adjacent, facing sockets with a clear horizontal corridor need no
     * maze, heap allocation or cache-key construction. Their normal cubic
