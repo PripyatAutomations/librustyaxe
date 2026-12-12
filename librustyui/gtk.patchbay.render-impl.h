@@ -856,7 +856,9 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
    cairo_set_font_size(cr, 8.);
    cairo_text_extents_t ext;
-   cairo_text_extents(cr, p->name, &ext);
+   cairo_text_extents(cr, caption, &ext);
+   /* Measure the visible AUDIO caption, not the hidden stable L/R label:
+    * small FL/RL/IN names must not produce a socket narrower than AUDIO. */
    /* Width, text lane and socket mating geometry live in librustyui.
     * Both Client Routing and SrvRouting use this single implementation. */
    const gboolean inset = p->x > 1. && p->x < RR_GTK_GRAPH_NODE_W - 1.;
