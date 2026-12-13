@@ -1,6 +1,25 @@
-name: GTK patchbay renderer portability
+name: GTK schematic/editor smoke (only on renderer changes)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'librustyui/gtk/**'
+      - 'librustyui/gtk.schematic*'
+      - 'librustyui/gtk.patchbay.*'
+      - 'librustyui/core/schematic.c'
+      - 'librustyui/core/patchbay.wire.c'
+      - 'librustyui/patchbay.wire.h'
+      - '.github/workflows/gtk-patchbay-renderer.yml'
+  pull_request:
+    paths:
+      - 'librustyui/gtk/**'
+      - 'librustyui/gtk.schematic*'
+      - 'librustyui/gtk.patchbay.*'
+      - 'librustyui/core/schematic.c'
+      - 'librustyui/core/patchbay.wire.c'
+      - 'librustyui/patchbay.wire.h'
+      - '.github/workflows/gtk-patchbay-renderer.yml'
   workflow_dispatch:
 
 permissions:
