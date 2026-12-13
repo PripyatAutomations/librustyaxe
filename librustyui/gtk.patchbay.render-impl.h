@@ -1115,7 +1115,11 @@ static void graph_health_icon(cairo_t *cr, const rr_gtk_graph_node_t *n) {
       state = n->runtime_led == 1 ? 1 : n->runtime_led == 2 ? 2 :
               n->runtime_led == 3 ? 3 : 0;
    if (!state || n->ports_only) return;
-   const double cx = n->x + 16., cy = n->y + 16.;
+   /* Shaped utility blocks cut away the upper-left corner. Place the
+    * indicator inside the actual silhouette instead of clipping it. */
+   const gboolean shaped = n->shape != RR_GTK_GRAPH_SHAPE_RECT;
+   const double cx = n->x + (shaped ? 35. : 16.);
+   const double cy = n->y + (shaped ? 25. : 16.);
    double red = .25, green = .86, blue = .45;
    if (state == 2) { red = .99; green = .76; blue = .16; }
    if (state == 3) { red = .98; green = .27; blue = .22; }
