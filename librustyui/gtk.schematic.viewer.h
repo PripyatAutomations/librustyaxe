@@ -134,6 +134,25 @@ static inline void rrui_schematic_viewer_draw_references(cairo_t *cr,
    cairo_restore(cr);
    g_free(rows);
 }
+/* Text measurement matches the in-block Pango drawing: grow vertically
+ * for wrapped names instead of placing them outside the symbol envelope. */
+static inline double rrui_schematic_viewer_block_height(const char *label,size_t sockets) {
+   cairo_surface_t *surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,1,1);
+   cairo_t *cr=cairo_create(surface);
+   PangoLayout *layout=pango_cairo_create_layout(cr);
+   PangoFontDescription *font=pango_font_description_from_string("Sans Bold 9");
+   pango_layout_set_font_description(layout,font);
+   pango_layout_set_width(layout,96*PANGO_SCALE);
+   pango_layout_set_wrap(layout,PANGO_WRAP_WORD_CHAR);
+   pango_layout_set_text(layout,label?label:"",-1);
+   int height=0;
+   pango_layout_get_pixel_size(layout,NULL,&height);
+   pango_font_description_free(font);
+   g_object_unref(layout);
+   cairo_destroy(cr);
+   cairo_surface_destroy(surface);
+   return MAX(96.,MAX(20.+10.*sockets,54.+height));
+}
 /* Cache the complete vector drawing, including computed routes. Zoom,
  * panning, grid toggles, selection and export reuse the same recording.
  * Only actual geometry changes discard it. */
@@ -679,6 +698,9 @@ static inline bool rrui_schematic_viewer_update_if_same(rrui_schematic_viewer_t 
       if (g_strcmp0(dst->label,title)) {
          g_free((gpointer)dst->label);
          dst->label=g_strdup(title);
+         double height=rrui_schematic_viewer_block_height(title,dst->socket_count);
+         dst->bounds.h=height;
+         v->blocks[visible-1].height=height;
          repaint=true;
       }
       for (size_t k=0;k<dst->socket_count;k++) {
@@ -726,8 +748,15 @@ static inline bool rrui_schematic_viewer_update_if_same(rrui_schematic_viewer_t 
       cairo_surface_destroy(v->drawing);
       v->drawing=NULL;
    }
-   if (repaint && v->canvas)
-      rrui_gtk_patch_editor_redraw(rrui_gtk_patch_editor_get(v->canvas));
+   if (repaint && v->canvas) {
+      rrui_gtk_patch_editor_t *editor=rrui_gtk_patch_editor_get(v->canvas);
+      double width=1000.,height=700.;
+      for (size_t i=0;i<v->count;i++) {
+         width=MAX(width,v->blocks[i].x+v->blocks[i].width+240.);
+         height=MAX(height,v->blocks[i].y+v->blocks[i].height+240.);
+      }
+      rrui_gtk_patch_editor_resize(editor,width,height);
+   }
    return true;
 }
 /* Refresh from a newer graph snapshot without overwriting user-arranged
@@ -809,7 +838,7 @@ static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
          if (load) load(v->scope,ids[i],&x,&y,v->user);
          if (load_rotation) d->quarter_turns=load_rotation(v->scope,ids[i],v->user)%4;
       }
-      double height=MAX(80.,20.+10.*d->socket_count);
+      double height=rrui_schematic_viewer_block_height(d->label,d->socket_count);
       d->bounds=(rrui_shape_bounds_t){x,y,140.,height};
       v->blocks[k]=(rrui_patch_block_t){d->id,x,y,140.,height};
    }
