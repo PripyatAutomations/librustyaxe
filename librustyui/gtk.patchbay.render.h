@@ -157,6 +157,7 @@ typedef struct {
     * Hosts classify telemetry; the renderer never guesses PCM health. */
    guint8 health_icon;
    const rrui_schematic_spec_t *schematic; /* Borrowed symbol/pin metadata; optional. */
+   const char *label_tape; /* Optional user label; stable routing ID remains title. */
 } rr_gtk_graph_node_t;
 typedef enum { RR_GTK_GRAPH_PIN_DEFAULT, RR_GTK_GRAPH_PIN_LEFT, RR_GTK_GRAPH_PIN_RIGHT } rr_gtk_graph_pin_t;
 typedef struct {

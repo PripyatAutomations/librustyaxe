@@ -276,6 +276,17 @@ static void graph_trunk_tape(cairo_t *cr, const rr_gtk_graph_node_t *n) {
    g_object_unref(layout);
    cairo_restore(cr);
 }
+/* Reuse the trunk label-maker palette and typography without changing
+ * the real block headline or its script-visible stable ID. Place ordinary
+ * labels below the signal sockets, leaving the source's port rows clear. */
+static void graph_block_user_tape(cairo_t *cr, const rr_gtk_graph_node_t *node) {
+   if (!node || !node->label_tape || !*node->label_tape || node->trunk_rows)
+      return;
+   rr_gtk_graph_node_t tape = *node;
+   tape.detail = node->label_tape;
+   tape.y += MAX(0., rr_gtk_graph_node_height(node) - 77.);
+   graph_trunk_tape(cr, &tape);
+}
 static void graph_rackbay_notch_title(cairo_t *cr, double x, double y) {
    cairo_save(cr);
    /* Fit entirely within the flat center of the sloped top, not its angled shoulders. */
@@ -2562,6 +2573,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
 
             if (n->trunk_rows)
                graph_trunk_tape(cr, n);
+            else graph_block_user_tape(cr, n);
             if (n->shape == RR_GTK_GRAPH_SHAPE_RECT && !n->trunk_rows && !n->notch_status && n->detail && *n->detail &&
                 !(n->title && g_str_has_prefix(n->title, "proc.lv2."))) {
                cairo_set_font_size(cr, 9);
