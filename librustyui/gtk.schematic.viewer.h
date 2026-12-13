@@ -43,7 +43,8 @@ typedef struct {
    bool gesture_active;
    bool preview_without_wires;
    double *gesture_xy;
-   GtkWidget *undo_button, *redo_button, *status_label;
+   GtkWidget *undo_button, *redo_button, *status_label, *zoom_slider;
+   GtkWidget *history_popover, *history_box;
 } rrui_schematic_viewer_t;
 static inline void rrui_schematic_viewer_clear_graph(rrui_schematic_viewer_t *v) {
    for (size_t i=0;i<v->count;i++) {
@@ -76,6 +77,7 @@ static inline void rrui_schematic_viewer_free(gpointer data) {
    rrui_schematic_viewer_clear_graph(v);
    if (v->history) g_ptr_array_unref(v->history);
    g_free(v->gesture_xy);
+   if (v->history_popover) gtk_widget_destroy(v->history_popover);
    g_free(v->scope);g_free(v);
 }
 static inline const char *rrui_schematic_viewer_symbol(rr_gtk_graph_shape_t shape) {
@@ -169,44 +171,101 @@ static inline void rrui_schematic_viewer_draw(cairo_t *cr,const rrui_patch_view_
    }
    cairo_restore(cr);
 }
+/* Identical vector output for saving and copying. The clipboard provides
+ * image/svg+xml for vector applications and UTF-8 source for text editors. */
+static cairo_status_t rrui_schematic_svg_write(void *closure,const unsigned char *bytes,unsigned length) {
+   g_string_append_len((GString *)closure,(const char *)bytes,length);
+   return CAIRO_STATUS_SUCCESS;
+}
+static inline cairo_status_t rrui_schematic_viewer_svg(rrui_schematic_viewer_t *v,
+                                                       const char *path,GString *xml) {
+   cairo_surface_t *drawing=rrui_schematic_viewer_record(v);
+   double x,y,w,h;
+   cairo_recording_surface_ink_extents(drawing,&x,&y,&w,&h);
+   cairo_surface_t *svg=path?
+      cairo_svg_surface_create(path,fmax(1.,w)+48.,fmax(1.,h)+80.):
+      cairo_svg_surface_create_for_stream(rrui_schematic_svg_write,xml,
+                                         fmax(1.,w)+48.,fmax(1.,h)+80.);
+   cairo_t *cr=cairo_create(svg);
+   cairo_set_source_rgb(cr,1.,1.,1.);
+   cairo_paint(cr);
+   cairo_translate(cr,24.-x,24.-y);
+   cairo_set_source_surface(cr,drawing,0.,0.);
+   cairo_paint(cr);
+   cairo_set_source_rgb(cr,.2,.2,.2);
+   cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_NORMAL);
+   cairo_set_font_size(cr,10.);
+   cairo_move_to(cr,x,y+h+20.);
+   char *note=g_strdup_printf("Documentation snapshot; %u unsupported connections omitted.",v->omitted);
+   cairo_show_text(cr,note);
+   g_free(note);
+   cairo_status_t status=cairo_status(cr);
+   cairo_destroy(cr);
+   cairo_surface_finish(svg);
+   if (status==CAIRO_STATUS_SUCCESS) status=cairo_surface_status(svg);
+   cairo_surface_destroy(svg);
+   return status;
+}
+static inline void rrui_schematic_viewer_error(GtkWidget *button,const char *action,
+                                                 cairo_status_t status) {
+   GtkWidget *top=gtk_widget_get_toplevel(button);
+   GtkWidget *error=gtk_message_dialog_new(GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+      GTK_DIALOG_MODAL,GTK_MESSAGE_ERROR,GTK_BUTTONS_CLOSE,
+      "%s failed: %s",action,cairo_status_to_string(status));
+   gtk_dialog_run(GTK_DIALOG(error));
+   gtk_widget_destroy(error);
+}
+static inline void rrui_schematic_clipboard_get(GtkClipboard *clipboard,
+      GtkSelectionData *selection,guint info,gpointer data) {
+   (void)clipboard;
+   const char *svg=data;
+   if (info==0)
+      gtk_selection_data_set(selection,gdk_atom_intern_static_string("image/svg+xml"),
+                             8,(const guchar *)svg,strlen(svg));
+   else gtk_selection_data_set_text(selection,svg,-1);
+}
+static inline void rrui_schematic_clipboard_clear(GtkClipboard *clipboard,gpointer data) {
+   (void)clipboard;
+   g_free(data);
+}
+static inline void rrui_schematic_viewer_copy(GtkButton *button,gpointer user) {
+   rrui_schematic_viewer_t *v=user;
+   GString *xml=g_string_new(NULL);
+   cairo_status_t status=rrui_schematic_viewer_svg(v,NULL,xml);
+   if (status!=CAIRO_STATUS_SUCCESS) {
+      rrui_schematic_viewer_error(GTK_WIDGET(button),"Copy SVG",status);
+      g_string_free(xml,TRUE);
+      return;
+   }
+   static const GtkTargetEntry targets[]={
+      {"image/svg+xml",0,0},{"UTF8_STRING",0,1},
+      {"text/plain;charset=utf-8",0,1},{"text/plain",0,1}
+   };
+   GtkClipboard *clipboard=gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+   char *contents=g_string_free(xml,FALSE);
+   if (!gtk_clipboard_set_with_data(clipboard,targets,G_N_ELEMENTS(targets),
+                                   rrui_schematic_clipboard_get,
+                                   rrui_schematic_clipboard_clear,contents)) {
+      g_free(contents);
+      return;
+   }
+   if (v->status_label) gtk_label_set_text(GTK_LABEL(v->status_label),"SVG copied to clipboard");
+}
 static inline void rrui_schematic_viewer_export(GtkButton *button,gpointer user) {
    rrui_schematic_viewer_t *v=user;
    GtkWidget *top=gtk_widget_get_toplevel(GTK_WIDGET(button));
-   GtkWidget *dialog=gtk_file_chooser_dialog_new("Export schematic SVG",GTK_WINDOW(top),
+   GtkWidget *dialog=gtk_file_chooser_dialog_new("Export schematic SVG",
+      GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
       GTK_FILE_CHOOSER_ACTION_SAVE,"Cancel",GTK_RESPONSE_CANCEL,"Export",GTK_RESPONSE_ACCEPT,NULL);
    gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dialog),TRUE);
    gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dialog),"schematic.svg");
    if (gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
       char *path=gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
       if (path) {
-         cairo_surface_t *drawing=rrui_schematic_viewer_record(v);
-         double x,y,w,h;
-         cairo_recording_surface_ink_extents(drawing,&x,&y,&w,&h);
-         cairo_surface_t *svg=cairo_svg_surface_create(path,fmax(1.,w)+48.,fmax(1.,h)+80.);
-         cairo_t *cr=cairo_create(svg);
-         cairo_set_source_rgb(cr,1.,1.,1.);
-         cairo_paint(cr);
-         cairo_translate(cr,24.-x,24.-y);
-         cairo_set_source_surface(cr,drawing,0.,0.);
-         cairo_paint(cr);
-         cairo_set_source_rgb(cr,.2,.2,.2);
-         cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_NORMAL);
-         cairo_set_font_size(cr,10.);
-         cairo_move_to(cr,x,y+h+20.);
-         char *note=g_strdup_printf("Documentation snapshot; %u unsupported connections omitted.",v->omitted);
-         cairo_show_text(cr,note);
-         g_free(note);
-         cairo_status_t status=cairo_status(cr);
-         cairo_destroy(cr);
-         cairo_surface_finish(svg);
-         if (status==CAIRO_STATUS_SUCCESS) status=cairo_surface_status(svg);
-         cairo_surface_destroy(svg);
-         if (status!=CAIRO_STATUS_SUCCESS) {
-            GtkWidget *error=gtk_message_dialog_new(GTK_WINDOW(top),GTK_DIALOG_MODAL,GTK_MESSAGE_ERROR,
-               GTK_BUTTONS_CLOSE,"SVG export failed: %s",cairo_status_to_string(status));
-            gtk_dialog_run(GTK_DIALOG(error));
-            gtk_widget_destroy(error);
-         }
+         cairo_status_t status=rrui_schematic_viewer_svg(v,path,NULL);
+         if (status!=CAIRO_STATUS_SUCCESS)
+            rrui_schematic_viewer_error(GTK_WIDGET(button),"SVG export",status);
+         else if (v->status_label) gtk_label_set_text(GTK_LABEL(v->status_label),"SVG exported");
          g_free(path);
       }
    }
@@ -302,6 +361,39 @@ static inline void rrui_schematic_viewer_history_action(GtkButton *button,gpoint
    rrui_schematic_viewer_t *v=user;
    rrui_schematic_viewer_history_step(v,GTK_WIDGET(button)==v->undo_button);
 }
+static inline void rrui_schematic_viewer_history_pick(GtkButton *button,gpointer user) {
+   rrui_schematic_viewer_t *v=user;
+   guint index=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(button),"rrui-history-index"));
+   if (!v->history || index>=v->history->len || v->gesture_active) return;
+   v->history_index=index;
+   rrui_schematic_layout_apply(v,g_ptr_array_index(v->history,index));
+   rrui_schematic_history_buttons(v);
+   if (v->history_popover) gtk_popover_popdown(GTK_POPOVER(v->history_popover));
+}
+static inline void rrui_schematic_viewer_history_show(GtkButton *button,gpointer user) {
+   rrui_schematic_viewer_t *v=user;
+   if (v->history_popover) gtk_widget_destroy(v->history_popover);
+   v->history_popover=gtk_popover_new(GTK_WIDGET(button));
+   g_object_add_weak_pointer(G_OBJECT(v->history_popover),(gpointer *)&v->history_popover);
+   GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
+      GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
+   gtk_widget_set_size_request(scroll,230,MIN(320,50+(int)(v->history?v->history->len:0)*32));
+   GtkWidget *items=gtk_box_new(GTK_ORIENTATION_VERTICAL,2);
+   for (guint i=0;v->history && i<v->history->len;i++) {
+      char *label=g_strdup_printf("%s Layout %u%s",i==v->history_index?"●":"  ",
+                                  i+1,i==0?" (initial)":"");
+      GtkWidget *choice=gtk_button_new_with_label(label);
+      g_free(label);
+      g_object_set_data(G_OBJECT(choice),"rrui-history-index",GUINT_TO_POINTER(i));
+      g_signal_connect(choice,"clicked",G_CALLBACK(rrui_schematic_viewer_history_pick),v);
+      gtk_box_pack_start(GTK_BOX(items),choice,FALSE,FALSE,0);
+   }
+   gtk_container_add(GTK_CONTAINER(scroll),items);
+   gtk_container_add(GTK_CONTAINER(v->history_popover),scroll);
+   gtk_widget_show_all(v->history_popover);
+   gtk_popover_popup(GTK_POPOVER(v->history_popover));
+}
 static inline void rrui_schematic_viewer_layout_begin(void *user) {
    rrui_schematic_viewer_t *v=user;
    if (v->gesture_active) return;
@@ -332,8 +424,7 @@ static inline void rrui_schematic_viewer_layout_end(bool moved,void *user) {
    }
    g_clear_pointer(&v->gesture_xy,g_free);
 }
-static inline void rrui_schematic_viewer_rotate(GtkButton *button,gpointer user) {
-   (void)button;
+static inline void rrui_schematic_viewer_rotate(void *user) {
    rrui_schematic_viewer_t *v=user;
    rrui_gtk_patch_editor_t *e=rrui_gtk_patch_editor_get(v->canvas);
    if (!e || v->gesture_active) return;
@@ -397,6 +488,34 @@ static inline void rrui_schematic_viewer_snap(GtkToggleButton *button,gpointer u
    rrui_schematic_viewer_t *v=user;
    rrui_gtk_patch_editor_t *e=rrui_gtk_patch_editor_get(v->canvas);
    if (e) e->view.snap=gtk_toggle_button_get_active(button);
+}
+/* The standalone window and in-tab viewer share the Routing zoom strip. */
+static inline void rrui_schematic_viewer_zoom_set(rrui_schematic_viewer_t *v,double value) {
+   rrui_gtk_patch_editor_t *e=rrui_gtk_patch_editor_get(v->canvas);
+   if (!e) return;
+   value=rrui_gtk_patch_zoom_clamp(value);
+   double x=gtk_widget_get_allocated_width(v->canvas)/2.;
+   double y=gtk_widget_get_allocated_height(v->canvas)/2.;
+   rrui_patch_zoom_at(&e->view,value/e->view.zoom,x,y);
+   if (v->zoom_slider) {
+      g_signal_handlers_block_matched(v->zoom_slider,G_SIGNAL_MATCH_DATA,0,0,NULL,NULL,v);
+      gtk_range_set_value(GTK_RANGE(v->zoom_slider),e->view.zoom);
+      g_signal_handlers_unblock_matched(v->zoom_slider,G_SIGNAL_MATCH_DATA,0,0,NULL,NULL,v);
+   }
+   rrui_gtk_patch_editor_redraw(e);
+}
+static inline void rrui_schematic_viewer_zoom_changed(GtkRange *range,gpointer user) {
+   rrui_schematic_viewer_zoom_set(user,gtk_range_get_value(range));
+}
+static inline void rrui_schematic_viewer_zoom_step(GtkButton *button,gpointer direction) {
+   rrui_schematic_viewer_t *v=g_object_get_data(G_OBJECT(button),"rrui-schematic-viewer");
+   if (!v || !v->canvas) return;
+   rrui_gtk_patch_editor_t *e=rrui_gtk_patch_editor_get(v->canvas);
+   rrui_schematic_viewer_zoom_set(v,rrui_gtk_patch_zoom_step(e->view.zoom,GPOINTER_TO_INT(direction)));
+}
+static inline void rrui_schematic_viewer_zoom_reset(GtkButton *button,gpointer user) {
+   (void)button;
+   rrui_schematic_viewer_zoom_set(user,1.);
 }
 /* Translate exact socket indices or legacy typed lane ordinals, never captions. */
 static inline unsigned rrui_schematic_viewer_port(const rr_gtk_graph_node_t *n,
@@ -718,34 +837,49 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_widget_from_snapshot(
    GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
    GtkWidget *bar=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
    gtk_box_pack_start(GTK_BOX(box),bar,FALSE,FALSE,4);
-   GtkWidget *grid=rrui_gtk_patch_grid_toggle(true,G_CALLBACK(rrui_schematic_viewer_grid),v);
-   gtk_box_pack_start(GTK_BOX(bar),grid,FALSE,FALSE,4);
+   GtkWidget *settings=gtk_menu_button_new();
+   gtk_button_set_image(GTK_BUTTON(settings),
+      gtk_image_new_from_icon_name("preferences-system-symbolic",GTK_ICON_SIZE_BUTTON));
+   gtk_widget_set_tooltip_text(settings,"Schematic Window settings");
+   GtkWidget *popover=gtk_popover_new(settings);
+   GtkWidget *prefs=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
+   gtk_container_set_border_width(GTK_CONTAINER(prefs),8);
+   GtkWidget *grid=gtk_check_button_new_with_label("Show grid");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(grid),TRUE);
+   g_signal_connect(grid,"toggled",G_CALLBACK(rrui_schematic_viewer_grid),v);
+   gtk_box_pack_start(GTK_BOX(prefs),grid,FALSE,FALSE,0);
    GtkWidget *snap_toggle=gtk_check_button_new_with_label("Snap to grid");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(snap_toggle),snap);
    g_signal_connect(snap_toggle,"toggled",G_CALLBACK(rrui_schematic_viewer_snap),v);
-   gtk_box_pack_start(GTK_BOX(bar),snap_toggle,FALSE,FALSE,4);
-   v->undo_button=gtk_button_new_with_label("Undo");
-   v->redo_button=gtk_button_new_with_label("Redo");
-   GtkWidget *rotate_button=gtk_button_new_with_label("Rotate 90°");
+   gtk_box_pack_start(GTK_BOX(prefs),snap_toggle,FALSE,FALSE,0);
+   gtk_container_add(GTK_CONTAINER(popover),prefs);
+   gtk_widget_show_all(prefs);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(settings),popover);
+   gtk_box_pack_start(GTK_BOX(bar),settings,FALSE,FALSE,3);
+   v->undo_button=gtk_button_new_from_icon_name("edit-undo-symbolic",GTK_ICON_SIZE_BUTTON);
+   v->redo_button=gtk_button_new_from_icon_name("edit-redo-symbolic",GTK_ICON_SIZE_BUTTON);
+   gtk_widget_set_tooltip_text(v->undo_button,"Undo schematic layout (Ctrl+Z)");
+   gtk_widget_set_tooltip_text(v->redo_button,"Redo schematic layout (Ctrl+Shift+Z)");
    g_signal_connect(v->undo_button,"clicked",G_CALLBACK(rrui_schematic_viewer_history_action),v);
    g_signal_connect(v->redo_button,"clicked",G_CALLBACK(rrui_schematic_viewer_history_action),v);
-   g_signal_connect(rotate_button,"clicked",G_CALLBACK(rrui_schematic_viewer_rotate),v);
    gtk_box_pack_start(GTK_BOX(bar),v->undo_button,FALSE,FALSE,2);
    gtk_box_pack_start(GTK_BOX(bar),v->redo_button,FALSE,FALSE,2);
-   gtk_box_pack_start(GTK_BOX(bar),rotate_button,FALSE,FALSE,2);
+   GtkWidget *history=gtk_button_new_with_label("History");
+   g_signal_connect(history,"clicked",G_CALLBACK(rrui_schematic_viewer_history_show),v);
+   gtk_box_pack_start(GTK_BOX(bar),history,FALSE,FALSE,2);
    rrui_schematic_history_buttons(v);
-   GtkWidget *export_button=gtk_button_new_with_label("Export SVG…");
+   GtkWidget *copy_button=gtk_button_new_with_label("Copy SVG");
+   g_signal_connect(copy_button,"clicked",G_CALLBACK(rrui_schematic_viewer_copy),v);
+   gtk_box_pack_start(GTK_BOX(bar),copy_button,FALSE,FALSE,4);
+   GtkWidget *export_button=gtk_button_new_with_label("Export SVG");
    g_signal_connect(export_button,"clicked",G_CALLBACK(rrui_schematic_viewer_export),v);
    gtk_box_pack_start(GTK_BOX(bar),export_button,FALSE,FALSE,4);
-   char *note=g_strdup_printf("Documentation snapshot · layout only · %u unresolved connections omitted",omitted);
-   v->status_label=gtk_label_new(note);
-   gtk_box_pack_start(GTK_BOX(bar),v->status_label,FALSE,FALSE,4);
-   g_free(note);
    rrui_gtk_patch_backend_t api={.nodes=rrui_schematic_viewer_nodes,.draw=rrui_schematic_viewer_draw,
       .hit=rrui_schematic_viewer_hit,.move_group=rrui_schematic_viewer_move_group,
       .view_changed=rrui_schematic_viewer_mode,.layout_begin=rrui_schematic_viewer_layout_begin,
       .layout_end=rrui_schematic_viewer_layout_end,
-      .layout_undo=rrui_schematic_viewer_undo,.layout_redo=rrui_schematic_viewer_redo};
+      .layout_undo=rrui_schematic_viewer_undo,.layout_redo=rrui_schematic_viewer_redo,
+      .block_rotate=rrui_schematic_viewer_rotate};
    v->canvas=rrui_gtk_patch_editor_new(&api,v);
    rrui_gtk_patch_editor_t *editor=rrui_gtk_patch_editor_get(v->canvas);
    rrui_gtk_patch_editor_set_view(editor,RRUI_VIEW_SCHEMATIC);
@@ -758,6 +892,24 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_widget_from_snapshot(
    }
    rrui_gtk_patch_editor_resize(editor,w,h);
    gtk_box_pack_start(GTK_BOX(box),v->canvas,TRUE,TRUE,0);
+   /* Status belongs in the same bottom strip as the shared zoom controls. */
+   GtkWidget *footer=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,4);
+   char *note=g_strdup_printf("Documentation snapshot · layout only · %u unresolved connections omitted",omitted);
+   v->status_label=gtk_label_new(note);
+   g_free(note);
+   gtk_label_set_xalign(GTK_LABEL(v->status_label),0.);
+   gtk_label_set_ellipsize(GTK_LABEL(v->status_label),PANGO_ELLIPSIZE_END);
+   gtk_widget_set_hexpand(v->status_label,TRUE);
+   gtk_box_pack_start(GTK_BOX(footer),v->status_label,TRUE,TRUE,0);
+   rrui_gtk_patch_zoom_bar_t zoom=rrui_gtk_patch_zoom_bar_new(
+      editor->view.zoom,G_CALLBACK(rrui_schematic_viewer_zoom_step),
+      G_CALLBACK(rrui_schematic_viewer_zoom_reset),
+      G_CALLBACK(rrui_schematic_viewer_zoom_changed),v);
+   v->zoom_slider=zoom.slider;
+   g_object_set_data(G_OBJECT(zoom.zoom_out),"rrui-schematic-viewer",v);
+   g_object_set_data(G_OBJECT(zoom.zoom_in),"rrui-schematic-viewer",v);
+   gtk_box_pack_start(GTK_BOX(footer),zoom.bar,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(box),footer,FALSE,FALSE,0);
    GtkCssProvider *css=gtk_css_provider_new();
    gtk_css_provider_load_from_data(css,"drawingarea { background-color: #f5f4ec; }",-1,NULL);
    gtk_style_context_add_provider(gtk_widget_get_style_context(v->canvas),GTK_STYLE_PROVIDER(css),GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);

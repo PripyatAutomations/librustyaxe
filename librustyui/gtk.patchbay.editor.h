@@ -64,6 +64,8 @@ typedef struct {
    /* Optional layout history actions, never graph-configuration history. */
    bool (*layout_undo)(void *user);
    bool (*layout_redo)(void *user);
+   /* Schematic documentation layout only; never modifies live graph wiring. */
+   void (*block_rotate)(void *user);
 } rrui_gtk_patch_backend_t;
 
 struct rrui_gtk_patch_editor {

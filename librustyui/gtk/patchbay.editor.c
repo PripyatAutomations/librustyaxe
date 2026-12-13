@@ -157,6 +157,18 @@ void rrui_gtk_patch_editor_menu(rrui_gtk_patch_editor_t *e,double sx,double sy,
       gtk_menu_item_set_submenu(GTK_MENU_ITEM(parent),submenu);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),parent);
    }
+   if (e->kind==RRUI_VIEW_SCHEMATIC && e->backend.block_rotate) {
+      const char *id=NULL;
+      if (e->backend.hit && e->backend.hit(gx,gy,&id,e->user)==RRUI_PATCH_BLOCK && id) {
+         if (!rrui_patch_selection_has(&e->selection,id)) {
+            rrui_patch_selection_clear(&e->selection);
+            rrui_patch_selection_click(&e->selection,id,FALSE,FALSE);
+         }
+         GtkWidget *rotate=gtk_menu_item_new_with_label("Rotate 90°");
+         g_signal_connect_swapped(rotate,"activate",G_CALLBACK(e->backend.block_rotate),e->user);
+         gtk_menu_shell_append(GTK_MENU_SHELL(menu),rotate);
+      }
+   }
    rrui_gtk_patch_menu_item(menu,"Refresh",RRUI_GTK_PATCH_REFRESH,
        G_CALLBACK(rrui_gtk_patch_editor_menu_action),e);
    gtk_widget_show_all(menu);
@@ -254,7 +266,15 @@ gboolean rrui_gtk_patch_editor_press(GtkWidget *canvas,GdkEventButton *event,
    (void)canvas;
    rrui_gtk_patch_editor_t *e=data;
    if(event->type==GDK_2BUTTON_PRESS && event->button==GDK_BUTTON_PRIMARY){
-      if (e->kind==RRUI_VIEW_SCHEMATIC) return TRUE;
+      if (e->kind==RRUI_VIEW_SCHEMATIC) {
+         double x=0.,y=0.;
+         const char *id=NULL;
+         rrui_patch_to_graph(&e->view,event->x,event->y,&x,&y);
+         if (e->backend.hit && e->backend.hit(x,y,&id,e->user)==RRUI_PATCH_BLOCK) {
+            rrui_gtk_patch_editor_menu(e,event->x,event->y,(GdkEvent *)event);
+         }
+         return TRUE;
+      }
       double x=0.,y=0.;const char *id=NULL;
       rrui_patch_to_graph(&e->view,event->x,event->y,&x,&y);
       if(e->backend.hit && e->backend.hit(x,y,&id,e->user)==RRUI_PATCH_BLOCK &&
