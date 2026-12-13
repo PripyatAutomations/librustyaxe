@@ -45,6 +45,8 @@ typedef struct {
    double *gesture_xy;
    GtkWidget *undo_button, *redo_button, *status_label, *zoom_slider;
    GtkWidget *history_popover, *history_box;
+   GtkWidget *grid_checkbox, *grid_size_spin;
+   void (*grid_save)(bool visible,double size,void *user);
 } rrui_schematic_viewer_t;
 static inline void rrui_schematic_viewer_clear_graph(rrui_schematic_viewer_t *v) {
    for (size_t i=0;i<v->count;i++) {
@@ -482,7 +484,43 @@ static inline bool rrui_schematic_viewer_mode(rrui_gtk_patch_view_kind_t kind,vo
 }
 static inline void rrui_schematic_viewer_grid(GtkToggleButton *button,gpointer user) {
    rrui_schematic_viewer_t *v=user;
-   rrui_gtk_patch_editor_set_grid(rrui_gtk_patch_editor_get(v->canvas),gtk_toggle_button_get_active(button));
+   rrui_gtk_patch_editor_t *e=rrui_gtk_patch_editor_get(v->canvas);
+   if (!e) return;
+   rrui_gtk_patch_editor_set_grid(e,gtk_toggle_button_get_active(button));
+   if (v->grid_save) v->grid_save(e->grid_visible[RRUI_VIEW_SCHEMATIC],e->view.grid,v->user);
+}
+static inline void rrui_schematic_viewer_grid_size(GtkSpinButton *spin,gpointer user) {
+   rrui_schematic_viewer_t *v=user;
+   rrui_gtk_patch_editor_t *e=rrui_gtk_patch_editor_get(v->canvas);
+   if (!e) return;
+   e->view.grid=gtk_spin_button_get_value(spin);
+   rrui_gtk_patch_editor_redraw(e);
+   if (v->grid_save) v->grid_save(e->grid_visible[RRUI_VIEW_SCHEMATIC],e->view.grid,v->user);
+}
+static inline void rrui_schematic_viewer_grid_configure(rrui_schematic_viewer_t *v,
+                                                        bool show,double step) {
+   if (!v || !v->canvas) return;
+   rrui_gtk_patch_editor_t *e=rrui_gtk_patch_editor_get(v->canvas);
+   if (!e) return;
+   step=CLAMP(step,8.,128.);
+   rrui_gtk_patch_editor_set_grid(e,show);
+   e->view.grid=step;
+   if (v->grid_checkbox) {
+      g_signal_handlers_block_by_func(v->grid_checkbox,G_CALLBACK(rrui_schematic_viewer_grid),v);
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(v->grid_checkbox),show);
+      g_signal_handlers_unblock_by_func(v->grid_checkbox,G_CALLBACK(rrui_schematic_viewer_grid),v);
+   }
+   if (v->grid_size_spin) {
+      g_signal_handlers_block_by_func(v->grid_size_spin,G_CALLBACK(rrui_schematic_viewer_grid_size),v);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(v->grid_size_spin),step);
+      g_signal_handlers_unblock_by_func(v->grid_size_spin,G_CALLBACK(rrui_schematic_viewer_grid_size),v);
+   }
+   rrui_gtk_patch_editor_redraw(e);
+}
+static inline void rrui_schematic_viewer_grid_bind(rrui_schematic_viewer_t *v,
+  bool show,double step,void (*save)(bool visible,double size,void *user)) {
+   rrui_schematic_viewer_grid_configure(v,show,step);
+   if (v) v->grid_save=save;
 }
 static inline void rrui_schematic_viewer_snap(GtkToggleButton *button,gpointer user) {
    rrui_schematic_viewer_t *v=user;
@@ -861,9 +899,19 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_widget_from_snapshot(
    GtkWidget *prefs=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
    gtk_container_set_border_width(GTK_CONTAINER(prefs),8);
    GtkWidget *grid=gtk_check_button_new_with_label("Show grid");
+   v->grid_checkbox=grid;
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(grid),TRUE);
    g_signal_connect(grid,"toggled",G_CALLBACK(rrui_schematic_viewer_grid),v);
    gtk_box_pack_start(GTK_BOX(prefs),grid,FALSE,FALSE,0);
+   GtkWidget *grid_size=gtk_spin_button_new_with_range(8.,128.,4.);
+   v->grid_size_spin=grid_size;
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(grid_size),20.);
+   gtk_widget_set_tooltip_text(grid_size,"Grid spacing in schematic units");
+   g_signal_connect(grid_size,"value-changed",G_CALLBACK(rrui_schematic_viewer_grid_size),v);
+   GtkWidget *grid_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+   gtk_box_pack_start(GTK_BOX(grid_row),gtk_label_new("Grid spacing"),FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(grid_row),grid_size,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(prefs),grid_row,FALSE,FALSE,0);
    GtkWidget *snap_toggle=gtk_check_button_new_with_label("Snap to grid");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(snap_toggle),snap);
    g_signal_connect(snap_toggle,"toggled",G_CALLBACK(rrui_schematic_viewer_snap),v);
