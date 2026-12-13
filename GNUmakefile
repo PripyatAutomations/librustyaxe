@@ -243,7 +243,7 @@ endif
 $(HTTP_CURL_MODULE): http/module.curl.c http.client.h $(REAL_LIB) | $(BUILD_DIR)/include/librustyaxe
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(AXE_CPPFLAGS) $(CFLAGS) -fPIC -shared -o $@ $< \
-	    -L$(BUILD_DIR) -lrustyaxe $(shell $(PKG_CONFIG) --cflags --libs libcurl)
+	    -L$(BUILD_DIR) -lrustyaxe $(shell $(PKG_CONFIG) --cflags libcurl glib-2.0) $(shell $(PKG_CONFIG) --libs libcurl glib-2.0)
 
 $(PULSE_MODULE): audio/module.pulse.c audio.host.h $(REAL_LIB) | $(BUILD_DIR)/include/librustyaxe
 	@mkdir -p $(dir $@)
