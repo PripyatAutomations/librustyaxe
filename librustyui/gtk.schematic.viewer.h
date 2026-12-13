@@ -237,7 +237,7 @@ static inline void rrui_schematic_viewer_copy(GtkButton *button,gpointer user) {
       g_string_free(xml,TRUE);
       return;
    }
-   static const GtkTargetEntry targets[]={
+   static GtkTargetEntry targets[]={
       {"image/svg+xml",0,0},{"UTF8_STRING",0,1},
       {"text/plain;charset=utf-8",0,1},{"text/plain",0,1}
    };
