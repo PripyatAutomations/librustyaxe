@@ -1106,6 +1106,43 @@ static void graph_inactive_backplates(cairo_t *cr, const rr_gtk_graph_node_t *no
    }
 }
 /* Keep the existing audio-routing canvas unchanged. The pipeline editor uses these same nodes and line colors with vertical port placement. */
+/* Host-classified block health next to the title; no DSP access here. */
+static void graph_health_icon(cairo_t *cr, const rr_gtk_graph_node_t *n) {
+   guint8 state = n->health_icon;
+   if (!state) state = n->failed ? 3 : n->stale ? 4 :
+                           n->runtime_led == 1 ? 1 : n->runtime_led == 2 ? 2 :
+                           n->runtime_led == 3 ? 3 : n->runtime_led == 4 ? 4 : 0;
+   if (!state || n->ports_only) return;
+   const double cx = n->x + 16., cy = n->y + 16.;
+   double red = .25, green = .86, blue = .45;
+   if (state == 2) { red = .99; green = .76; blue = .16; }
+   if (state == 3) { red = .98; green = .27; blue = .22; }
+   if (state == 4) { red = .61; green = .64; blue = .68; }
+   cairo_save(cr);
+   cairo_set_source_rgba(cr, .03, .06, .09, .78);
+   cairo_arc(cr, cx, cy, 9., 0., 2. * G_PI);
+   cairo_fill(cr);
+   cairo_set_source_rgb(cr, red, green, blue);
+   cairo_set_line_width(cr, 1.5);
+   cairo_arc(cr, cx, cy, 7., 0., 2. * G_PI);
+   cairo_stroke(cr);
+   cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+   cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+   cairo_set_line_width(cr, 2.2);
+   if (state == 1) {
+      cairo_move_to(cr, cx - 4., cy);
+      cairo_line_to(cr, cx - 1., cy + 3.);
+      cairo_line_to(cr, cx + 4.5, cy - 4.);
+      cairo_stroke(cr);
+   } else {
+      cairo_move_to(cr, cx, cy - 4.);
+      cairo_line_to(cr, cx, cy + 1.);
+      cairo_stroke(cr);
+      cairo_arc(cr, cx, cy + 4.2, 1., 0., 2. * G_PI);
+      cairo_fill(cr);
+   }
+   cairo_restore(cr);
+}
 void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
    if ((!nodes && n_nodes) || (!edges && n_edges)) {
       return;
@@ -1204,8 +1241,9 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
       cairo_set_source_rgb(cr, 1., 1., 1.);
       pango_layout_set_font_description(caption, caption_font);
       pango_layout_set_text(caption, n->title ? n->title : "Node", -1);
-      cairo_move_to(cr, n->x + 10, n->y + 9);
+      cairo_move_to(cr, n->x + (n->health_icon || n->runtime_led || n->failed || n->stale ? 30. : 10.), n->y + 9);
       pango_cairo_show_layout(cr, caption);
+      graph_health_icon(cr, n);
 
       pango_font_description_set_weight(caption_font, PANGO_WEIGHT_MEDIUM);
       pango_font_description_set_size(caption_font, 11 * PANGO_SCALE);
@@ -2390,7 +2428,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                 * newline as a visible symbol and clips the combined title.
                 * Reserve separate lines above its first socket row. */
                char *name = g_strndup(title, (gsize)(newline - title));
-               graph_node_caption(cr, name, n->x + 10., n->y + 20., n->x);
+               graph_node_caption(cr, name, n->x + 29., n->y + 20., n->x);
                cairo_set_font_size(cr, 10.);
                graph_node_caption(cr, newline + 1, n->x + 10., n->y + 36., n->x);
                cairo_set_font_size(cr, 12.);
@@ -2445,12 +2483,13 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                   /* LV2 parameters occupy the upper edge. Reserve that lane
                    * for their labels; move the processor's own heading down. */
                   gboolean lv2 = n->title && g_str_has_prefix(n->title, "proc.lv2.");
-                  cairo_move_to(cr, n->x + (graph_rackbay_enabled ? 20. : 10.), n->y + (lv2 ? 51. : 23.));
+                  cairo_move_to(cr, n->x + (graph_rackbay_enabled ? 30. : 29.), n->y + (lv2 ? 51. : 23.));
                }
                double caption_x, caption_y;
                cairo_get_current_point(cr, &caption_x, &caption_y);
                graph_node_caption(cr, title, caption_x, caption_y, n->x);
             }
+            graph_health_icon(cr, n);
             cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
             cairo_set_font_size(cr, 10);
             if (n->shape == RR_GTK_GRAPH_SHAPE_RECT) {
