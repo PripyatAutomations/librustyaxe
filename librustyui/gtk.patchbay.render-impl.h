@@ -1109,9 +1109,11 @@ static void graph_inactive_backplates(cairo_t *cr, const rr_gtk_graph_node_t *no
 /* Host-classified block health next to the title; no DSP access here. */
 static void graph_health_icon(cairo_t *cr, const rr_gtk_graph_node_t *n) {
    guint8 state = n->health_icon;
-   if (!state) state = n->failed ? 3 : n->stale ? 4 :
-                           n->runtime_led == 1 ? 1 : n->runtime_led == 2 ? 2 :
-                           n->runtime_led == 3 ? 3 : n->runtime_led == 4 ? 4 : 0;
+   if (n->failed || n->stale || n->runtime_led == 4)
+      state = 3; /* An inactive block is not a healthy running processor. */
+   else if (!state)
+      state = n->runtime_led == 1 ? 1 : n->runtime_led == 2 ? 2 :
+              n->runtime_led == 3 ? 3 : 0;
    if (!state || n->ports_only) return;
    const double cx = n->x + 16., cy = n->y + 16.;
    double red = .25, green = .86, blue = .45;
@@ -2490,6 +2492,17 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                graph_node_caption(cr, title, caption_x, caption_y, n->x);
             }
             graph_health_icon(cr, n);
+            if (n->stale || n->runtime_led == 4) {
+               /* Status is part of the faceplate, not a replacement for
+                * the saved block name or editable description. */
+               cairo_save(cr);
+               cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+               cairo_set_font_size(cr, 10.);
+               cairo_set_source_rgb(cr, .99, .25, .27);
+               cairo_move_to(cr, n->x + RR_GTK_GRAPH_NODE_W - 69., n->y + 24.);
+               cairo_show_text(cr, "INACTIVE");
+               cairo_restore(cr);
+            }
             cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
             cairo_set_font_size(cr, 10);
             if (n->shape == RR_GTK_GRAPH_SHAPE_RECT) {
