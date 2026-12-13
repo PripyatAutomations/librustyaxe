@@ -107,6 +107,14 @@ static void terminal_stub(cairo_t *cr,rrui_wire_point_t p,rrui_wire_direction_t 
 /* Electrical separation at crossings: route around prior nets only when
  * the detour is modest, otherwise interrupt the newer wire at a crossing.
  * Unrelated net IDs never make a junction. */
+static bool schematic_lead_clear(rrui_wire_point_t a,rrui_wire_point_t b,
+      const rrui_wire_obstacle_t *boxes,size_t count,size_t own_node) {
+   for (size_t i=0;i<count;i++) {
+      if (i==own_node) continue; /* terminal begins on its own outline */
+      if (!rrui_wire_segment_clear(a,b,&boxes[i],1)) return false;
+   }
+   return true;
+}
 static double schematic_wire_length(const rrui_wire_route_t *route) {
    double total=0.;
    for (unsigned i=1;i<route->count;i++)
@@ -259,11 +267,11 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
       rrui_wire_point_t end={b.x+bl*dx[td],b.y+bl*dy[td]};
       /* The label-bearing lead cannot pass through another block. Shorten
        * only if necessary, then let the maze route around it. */
-      for (int n=0;n<5 && !rrui_wire_segment_clear(a,start,boxes,count);n++) {
+      for (int n=0;n<5 && !schematic_lead_clear(a,start,boxes,count,e->source);n++) {
          al=MAX(6.,al*.65);
          start=(rrui_wire_point_t){a.x+al*dx[sd],a.y+al*dy[sd]};
       }
-      for (int n=0;n<5 && !rrui_wire_segment_clear(b,end,boxes,count);n++) {
+      for (int n=0;n<5 && !schematic_lead_clear(b,end,boxes,count,e->target);n++) {
          bl=MAX(6.,bl*.65);
          end=(rrui_wire_point_t){b.x+bl*dx[td],b.y+bl*dy[td]};
       }
@@ -373,7 +381,29 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
       rrui_schematic_spec_path(n->spec,body,true,schematic_path,cr);
       cairo_stroke(cr);
       cairo_restore(cr);
-      text_at(cr,n->label?n->label:n->id,b.x+b.w*.5,b.y-10.,true);
+      /* Names are document annotations, not symbol-path markings. They
+       * wrap inside the block and have a white backing so custom schematic
+       * artwork cannot strike through their glyphs. */
+      PangoLayout *name=pango_cairo_create_layout(cr);
+      PangoFontDescription *title_font=pango_font_description_from_string("Sans Bold 9");
+      pango_layout_set_font_description(name,title_font);
+      pango_layout_set_width(name,(int)MAX(30.,body.w-24.)*PANGO_SCALE);
+      pango_layout_set_wrap(name,PANGO_WRAP_WORD_CHAR);
+      pango_layout_set_alignment(name,PANGO_ALIGN_CENTER);
+      pango_layout_set_text(name,n->label?n->label:(n->id?n->id:""),-1);
+      int title_w=0,title_h=0;
+      pango_layout_get_pixel_size(name,&title_w,&title_h);
+      double title_y=body.y+7.;
+      cairo_save(cr);
+      cairo_set_source_rgb(cr,.998,.998,.998);
+      cairo_rectangle(cr,body.x+11.,title_y-2.,body.w-22.,title_h+5.);
+      cairo_fill(cr);
+      cairo_set_source_rgb(cr,.12,.12,.12);
+      cairo_move_to(cr,body.x+12.,title_y);
+      pango_cairo_show_layout(cr,name);
+      cairo_restore(cr);
+      pango_font_description_free(title_font);
+      g_object_unref(name);
       for (size_t j=0;j<n->socket_count;j++) {
          rrui_wire_point_t p;
          rrui_wire_direction_t d;
@@ -381,12 +411,14 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
          terminal_stub(cr,p,d,n->quarter_turns%4 ? 10. : terminal_length(n->spec,body,p,d));
          const char *label=n->sockets[j].label;
          if (label && *label) {
-            /* Place socket captions just outside the envelope, offset
-             * from the wire centerline. No connection semantics here. */
+            /* Fit the complete caption along the outgoing straight lead,
+             * above the wire for E/W terminals. Never truncate port IDs. */
+            const int dx[]={1,0,-1,0},dy[]={0,1,0,-1};
+            double lead=schematic_stub_length(cr,n,n->sockets[j].socket_id,d);
             if (d==RRUI_WIRE_EAST || d==RRUI_WIRE_WEST)
-               text_at(cr,label,p.x+(d==RRUI_WIRE_EAST?14.:-14.),p.y-10.,true);
+               text_at(cr,label,p.x+dx[d]*lead*.5,p.y-10.,true);
             else
-               text_at(cr,label,p.x+14.,p.y+(d==RRUI_WIRE_SOUTH?12.:-12.),false);
+               text_at(cr,label,p.x+13.,p.y+dy[d]*lead*.5,false);
          }
          /* Small hollow terminal marks; not electrical junctions. */
          cairo_arc(cr,p.x,p.y,1.8,0.,2.*G_PI);
