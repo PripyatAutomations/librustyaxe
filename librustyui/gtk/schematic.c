@@ -288,8 +288,12 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
       }
       if (!schematic_lead_clear(a,start,boxes,count,e->source) ||
           !schematic_lead_clear(b,end,boxes,count,e->target)) {
-         /* No direct stub fits between these blocks; never route through
-          * a neighboring symbol just to draw a misleading connection. */
+         /* Show a matching off-body wire reference rather than silently
+          * omitting connectivity or drawing through an adjacent block. */
+         char label[32];g_snprintf(label,sizeof(label),"W%zu",i+1);
+         cairo_set_source_rgb(cr,.12,.12,.12);
+         text_at(cr,label,a.x+12.*dx[sd],a.y+12.*dy[sd],true);
+         text_at(cr,label,b.x+12.*dx[td],b.y+12.*dy[td],true);
          continue;
       }
       rrui_wire_route_t middle=rrui_wire_maze(start,sd,end,td,
@@ -327,7 +331,8 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
             if (candidate.count) {
                rrui_wire_route_t cleaned=schematic_full_route(a,candidate,b);
                double oldlen=schematic_wire_length(&original);
-               if (cleaned.count && schematic_wire_length(&cleaned)<=oldlen*1.30+1. &&
+               if (cleaned.count && cleaned.count<=original.count+4 && cleaned.count<=12 &&
+                   schematic_wire_length(&cleaned)<=oldlen*1.30+1. &&
                    schematic_wire_length(&cleaned)<=oldlen+100. &&
                    schematic_crossing_count(&cleaned,routes,edges,i)<
                    schematic_crossing_count(&original,routes,edges,i))
