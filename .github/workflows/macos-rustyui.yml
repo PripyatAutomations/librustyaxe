@@ -1,12 +1,26 @@
-name: macOS RustyUI and GTK3 renderer
+name: macOS platform smoke (RustyAxe)
 on:
   push:
     branches: [main]
     paths:
+      - 'GNUmakefile'
+      - 'sources.mk'
+      - '*.c'
+      - '*.h'
+      - 'audio/**'
+      - 'librustyirc/**'
+      - 'rustyscript/**'
       - 'librustyui/**'
       - '.github/workflows/macos-rustyui.yml'
   pull_request:
     paths:
+      - 'GNUmakefile'
+      - 'sources.mk'
+      - '*.c'
+      - '*.h'
+      - 'audio/**'
+      - 'librustyirc/**'
+      - 'rustyscript/**'
       - 'librustyui/**'
       - '.github/workflows/macos-rustyui.yml'
   workflow_dispatch:
@@ -14,6 +28,9 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: macos-rustyaxe-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   ui:
     runs-on: macos-15
@@ -28,6 +45,10 @@ jobs:
           export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix)/lib/pkgconfig"
           gmake build/librustyaxe.1.dylib WITH_UI=false WITH_GTK=false WITH_PULSE=false WITH_ALSA=false WITH_HTTP_CURL=false
           gmake -C rustyscript all
+          gmake -C librustyirc all
+          gmake macos-coreaudio-smoke CC=clang
+          otool -L build/irc/librustyirc.1.dylib
+          otool -L build/audio/librustyaxe-coreaudio.so
       - name: Link RustyUI core and GTK3 renderer
         env:
           CC: clang
@@ -37,3 +58,5 @@ jobs:
           gmake -C librustyui/gtk all
           otool -L build/ui/librustyui.1.dylib
           otool -L build/ui-gtk/librustyui-gtk.1.dylib
+      - name: Run RustyScript behavior tests
+        run: gmake -C rustyscript test

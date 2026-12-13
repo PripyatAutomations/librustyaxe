@@ -1,14 +1,5 @@
 name: macOS RustyScript dylib smoke
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'rustyscript/**'
-      - '.github/workflows/macos-rustyscript.yml'
-  pull_request:
-    paths:
-      - 'rustyscript/**'
-      - '.github/workflows/macos-rustyscript.yml'
   workflow_dispatch:
 
 permissions:

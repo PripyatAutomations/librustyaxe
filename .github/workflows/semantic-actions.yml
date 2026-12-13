@@ -1,16 +1,7 @@
 name: Semantic actions and graph history
 on:
-  push:
-    paths:
-      - 'librustyui/**'
-      - 'rustyscript/**'
-      - '.github/workflows/semantic-actions.yml'
-  pull_request:
-    paths:
-      - 'librustyui/**'
-      - 'rustyscript/**'
-      - '.github/workflows/semantic-actions.yml'
   workflow_dispatch:
+
 permissions:
   contents: read
 

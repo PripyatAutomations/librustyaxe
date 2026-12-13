@@ -1,18 +1,5 @@
 name: macOS CoreAudio module smoke
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'audio/module.coreaudio.c'
-      - 'GNUmakefile'
-      - 'audio.host.h'
-      - '.github/workflows/macos-coreaudio.yml'
-  pull_request:
-    paths:
-      - 'audio/module.coreaudio.c'
-      - 'GNUmakefile'
-      - 'audio.host.h'
-      - '.github/workflows/macos-coreaudio.yml'
   workflow_dispatch:
 
 permissions:

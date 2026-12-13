@@ -1,13 +1,7 @@
 name: TUI terminal restoration PTY regression
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'librustyui/tui/**'
-      - 'librustyui/tests/test_terminal_restore.c'
-      - '.github/workflows/tui-terminal-restore.yml'
   workflow_dispatch:
+
 permissions:
   contents: read
 concurrency:

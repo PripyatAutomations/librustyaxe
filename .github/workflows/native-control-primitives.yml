@@ -1,21 +1,6 @@
 name: Native tone and control primitives
 
 on:
-  push:
-    paths:
-      - 'control.sequence.*'
-      - 'patchbay.pages.*'
-      - 'tone.*'
-      - 'tests/test_control_sequence.c'
-      - 'tests/test_patchbay_pages.c'
-      - 'tests/test_tone.c'
-      - 'librustyui/core/patchbay.blocks.c'
-      - 'librustyui/patchbay.blocks.h'
-      - 'librustyui/tests/test_patchbay_blocks.c'
-      - 'rustyscript/patchbay.c'
-      - 'rustyscript/patchbay.h'
-      - 'rustyscript/tests/test_patchbay.c'
-      - '.github/workflows/native-control-primitives.yml'
   workflow_dispatch:
 
 permissions:

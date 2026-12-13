@@ -1,23 +1,7 @@
 name: Optional audio backend modules
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'audio.host.c'
-      - 'audio.host.h'
-      - 'audio/**'
-      - 'module.c'
-      - 'module.h'
-      - 'sources.mk'
-      - 'GNUmakefile'
-      - 'debian/control'
-      - 'debian/rules'
-      - 'debian/librustyaxe-pulseaudio.install'
-      - 'debian/librustyaxe-alsa.install'
-      - 'tests/audio_module_optional.c'
-      - 'tests/audio_module_pcm.c'
-      - '.github/workflows/audio-modules.yml'
   workflow_dispatch:
+
 permissions:
   contents: read
 

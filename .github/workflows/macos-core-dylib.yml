@@ -1,20 +1,5 @@
 name: macOS RustyAxe core dylib probe
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'GNUmakefile'
-      - '*.c'
-      - '*.h'
-      - 'sources.mk'
-      - '.github/workflows/macos-core-dylib.yml'
-  pull_request:
-    paths:
-      - 'GNUmakefile'
-      - '*.c'
-      - '*.h'
-      - 'sources.mk'
-      - '.github/workflows/macos-core-dylib.yml'
   workflow_dispatch:
 
 permissions:

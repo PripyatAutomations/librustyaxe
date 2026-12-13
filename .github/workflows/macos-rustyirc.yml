@@ -1,14 +1,5 @@
 name: macOS RustyIRC native dylib
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'librustyirc/**'
-      - '.github/workflows/macos-rustyirc.yml'
-  pull_request:
-    paths:
-      - 'librustyirc/**'
-      - '.github/workflows/macos-rustyirc.yml'
   workflow_dispatch:
 
 permissions:

@@ -1,13 +1,7 @@
 name: RustyScript
 on:
-  push:
-    paths:
-      - 'rustyscript/**'
-      - '.github/workflows/rustyscript.yml'
-  pull_request:
-    paths:
-      - 'rustyscript/**'
-      - '.github/workflows/rustyscript.yml'
+  workflow_dispatch:
+
 permissions:
   contents: read
 

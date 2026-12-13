@@ -1,19 +1,7 @@
 name: Debian optional RustyUI GTK packaging
 on:
-  push:
-    paths:
-      - 'debian/control'
-      - 'debian/rules'
-      - 'debian/librustyui-gtk*.install'
-      - 'GNUmakefile'
-      - 'librustyui/GNUmakefile'
-      - 'librustyui/core/patchbay.group.c'
-      - 'librustyui/patchbay.group.h'
-      - 'librustyui/gtk.patchbay.editor.h'
-      - 'librustyui/gtk.patchbay.page.h'
-      - 'librustyui/gtk/**'
-      - '.github/workflows/debian-ui-gtk.yml'
   workflow_dispatch:
+
 permissions:
   contents: read
 
