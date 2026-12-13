@@ -103,6 +103,136 @@ static void terminal_stub(cairo_t *cr,rrui_wire_point_t p,rrui_wire_direction_t 
    cairo_line_to(cr,p.x-dx[d]*length,p.y-dy[d]*length);
    cairo_stroke(cr);
 }
+
+/* Electrical separation at crossings: route around prior nets only when
+ * the detour is modest, otherwise interrupt the newer wire at a crossing.
+ * Unrelated net IDs never make a junction. */
+static double schematic_wire_length(const rrui_wire_route_t *route) {
+   double total=0.;
+   for (unsigned i=1;i<route->count;i++)
+      total+=fabs(route->p[i].x-route->p[i-1].x)+fabs(route->p[i].y-route->p[i-1].y);
+   return total;
+}
+static unsigned schematic_wire_crossings(const rrui_wire_route_t *route,
+      const rrui_wire_route_t *other) {
+   unsigned hits=0;
+   for (unsigned i=1;i<route->count;i++) {
+      rrui_wire_point_t a=route->p[i-1],b=route->p[i];
+      for (unsigned j=1;j<other->count;j++) {
+         rrui_wire_point_t c=other->p[j-1],d=other->p[j];
+         bool ah=fabs(a.y-b.y)<.01,bh=fabs(c.y-d.y)<.01;
+         bool av=fabs(a.x-b.x)<.01,bv=fabs(c.x-d.x)<.01;
+         if (ah && bv && c.x>fmin(a.x,b.x)+3. && c.x<fmax(a.x,b.x)-3. &&
+             a.y>fmin(c.y,d.y)+3. && a.y<fmax(c.y,d.y)-3.) hits++;
+         else if (av && bh && a.x>fmin(c.x,d.x)+3. && a.x<fmax(c.x,d.x)-3. &&
+                  c.y>fmin(a.y,b.y)+3. && c.y<fmax(a.y,b.y)-3.) hits++;
+         else if (ah && bh && fabs(a.y-c.y)<5. &&
+                  fmin(fmax(a.x,b.x),fmax(c.x,d.x))>
+                  fmax(fmin(a.x,b.x),fmin(c.x,d.x))+3.) hits+=2;
+         else if (av && bv && fabs(a.x-c.x)<5. &&
+                  fmin(fmax(a.y,b.y),fmax(c.y,d.y))>
+                  fmax(fmin(a.y,b.y),fmin(c.y,d.y))+3.) hits+=2;
+      }
+   }
+   return hits;
+}
+static bool schematic_same_net(const rrui_schematic_edge_t *a,
+                               const rrui_schematic_edge_t *b) {
+   return a->net_id && b->net_id && *a->net_id && !strcmp(a->net_id,b->net_id);
+}
+static unsigned schematic_crossing_count(const rrui_wire_route_t *route,
+      const rrui_wire_route_t *prior,const rrui_schematic_edge_t *edges,unsigned index) {
+   unsigned hits=0;
+   for (unsigned j=0;j<index;j++) {
+      if (schematic_same_net(&edges[index],&edges[j])) continue;
+      hits+=schematic_wire_crossings(route,&prior[j]);
+   }
+   return hits;
+}
+static rrui_wire_route_t schematic_full_route(rrui_wire_point_t a,
+      rrui_wire_route_t middle,rrui_wire_point_t b) {
+   rrui_wire_route_t result={0};
+   result.p[result.count++]=a;
+   for (unsigned j=0;j<middle.count && result.count<RRUI_WIRE_MAX_POINTS-1;j++) {
+      if (fabs(result.p[result.count-1].x-middle.p[j].x)>.01 ||
+          fabs(result.p[result.count-1].y-middle.p[j].y)>.01)
+         result.p[result.count++]=middle.p[j];
+   }
+   if (result.count<RRUI_WIRE_MAX_POINTS) result.p[result.count++]=b;
+   else result.count=0;
+   return result;
+}
+static double schematic_caption_width(cairo_t *cr,const char *caption) {
+   if (!caption || !*caption) return 0.;
+   PangoLayout *layout=pango_cairo_create_layout(cr);
+   pango_layout_set_text(layout,caption,-1);
+   PangoFontDescription *font=pango_font_description_from_string("Sans 9");
+   pango_layout_set_font_description(layout,font);
+   int width=0;
+   pango_layout_get_pixel_size(layout,&width,NULL);
+   pango_font_description_free(font);
+   g_object_unref(layout);
+   return (double)width;
+}
+static double schematic_stub_length(cairo_t *cr,const rrui_schematic_node_t *node,
+                                    unsigned socket,rrui_wire_direction_t dir) {
+   for (size_t j=0;j<node->socket_count;j++) {
+      if (node->sockets[j].socket_id!=socket) continue;
+      double width=schematic_caption_width(cr,node->sockets[j].label);
+      return (dir==RRUI_WIRE_WEST||dir==RRUI_WIRE_EAST)?
+         MAX(24.,width+22.):MAX(24.,width>90.?40.:28.);
+   }
+   return 24.;
+}
+/* Gap the newer wire around each perpendicular crossing of a different
+ * net. Existing wires are drawn continuously; no dot means no junction. */
+static void schematic_wire_with_gaps(cairo_t *cr,const rrui_wire_route_t *route,
+      const rrui_wire_route_t *prior,const rrui_schematic_edge_t *edges,unsigned index) {
+   for (unsigned i=1;i<route->count;i++) {
+      rrui_wire_point_t a=route->p[i-1],b=route->p[i];
+      bool horizontal=fabs(a.y-b.y)<.01,vertical=fabs(a.x-b.x)<.01;
+      double length=hypot(b.x-a.x,b.y-a.y);
+      if (length<.01) continue;
+      double gaps[64];unsigned ngaps=0;
+      for (unsigned j=0;j<index && ngaps<64;j++) {
+         if (schematic_same_net(&edges[index],&edges[j])) continue;
+         for (unsigned k=1;k<prior[j].count && ngaps<64;k++) {
+            rrui_wire_point_t c=prior[j].p[k-1],d=prior[j].p[k];
+            double at=-1.;
+            if (horizontal && fabs(c.x-d.x)<.01 &&
+                c.x>fmin(a.x,b.x)+7. && c.x<fmax(a.x,b.x)-7. &&
+                a.y>fmin(c.y,d.y)+3. && a.y<fmax(c.y,d.y)-3.)
+               at=fabs(c.x-a.x);
+            else if (vertical && fabs(c.y-d.y)<.01 &&
+                     c.y>fmin(a.y,b.y)+7. && c.y<fmax(a.y,b.y)-7. &&
+                     a.x>fmin(c.x,d.x)+3. && a.x<fmax(c.x,d.x)-3.)
+               at=fabs(c.y-a.y);
+            if (at>=7. && at<length-7.) gaps[ngaps++]=at;
+         }
+      }
+      for (unsigned x=1;x<ngaps;x++) {
+         double key=gaps[x];unsigned y=x;
+         while (y && gaps[y-1]>key) { gaps[y]=gaps[y-1];y--; }
+         gaps[y]=key;
+      }
+      double cursor=0.;
+      for (unsigned k=0;k<ngaps;k++) {
+         if (gaps[k]-5.<=cursor) {
+            cursor=MAX(cursor,gaps[k]+5.);
+            continue;
+         }
+         cairo_move_to(cr,a.x+(b.x-a.x)*cursor/length,a.y+(b.y-a.y)*cursor/length);
+         cairo_line_to(cr,a.x+(b.x-a.x)*(gaps[k]-5.)/length,
+                          a.y+(b.y-a.y)*(gaps[k]-5.)/length);
+         cursor=gaps[k]+5.;
+      }
+      if (cursor<length) {
+         cairo_move_to(cr,a.x+(b.x-a.x)*cursor/length,a.y+(b.y-a.y)*cursor/length);
+         cairo_line_to(cr,b.x,b.y);
+      }
+   }
+   cairo_stroke(cr);
+}
 void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
     size_t count,const rrui_schematic_edge_t *edges,size_t edge_count,bool monochrome) {
    if (!cr || !nodes || (edge_count && !edges) || count>512) return;
@@ -114,6 +244,7 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
       rrui_shape_bounds_t b=nodes[i].bounds;
       boxes[i]=(rrui_wire_obstacle_t){b.x-4.,b.y-4.,b.x+b.w+4.,b.y+b.h+4.};
    }
+   rrui_wire_route_t *routes=g_new0(rrui_wire_route_t,edge_count);
    for (size_t i=0;i<edge_count;i++) {
       const rrui_schematic_edge_t *e=&edges[i];
       if (e->source>=count || e->target>=count) continue;
@@ -121,31 +252,71 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
       rrui_wire_direction_t sd,td;
       if (!rrui_schematic_terminal(&nodes[e->source],e->source_socket,&a,&sd) ||
           !rrui_schematic_terminal(&nodes[e->target],e->target_socket,&b,&td)) continue;
-      /* Start and end outside the clearance rectangles. The tiny
-       * external leads are drawn explicitly; the maze includes all bodies. */
       const int dx[]={1,0,-1,0},dy[]={0,1,0,-1};
-      rrui_wire_point_t start={a.x+5.*dx[sd],a.y+5.*dy[sd]};
-      rrui_wire_point_t end={b.x+5.*dx[td],b.y+5.*dy[td]};
-      rrui_wire_route_t route=rrui_wire_maze(start,sd,end,td,boxes,count,6.,20.,-100000.,-100000.,12000);
+      double al=schematic_stub_length(cr,&nodes[e->source],e->source_socket,sd);
+      double bl=schematic_stub_length(cr,&nodes[e->target],e->target_socket,td);
+      rrui_wire_point_t start={a.x+al*dx[sd],a.y+al*dy[sd]};
+      rrui_wire_point_t end={b.x+bl*dx[td],b.y+bl*dy[td]};
+      /* The label-bearing lead cannot pass through another block. Shorten
+       * only if necessary, then let the maze route around it. */
+      for (int n=0;n<5 && !rrui_wire_segment_clear(a,start,boxes,count);n++) {
+         al=MAX(6.,al*.65);
+         start=(rrui_wire_point_t){a.x+al*dx[sd],a.y+al*dy[sd]};
+      }
+      for (int n=0;n<5 && !rrui_wire_segment_clear(b,end,boxes,count);n++) {
+         bl=MAX(6.,bl*.65);
+         end=(rrui_wire_point_t){b.x+bl*dx[td],b.y+bl*dy[td]};
+      }
+      rrui_wire_route_t middle=rrui_wire_maze(start,sd,end,td,
+         boxes,count,6.,20.,-100000.,-100000.,12000);
+      if (!middle.count) {
+         char label[32];g_snprintf(label,sizeof(label),"W%zu",i+1);
+         cairo_set_source_rgb(cr,.12,.12,.12);
+         text_at(cr,label,start.x+10.*dx[sd],start.y+10.*dy[sd],true);
+         text_at(cr,label,end.x+10.*dx[td],end.y+10.*dy[td],true);
+         continue;
+      }
+      rrui_wire_route_t original=schematic_full_route(a,middle,b);
+      if (!original.count) continue;
+      routes[i]=original;
+      if (i && schematic_crossing_count(&original,routes,edges,i)) {
+         /* Previously used wires are soft obstacles, not mandatory walls.
+          * Accept the cleaner maze only if it is at most 30% longer and
+          * under 100 drawing units of additional distance. */
+         rrui_wire_obstacle_t *avoids=g_new(rrui_wire_obstacle_t,512);
+         unsigned n=0;
+         for (unsigned k=0;k<count;k++) avoids[n++]=boxes[k];
+         for (unsigned j=0;j<i && n<510;j++) {
+            if (schematic_same_net(e,&edges[j])) continue;
+            for (unsigned k=1;k<routes[j].count && n<510;k++) {
+               rrui_wire_point_t x=routes[j].p[k-1],y=routes[j].p[k];
+               if (fabs(x.x-y.x)<.01 || fabs(x.y-y.y)<.01)
+                  avoids[n++]=(rrui_wire_obstacle_t){
+                     fmin(x.x,y.x)-4.,fmin(x.y,y.y)-4.,
+                     fmax(x.x,y.x)+4.,fmax(x.y,y.y)+4.};
+            }
+         }
+         if (n>count) {
+            rrui_wire_route_t candidate=rrui_wire_maze(start,sd,end,td,
+               avoids,n,6.,20.,-100000.,-100000.,12000);
+            if (candidate.count) {
+               rrui_wire_route_t cleaned=schematic_full_route(a,candidate,b);
+               double oldlen=schematic_wire_length(&original);
+               if (cleaned.count && schematic_wire_length(&cleaned)<=oldlen*1.30+1. &&
+                   schematic_wire_length(&cleaned)<=oldlen+100. &&
+                   schematic_crossing_count(&cleaned,routes,edges,i)<
+                   schematic_crossing_count(&original,routes,edges,i))
+                  routes[i]=cleaned;
+            }
+         }
+         g_free(avoids);
+      }
       cairo_set_source_rgb(cr,monochrome?.12:.13,monochrome?.12:.42,monochrome?.12:.30);
       const double dashed[]={5.,4.};
       cairo_set_dash(cr,e->inactive?dashed:NULL,e->inactive?2:0,0.);
-      if (route.count) {
-         cairo_move_to(cr,a.x,a.y);
-         for (unsigned j=0;j<route.count;j++) {
-            cairo_line_to(cr,route.p[j].x,route.p[j].y);
-         }
-         cairo_line_to(cr,b.x,b.y);
-         cairo_stroke(cr);
-      } else {
-         /* Never draw a misleading through-body path on a schematic.
-          * Matching edge references show an unresolved graphical route. */
-         char label[32];
-         g_snprintf(label,sizeof(label),"W%zu",i+1);
-         text_at(cr,label,start.x+10.*dx[sd],start.y+10.*dy[sd],true);
-         text_at(cr,label,end.x+10.*dx[td],end.y+10.*dy[td],true);
-      }
+      schematic_wire_with_gaps(cr,&routes[i],routes,edges,i);
    }
+   g_free(routes);
    g_free(boxes);
    cairo_set_dash(cr,NULL,0,0.);
    /* Fanout junctions are meaningful only for the SAME net and same
