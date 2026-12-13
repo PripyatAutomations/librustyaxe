@@ -151,6 +151,11 @@ typedef struct {
    /* Runtime observation, never a routing/edit permission. Zero means that
     * the host has no observation; do not imply readiness from a saved wire. */
    guint8 runtime_led; /* 0 unknown, 1 ready, 2 opening, 3 failed, 4 idle/off */
+   /* Header icon to the left of the block name: 0 unknown, 1 healthy
+    * green check, 2 degraded/undesirable conversion yellow !,
+    * 3 failed/excessive latency red !, 4 inactive neutral.
+    * Hosts classify telemetry; the renderer never guesses PCM health. */
+   guint8 health_icon;
    const rrui_schematic_spec_t *schematic; /* Borrowed symbol/pin metadata; optional. */
 } rr_gtk_graph_node_t;
 typedef enum { RR_GTK_GRAPH_PIN_DEFAULT, RR_GTK_GRAPH_PIN_LEFT, RR_GTK_GRAPH_PIN_RIGHT } rr_gtk_graph_pin_t;
