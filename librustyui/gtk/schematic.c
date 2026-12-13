@@ -376,9 +376,23 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
          cairo_fill(cr);
       }
       if (e->net_label && *e->net_label) {
-         cairo_set_source_rgb(cr,.12,.12,.12);
-         text_at(cr,e->net_label,p.x+16.*dx[direction],
-                 p.y+16.*dy[direction]-10.,true);
+         /* Do not print the output socket's caption a second time beside
+          * its own stub. Extra net names go beyond the label-bearing lead. */
+         bool duplicated=false;
+         const rrui_schematic_node_t *source=&nodes[e->source];
+         for (size_t j=0;j<source->socket_count;j++) {
+            if (source->sockets[j].socket_id==e->source_socket &&
+                !g_strcmp0(source->sockets[j].label,e->net_label)) {
+               duplicated=true;
+               break;
+            }
+         }
+         if (!duplicated) {
+            double stub=schematic_stub_length(cr,source,e->source_socket,direction);
+            cairo_set_source_rgb(cr,.12,.12,.12);
+            text_at(cr,e->net_label,p.x+(stub+20.)*dx[direction],
+                    p.y+(stub+20.)*dy[direction]-10.,true);
+         }
       }
    }
    for (size_t i=0;i<count;i++) {
