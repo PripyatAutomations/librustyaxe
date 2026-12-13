@@ -507,6 +507,22 @@ static inline void rrui_schematic_viewer_zoom_set(rrui_schematic_viewer_t *v,dou
 static inline void rrui_schematic_viewer_zoom_changed(GtkRange *range,gpointer user) {
    rrui_schematic_viewer_zoom_set(user,gtk_range_get_value(range));
 }
+/* Keep the shared zoom slider in sync with Ctrl+wheel and context-menu zoom. */
+static inline gboolean rrui_schematic_viewer_zoom_sync(GtkWidget *canvas,
+                                                       cairo_t *cr,gpointer user) {
+   (void)cr;
+   rrui_schematic_viewer_t *v=user;
+   rrui_gtk_patch_editor_t *e=rrui_gtk_patch_editor_get(canvas);
+   if (v->zoom_slider && e &&
+       fabs(gtk_range_get_value(GTK_RANGE(v->zoom_slider))-e->view.zoom)>.005) {
+      g_signal_handlers_block_by_func(v->zoom_slider,
+          G_CALLBACK(rrui_schematic_viewer_zoom_changed),v);
+      gtk_range_set_value(GTK_RANGE(v->zoom_slider),e->view.zoom);
+      g_signal_handlers_unblock_by_func(v->zoom_slider,
+          G_CALLBACK(rrui_schematic_viewer_zoom_changed),v);
+   }
+   return FALSE;
+}
 static inline void rrui_schematic_viewer_zoom_step(GtkButton *button,gpointer direction) {
    rrui_schematic_viewer_t *v=g_object_get_data(G_OBJECT(button),"rrui-schematic-viewer");
    if (!v || !v->canvas) return;
@@ -906,6 +922,8 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_widget_from_snapshot(
       G_CALLBACK(rrui_schematic_viewer_zoom_reset),
       G_CALLBACK(rrui_schematic_viewer_zoom_changed),v);
    v->zoom_slider=zoom.slider;
+   g_signal_connect_after(v->canvas,"draw",
+      G_CALLBACK(rrui_schematic_viewer_zoom_sync),v);
    g_object_set_data(G_OBJECT(zoom.zoom_out),"rrui-schematic-viewer",v);
    g_object_set_data(G_OBJECT(zoom.zoom_in),"rrui-schematic-viewer",v);
    gtk_box_pack_start(GTK_BOX(footer),zoom.bar,FALSE,FALSE,0);

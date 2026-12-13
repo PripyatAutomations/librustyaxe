@@ -150,6 +150,12 @@ int main(void) {
    assert(!strcmp(ref->peer_id,"source"));
    cairo_surface_t *recording=rrui_schematic_viewer_record(viewer);
    assert(cairo_surface_status(recording)==CAIRO_STATUS_SUCCESS);
+   /* Clipboard and file export use the identical vector renderer. */
+   GString *svg=g_string_new(NULL);
+   assert(rrui_schematic_viewer_svg(viewer,NULL,svg)==CAIRO_STATUS_SUCCESS);
+   assert(strstr(svg->str,"<svg")!=NULL);
+   assert(strstr(svg->str,"Documentation snapshot")!=NULL);
+   g_string_free(svg,TRUE);
    rrui_schematic_viewer_free(viewer);
    GHashTable *settings=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
    rrui_schematic_storage_t adapter={.get=storage_get,.set=storage_set,.user=settings};
