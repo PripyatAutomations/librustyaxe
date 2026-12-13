@@ -275,6 +275,12 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
          bl=MAX(6.,bl*.65);
          end=(rrui_wire_point_t){b.x+bl*dx[td],b.y+bl*dy[td]};
       }
+      if (!schematic_lead_clear(a,start,boxes,count,e->source) ||
+          !schematic_lead_clear(b,end,boxes,count,e->target)) {
+         /* No direct stub fits between these blocks; never route through
+          * a neighboring symbol just to draw a misleading connection. */
+         continue;
+      }
       rrui_wire_route_t middle=rrui_wire_maze(start,sd,end,td,
          boxes,count,6.,20.,-100000.,-100000.,12000);
       if (!middle.count) {
