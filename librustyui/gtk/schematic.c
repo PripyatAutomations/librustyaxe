@@ -77,12 +77,23 @@ static void text_at(cairo_t *cr,const char *text,double x,double y,bool center) 
 /* Stop the lead at the actual symbol outline, not an imaginary rectangle.
  * The path is rebuilt in an isolated Cairo context so stroke sampling
  * cannot consume the renderer's current path. */
-static double terminal_length(const rrui_schematic_spec_t *spec,rrui_shape_bounds_t body,
+static double terminal_length(const rrui_schematic_node_t *node,rrui_shape_bounds_t body,
     rrui_wire_point_t p,rrui_wire_direction_t d) {
    cairo_surface_t *surface=cairo_recording_surface_create(CAIRO_CONTENT_ALPHA,NULL);
    cairo_t *cr=cairo_create(surface);
-   if (!rrui_schematic_spec_path(spec,body,false,schematic_path,cr))
+   cairo_new_path(cr);
+   cairo_save(cr);
+   if (node->quarter_turns%4) {
+      rrui_shape_bounds_t bounds=node->bounds;
+      cairo_translate(cr,bounds.x+bounds.w*.5,bounds.y+bounds.h*.5);
+      cairo_scale(cr,bounds.w,bounds.h);
+      cairo_rotate(cr,(node->quarter_turns%4)*G_PI/2.);
+      cairo_scale(cr,1./bounds.w,1./bounds.h);
+      cairo_translate(cr,-bounds.x-bounds.w*.5,-bounds.y-bounds.h*.5);
+   }
+   if (!rrui_schematic_spec_path(node->spec,body,false,schematic_path,cr))
       rrui_schematic_symbol_path("builtin:box",body,false,schematic_path,cr);
+   cairo_restore(cr);
    cairo_set_line_width(cr,1.4);
    const int dx[]={1,0,-1,0},dy[]={0,1,0,-1};
    double limit=(d==RRUI_WIRE_EAST||d==RRUI_WIRE_WEST)?body.w+20.:body.h+20.;
@@ -414,7 +425,7 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
          rrui_wire_point_t p;
          rrui_wire_direction_t d;
          if (!rrui_schematic_terminal(n,n->sockets[j].socket_id,&p,&d)) continue;
-         terminal_stub(cr,p,d,n->quarter_turns%4 ? 10. : terminal_length(n->spec,body,p,d));
+         terminal_stub(cr,p,d,terminal_length(n,body,p,d));
          const char *label=n->sockets[j].label;
          if (label && *label) {
             /* Fit the complete caption along the outgoing straight lead,
