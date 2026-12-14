@@ -1022,10 +1022,8 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_widget_from_snapshot(
  * toolbar and zoom/status strips. Keep this viewer's action handlers and
  * canvas intact, but never render a second top/bottom toolbar. The host
  * forwards its Copy/Export actions to the active viewer instance. */
-static inline GtkWidget *rrui_gtk_schematic_viewer_embedded_from_snapshot(
-    rrui_schematic_viewer_t *v,bool snap) {
-   GtkWidget *box=rrui_gtk_schematic_viewer_widget_from_snapshot(v,snap);
-   if (!box) return NULL;
+static inline void rrui_schematic_viewer_embed_existing(GtkWidget *box) {
+   if (!box) return;
    GList *children=gtk_container_get_children(GTK_CONTAINER(box));
    if (g_list_length(children)>=3) {
       GtkWidget *top=GTK_WIDGET(children->data);
@@ -1036,6 +1034,11 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_embedded_from_snapshot(
       gtk_widget_hide(footer);
    }
    g_list_free(children);
+}
+static inline GtkWidget *rrui_gtk_schematic_viewer_embedded_from_snapshot(
+    rrui_schematic_viewer_t *v,bool snap) {
+   GtkWidget *box=rrui_gtk_schematic_viewer_widget_from_snapshot(v,snap);
+   rrui_schematic_viewer_embed_existing(box);
    return box;
 }
 static inline GtkWidget *rrui_gtk_schematic_viewer_widget_new(const char *scope,
