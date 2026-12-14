@@ -670,6 +670,9 @@ static inline bool rrui_schematic_viewer_update_if_same(rrui_schematic_viewer_t 
       if (!a || !b) continue;
       if (expected>=v->edge_count) return false;
       rrui_schematic_edge_t *edge=&v->edges[expected++];
+      /* Live topology changes may invalidate an earlier projection's
+       * endpoint indices. Rebuild rather than dereferencing stale nodes. */
+      if (edge->source>=v->count || edge->target>=v->count) return false;
       if (strcmp(v->nodes[edge->source].id,ids[e->from]) ||
           strcmp(v->nodes[edge->target].id,ids[e->to]) ||
           edge->source_socket!=a || edge->target_socket!=b) return false;
