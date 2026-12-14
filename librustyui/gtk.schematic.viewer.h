@@ -623,6 +623,9 @@ static inline bool rrui_schematic_viewer_update_if_same(rrui_schematic_viewer_t 
    for (size_t i=0;i<count;i++) {
       const rr_gtk_graph_node_t *src=&nodes[i];
       if (src->hidden || src->ports_only || !ids[i] || !*ids[i]) continue;
+      /* A malformed plugin descriptor must not drive an unbounded socket
+       * walk during a live schematic refresh. Rebuild safely instead. */
+      if (src->port_count>64) return false;
       if (visible>=v->count || strcmp(v->nodes[visible].id,ids[i])) return false;
       rrui_schematic_node_t *dst=&v->nodes[visible++];
       size_t ports=src->ports&&src->port_count?src->port_count:4;
@@ -667,6 +670,9 @@ static inline bool rrui_schematic_viewer_update_if_same(rrui_schematic_viewer_t 
       if (!a || !b) continue;
       if (expected>=v->edge_count) return false;
       rrui_schematic_edge_t *edge=&v->edges[expected++];
+      /* Live topology changes may invalidate an earlier projection's
+       * endpoint indices. Rebuild rather than dereferencing stale nodes. */
+      if (edge->source>=v->count || edge->target>=v->count) return false;
       if (strcmp(v->nodes[edge->source].id,ids[e->from]) ||
           strcmp(v->nodes[edge->target].id,ids[e->to]) ||
           edge->source_socket!=a || edge->target_socket!=b) return false;
@@ -794,6 +800,7 @@ static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
       map[i]=SIZE_MAX;
       const rr_gtk_graph_node_t *n=&nodes[i];
       if (n->hidden || n->ports_only || !ids[i] || !*ids[i]) continue;
+      if (n->port_count>64) continue; /* Skip corrupt socket inventories. */
       size_t k=v->count++;
       map[i]=k;
       rrui_schematic_node_t *d=&v->nodes[k];
@@ -802,7 +809,8 @@ static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
          v->specs[k].symbol_ref=g_strdup(n->schematic->symbol_ref &&
             *n->schematic->symbol_ref?n->schematic->symbol_ref:
             rrui_schematic_viewer_symbol(n->shape));
-         if (n->schematic->pins && n->schematic->pin_count) {
+         if (n->schematic->pins && n->schematic->pin_count &&
+             n->schematic->pin_count<=512) {
             v->specs[k].pin_count=n->schematic->pin_count;
             v->specs[k].pins=g_memdup2(n->schematic->pins,
                n->schematic->pin_count*sizeof(*n->schematic->pins));
@@ -1011,6 +1019,29 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_widget_from_snapshot(
    g_object_unref(css);
    g_object_set_data_full(G_OBJECT(box),"rrui-schematic-viewer",v,rrui_schematic_viewer_free);
    gtk_widget_show_all(box);
+   return box;
+}
+/* When embedded in the host Routing tab, that tab already provides the
+ * toolbar and zoom/status strips. Keep this viewer's action handlers and
+ * canvas intact, but never render a second top/bottom toolbar. The host
+ * forwards its Copy/Export actions to the active viewer instance. */
+static inline void rrui_schematic_viewer_embed_existing(GtkWidget *box) {
+   if (!box) return;
+   GList *children=gtk_container_get_children(GTK_CONTAINER(box));
+   if (g_list_length(children)>=3) {
+      GtkWidget *top=GTK_WIDGET(children->data);
+      GtkWidget *footer=GTK_WIDGET(g_list_last(children)->data);
+      gtk_widget_set_no_show_all(top,TRUE);
+      gtk_widget_set_no_show_all(footer,TRUE);
+      gtk_widget_hide(top);
+      gtk_widget_hide(footer);
+   }
+   g_list_free(children);
+}
+static inline GtkWidget *rrui_gtk_schematic_viewer_embedded_from_snapshot(
+    rrui_schematic_viewer_t *v,bool snap) {
+   GtkWidget *box=rrui_gtk_schematic_viewer_widget_from_snapshot(v,snap);
+   rrui_schematic_viewer_embed_existing(box);
    return box;
 }
 static inline GtkWidget *rrui_gtk_schematic_viewer_widget_new(const char *scope,

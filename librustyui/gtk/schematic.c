@@ -25,6 +25,7 @@ bool rrui_schematic_terminal(const rrui_schematic_node_t *n,unsigned id,
       if (!rrui_schematic_pin_resolve(n->spec,id,s->direction,ordinal,count,&anchor)) {
          return false;
       }
+      if ((unsigned)anchor.side>3 || !isfinite(anchor.offset)) return false;
       rrui_pin_t pin={.side=anchor.side,.offset=anchor.offset};
       double x,y;
       if (!rrui_shape_pin_position(RRUI_SHAPE_RECT,n->bounds,&pin,&x,&y)) {
@@ -172,13 +173,25 @@ static rrui_wire_route_t schematic_full_route(rrui_wire_point_t a,
       rrui_wire_route_t middle,rrui_wire_point_t b) {
    rrui_wire_route_t result={0};
    result.p[result.count++]=a;
-   for (unsigned j=0;j<middle.count && result.count<RRUI_WIRE_MAX_POINTS-1;j++) {
-      if (fabs(result.p[result.count-1].x-middle.p[j].x)>.01 ||
-          fabs(result.p[result.count-1].y-middle.p[j].y)>.01)
-         result.p[result.count++]=middle.p[j];
+   for (unsigned j=0;j<middle.count;j++) {
+      const rrui_wire_point_t p=middle.p[j];
+      const rrui_wire_point_t last=result.p[result.count-1];
+      if (!isfinite(p.x) || !isfinite(p.y)) return (rrui_wire_route_t){0};
+      if (fabs(last.x-p.x)<.01 && fabs(last.y-p.y)<.01) continue;
+      /* A shortened, capacity-truncated route previously joined its last
+       * maze vertex straight to the destination, producing diagonal
+       * strokes through block connectors. Never truncate a route. */
+      if (result.count>=RRUI_WIRE_MAX_POINTS-1 ||
+          (fabs(last.x-p.x)>.01 && fabs(last.y-p.y)>.01))
+         return (rrui_wire_route_t){0};
+      result.p[result.count++]=p;
    }
-   if (result.count<RRUI_WIRE_MAX_POINTS) result.p[result.count++]=b;
-   else result.count=0;
+   const rrui_wire_point_t last=result.p[result.count-1];
+   if (fabs(last.x-b.x)<.01 && fabs(last.y-b.y)<.01) return result;
+   if (result.count>=RRUI_WIRE_MAX_POINTS ||
+       (fabs(last.x-b.x)>.01 && fabs(last.y-b.y)>.01))
+      return (rrui_wire_route_t){0};
+   result.p[result.count++]=b;
    return result;
 }
 static double schematic_caption_width(cairo_t *cr,const char *caption) {
@@ -306,7 +319,15 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
          continue;
       }
       rrui_wire_route_t original=schematic_full_route(a,middle,b);
-      if (!original.count) continue;
+      if (!original.count) {
+         /* Unroutable orthogonal leads are explicit off-body references,
+          * not invented diagonal connections through other symbols. */
+         char label[32];g_snprintf(label,sizeof(label),"W%zu",i+1);
+         cairo_set_source_rgb(cr,.12,.12,.12);
+         text_at(cr,label,a.x+10.*dx[sd],a.y+10.*dy[sd],true);
+         text_at(cr,label,b.x+10.*dx[td],b.y+10.*dy[td],true);
+         continue;
+      }
       routes[i]=original;
       if (i && schematic_crossing_count(&original,routes,edges,i)) {
          /* Previously used wires are soft obstacles, not mandatory walls.
@@ -332,8 +353,8 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
                rrui_wire_route_t cleaned=schematic_full_route(a,candidate,b);
                double oldlen=schematic_wire_length(&original);
                if (cleaned.count && cleaned.count<=original.count+4 && cleaned.count<=12 &&
-                   schematic_wire_length(&cleaned)<=oldlen*1.30+1. &&
-                   schematic_wire_length(&cleaned)<=oldlen+100. &&
+                   schematic_wire_length(&cleaned)<=oldlen*1.60+1. &&
+                   schematic_wire_length(&cleaned)<=oldlen+160. &&
                    schematic_crossing_count(&cleaned,routes,edges,i)<
                    schematic_crossing_count(&original,routes,edges,i))
                   routes[i]=cleaned;
