@@ -1062,6 +1062,22 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_widget_new(const char *scope,
    }
    return rrui_gtk_schematic_viewer_widget_from_snapshot(v,snap,false);
 }
+/* Embedded construction skips the standalone toolbar and footer entirely. */
+static inline GtkWidget *rrui_gtk_schematic_viewer_widget_new_embedded(const char *scope,
+    const rr_gtk_graph_node_t *nodes,const char *const *ids,size_t count,
+    const rr_gtk_graph_edge_t *edges,size_t edge_count,bool snap,
+    rrui_schematic_load_fn load,rrui_schematic_save_fn save,
+    rrui_schematic_rotation_load_fn load_rotation,
+    rrui_schematic_rotation_save_fn save_rotation,void *user) {
+   if (!nodes || !ids || !count || count>512 || (edge_count&&!edges)) return NULL;
+   rrui_schematic_viewer_t *v=g_new0(rrui_schematic_viewer_t,1);
+   v->scope=g_strdup(scope);v->save=save;v->save_rotation=save_rotation;v->user=user;
+   if (!rrui_schematic_viewer_refresh(v,nodes,ids,count,edges,edge_count,load,load_rotation)) {
+      rrui_schematic_viewer_free(v);
+      return NULL;
+   }
+   return rrui_gtk_schematic_viewer_widget_from_snapshot(v,snap,true);
+}
 static inline GtkWidget *rrui_gtk_schematic_viewer_window_from_widget(
     GtkWindow *parent,GtkWidget *box) {
    if (!box) return NULL;
