@@ -975,7 +975,7 @@ void rr_gtk_graph_named_port_draw(cairo_t *cr, double x, double y, rr_gtk_graph_
    }
    /* Reuse the same faceplate, label lanes and chevrons as graph nodes.
     * Translate the logical utility socket to the caller's exact endpoint. */
-   const double px = RR_GTK_GRAPH_NODE_W * (output ? .91 : .09);
+   const double px = output ? RR_GTK_GRAPH_NODE_W : 0.;
    rr_gtk_graph_port_t port = {.name = name, .signal = signal, .output = output, .x = px, .y = RR_GTK_GRAPH_PORT_Y(55), .disabled = FALSE};
    graph_port_tab(cr, &port, x - px, y - port.y);
 }
