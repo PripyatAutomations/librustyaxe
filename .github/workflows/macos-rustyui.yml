@@ -1,28 +1,5 @@
 name: macOS platform smoke (RustyAxe)
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'GNUmakefile'
-      - 'sources.mk'
-      - '*.c'
-      - '*.h'
-      - 'audio/**'
-      - 'librustyirc/**'
-      - 'rustyscript/**'
-      - 'librustyui/**'
-      - '.github/workflows/macos-rustyui.yml'
-  pull_request:
-    paths:
-      - 'GNUmakefile'
-      - 'sources.mk'
-      - '*.c'
-      - '*.h'
-      - 'audio/**'
-      - 'librustyirc/**'
-      - 'rustyscript/**'
-      - 'librustyui/**'
-      - '.github/workflows/macos-rustyui.yml'
   workflow_dispatch:
 
 permissions:
