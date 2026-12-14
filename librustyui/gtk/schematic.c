@@ -54,6 +54,10 @@ static void schematic_path(const rrui_path_command_t *p,void *user) {
       case RRUI_PATH_LINE: cairo_line_to(cr,p->x1,p->y1); break;
       case RRUI_PATH_CUBIC: cairo_curve_to(cr,p->x1,p->y1,p->x2,p->y2,p->x3,p->y3); break;
       case RRUI_PATH_ARC:
+         /* Cairo joins an arc to the current path point unless we begin
+          * a new subpath. That implicit join drew stray diagonal strokes
+          * (\\ and /) across schematic symbol connectors. */
+         cairo_new_sub_path(cr);
          cairo_save(cr);
          cairo_translate(cr,p->x1,p->y1);
          cairo_scale(cr,p->x2,p->y2);
