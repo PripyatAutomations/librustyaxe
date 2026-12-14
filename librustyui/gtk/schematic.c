@@ -179,8 +179,8 @@ static rrui_wire_route_t schematic_full_route(rrui_wire_point_t a,
       if (!isfinite(p.x) || !isfinite(p.y)) return (rrui_wire_route_t){0};
       if (fabs(last.x-p.x)<.01 && fabs(last.y-p.y)<.01) continue;
       /* A shortened, capacity-truncated route previously joined its last
-       * maze vertex straight to the destination, producing stray / and \\
-       * diagonals through block connectors. Never truncate a route. */
+       * maze vertex straight to the destination, producing diagonal
+       * strokes through block connectors. Never truncate a route. */
       if (result.count>=RRUI_WIRE_MAX_POINTS-1 ||
           (fabs(last.x-p.x)>.01 && fabs(last.y-p.y)>.01))
          return (rrui_wire_route_t){0};
