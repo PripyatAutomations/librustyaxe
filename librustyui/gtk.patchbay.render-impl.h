@@ -785,29 +785,49 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
       caption = state_caption;
    }
    if (p->unbound) {
-      /* A neutral and usable spare, not a misleading fixed-direction
-       * chevron or a disabled hit target. */
+      /* An unassigned trunk circuit is a *connectable* neutral socket,
+       * not a disabled one or a fixed-direction input/output. Use an
+       * amber outlined row, a double ring, and a bright SPARE label so
+       * it remains easy to find without implying a signal type. */
       cairo_save(cr);
-      cairo_set_source_rgba(cr, .52, .56, .61, .9);
-      cairo_set_line_width(cr, 1.6);
-      /* cairo_arc() implicitly connects to the previous current point.
-       * A caption can leave that point near the top-left of a trunk,
-       * causing a spurious diagonal line into the SPARE jack. */
-      cairo_new_sub_path(cr);
-      cairo_arc(cr, ox + p->x, oy + p->y, 6., 0., 2. * G_PI);
-      cairo_stroke(cr);
+      const double cx = ox + p->x, cy = oy + p->y;
       if (face && face->trunk_rows) {
-         /* Unassigned trunk jacks are neutral, but still edge-mounted.
-          * Keep their identifying caption just inside that edge. */
+         const double x = ox + 5.;
+         const double y = cy - RRUI_TRUNK_ROW_HEIGHT * .5 + 3.;
+         const double w = RR_GTK_GRAPH_NODE_W - 10.;
+         const double h = RRUI_TRUNK_ROW_HEIGHT - 6.;
+         cairo_rectangle(cr, x, y, w, h);
+         cairo_set_source_rgba(cr, .96, .67, .17, .16);
+         cairo_fill_preserve(cr);
+         const double dashes[] = {4., 3.};
+         cairo_set_dash(cr, dashes, 2, 0.);
+         cairo_set_line_width(cr, 1.4);
+         cairo_set_source_rgba(cr, 1., .76, .31, .85);
+         cairo_stroke(cr);
+         cairo_set_dash(cr, NULL, 0, 0);
          cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-         cairo_set_font_size(cr, 8.);
+         cairo_set_font_size(cr, 10.);
          cairo_text_extents_t ext;
          cairo_text_extents(cr, "SPARE", &ext);
-         cairo_move_to(cr, ox + (p->x < RR_GTK_GRAPH_NODE_W * .5 ?
-                                p->x + 13. : p->x - 13. - ext.width),
-                       oy + p->y + 3.);
+         cairo_set_source_rgba(cr, 1., .87, .57, 1.);
+         cairo_move_to(cr, p->x < RR_GTK_GRAPH_NODE_W * .5 ?
+                       cx + 17. : cx - 17. - ext.width, cy + 3.5);
          cairo_show_text(cr, "SPARE");
       }
+      /* Always use an empty ring: direction/type are assigned only after
+       * connection. A small center dot improves recognition at low zoom. */
+      cairo_new_sub_path(cr);
+      cairo_arc(cr, cx, cy, 7.5, 0., 2. * G_PI);
+      cairo_set_source_rgba(cr, .07, .09, .12, .95);
+      cairo_fill_preserve(cr);
+      cairo_set_source_rgba(cr, 1., .78, .34, 1.);
+      cairo_set_line_width(cr, 2.1);
+      cairo_stroke(cr);
+      cairo_new_sub_path(cr);
+      cairo_arc(cr, cx, cy, 3., 0., 2. * G_PI);
+      cairo_set_source_rgba(cr, 1., .87, .60, .95);
+      cairo_set_line_width(cr, 1.2);
+      cairo_stroke(cr);
       cairo_restore(cr);
       return;
    }
