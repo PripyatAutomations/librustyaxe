@@ -158,6 +158,17 @@ int main(void) {
    assert(svg->len>200);
    assert(strstr(svg->str,"</svg>")!=NULL);
    g_string_free(svg,TRUE);
+   /* Corrupt plugin port counts must never trigger out-of-bounds reads or
+    * unbounded allocations when the live graph is refreshed. */
+   rrui_schematic_viewer_free(viewer);
+   viewer=g_new0(rrui_schematic_viewer_t,1);
+   viewer->scope=g_strdup("test/bad-ports");
+   rr_gtk_graph_node_t malformed={.x=20.,.y=30.,.title="Bad plugin",
+      .ports=source_ports,.port_count=65};
+   const char *invalid_ids[]={"bad-plugin"};
+   assert(rrui_schematic_viewer_refresh(viewer,&malformed,invalid_ids,1,
+      NULL,0,NULL,NULL));
+   assert(viewer->count==0 && viewer->edge_count==0);
    rrui_schematic_viewer_free(viewer);
    GHashTable *settings=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
    rrui_schematic_storage_t adapter={.get=storage_get,.set=storage_set,.user=settings};
