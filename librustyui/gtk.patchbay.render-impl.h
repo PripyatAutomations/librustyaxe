@@ -1823,16 +1823,21 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       /* Halo pass only: the normal signal-colored centerline is painted
        * immediately afterwards, restoring the original cable colors.
        * Alpha remains translucent so neighboring wires show through. */
-      if (inactive) {
-         /* Keep remembered topology visible but unmistakably not live. */
+      if (graph_highlight_paint) {
+         /* The highlight is an overlay on selected topology, including
+          * dormant or deleted endpoints. Keep the saved cable dashed
+          * while making its orange selection halo equally visible. */
+         if (inactive) {
+            const double inactive_dashes[] = {8., 6.};
+            cairo_set_dash(cr, inactive_dashes, 2, 0.);
+         } else {
+            cairo_set_dash(cr, NULL, 0, 0);
+         }
+         cairo_set_source_rgba(cr, 1., .52, .08, .78);
+      } else if (inactive) {
          const double inactive_dashes[] = {8., 6.};
          cairo_set_dash(cr, inactive_dashes, 2, 0.);
-         cairo_set_source_rgba(cr, 1., .32, .36, graph_highlight_paint ? .28 : .60);
-      } else if (graph_highlight_paint) {
-         cairo_set_dash(cr, NULL, 0, 0);
-         /* Amber/orange silhouette remains visually distinct from blue,
-          * magenta, violet, green and red signal-type cable cores. */
-         cairo_set_source_rgba(cr, 1., .52, .08, .68);
+         cairo_set_source_rgba(cr, 1., .32, .36, .60);
       }
       cairo_set_line_width(cr, graph_highlight_paint ? 8. : 2.);
       if (ap) {
@@ -2508,15 +2513,16 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                graph_node_caption(cr, title, caption_x, caption_y, n->x);
             }
             graph_health_icon(cr, n);
-            if (n->stale || n->runtime_led == 4) {
-               /* Status is part of the faceplate, not a replacement for
-                * the saved block name or editable description. */
+            if (n->deleted || n->stale || n->runtime_led == 4) {
+               /* Absent saved topology is DELETED, while an existing
+                * stopped/idle runtime block is merely INACTIVE. */
+               const char *status = n->deleted ? "DELETED" : "INACTIVE";
                cairo_save(cr);
                cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
                cairo_set_font_size(cr, 10.);
                cairo_set_source_rgb(cr, .99, .25, .27);
-               cairo_move_to(cr, n->x + RR_GTK_GRAPH_NODE_W - 69., n->y + 24.);
-               cairo_show_text(cr, "INACTIVE");
+               cairo_move_to(cr, n->x + RR_GTK_GRAPH_NODE_W - (n->deleted ? 65. : 69.), n->y + 24.);
+               cairo_show_text(cr, status);
                cairo_restore(cr);
             }
             cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
