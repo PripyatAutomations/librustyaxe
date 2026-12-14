@@ -2304,10 +2304,10 @@ static void graph_draw_block_shadows(cairo_t *cr, const rr_gtk_graph_node_t *nod
       cairo_save(cr);
       cairo_translate(cr, graph_block_shadow_offset, graph_block_shadow_offset);
       graph_node_body_path(cr, n);
-      cairo_set_source_rgba(cr, 0., 0., 0., .18);
-      cairo_set_line_width(cr, MAX(.5, 2. * halo));
+      cairo_set_source_rgba(cr, 0., 0., 0., .075);
+      cairo_set_line_width(cr, MAX(.5, 1.5 * halo));
       cairo_stroke_preserve(cr);
-      cairo_set_source_rgba(cr, 0., 0., 0., .32);
+      cairo_set_source_rgba(cr, 0., 0., 0., .13);
       cairo_fill(cr);
       cairo_restore(cr);
    }
@@ -2616,7 +2616,20 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                cairo_set_font_size(cr, 9);
                /* Explicit pins use the middle of the block. Keep the description
                 * below those labels rather than painting over real connections. */
-               graph_node_caption(cr, n->detail, n->x + 10, n->y + ((n->ports && n->port_count) ? 88. : 52.), n->x);
+               gboolean has_mute = FALSE;
+               for (guint p = 0; n->ports && p < n->port_count && p < 64; p++) {
+                  const rr_gtk_graph_port_t *port = &n->ports[p];
+                  if (!port->output && port->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
+                      port->name && !g_ascii_strcasecmp(port->name, "MUTE")) {
+                     has_mute = TRUE;
+                     break;
+                  }
+               }
+               /* Status/format text goes BELOW MUTE and its other input
+                * strips, never behind the colored control faceplate. */
+               const double detail_y = has_mute ? node_h - 18. :
+                                       (n->ports && n->port_count) ? 88. : 52.;
+               graph_node_caption(cr, n->detail, n->x + 10., n->y + detail_y, n->x);
             }
 
             /* Runtime health now uses the left-hand check/alert glyph.
