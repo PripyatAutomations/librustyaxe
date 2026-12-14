@@ -206,11 +206,23 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
    /* A physical multichannel card may expose up to eight playback lanes.
     * Grow its face to fit the final socket row; the normal stereo blocks
     * remain 152px high. Drawing, picking and wire endpoints share this. */
+   gboolean mute_input = FALSE;
+   double lowest_input = 0.;
    for (guint i = 0; node && node->ports && i < node->port_count && i < 64; i++) {
-      const double y = node->ports[i].y;
+      const rr_gtk_graph_port_t *port = &node->ports[i];
+      const double y = port->y;
       if (y > 0. && y < 2048. && y + 23. > height)
          height = y + 23.;
+      if (!port->output && y > 0. && y < 2048.)
+         lowest_input = MAX(lowest_input, y);
+      if (!port->output && port->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
+          port->name && !g_ascii_strcasecmp(port->name, "MUTE"))
+         mute_input = TRUE;
    }
+   /* MUTE-bearing sources need a clear header, control row and bottom
+    * metadata lane. The same height is used for hits, wires and drawing. */
+   if (mute_input)
+      height = MAX(height, MAX((double)RR_GTK_GRAPH_NODE_H, lowest_input + 52.));
    /* Height must agree between drawing, hit testing and wire geometry. */
    if (rr_gtk_graph_rackbay_style())
       height = ceil(height / RRUI_GTK_RACK_UNIT_H) * RRUI_GTK_RACK_UNIT_H;
