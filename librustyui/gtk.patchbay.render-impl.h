@@ -765,7 +765,8 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    /* AUDIO is a signal type, never a stereo cable. Preserve the actual
     * descriptor name (L IN/R IN, PCM RX, etc.) for scripting and tooltips;
     * each visible cable carries exactly one mono channel. */
-   const char *caption = p->signal == RR_GTK_GRAPH_SIGNAL_AUDIO ? "AUDIO" :
+   const char *caption = p->signal == RR_GTK_GRAPH_SIGNAL_AUDIO ?
+      (p->output ? "AUDIO OUT" : "AUDIO IN") :
       !strcmp(p->name, "NOTCH ACTIVE") ? "ACTIVE" : p->name;
    char state_caption[96];
    if (p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN && p->show_boolean_state) {
@@ -2245,7 +2246,7 @@ static void graph_pin_backing(cairo_t *cr, double x, double y, rrui_patch_signal
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
       cairo_set_font_size(cr, 9.);
       cairo_set_source_rgba(cr, .98, .99, 1., .94);
-      const char *name = "AUDIO";
+      const char *name = output ? "AUDIO OUT" : "AUDIO IN";
       cairo_move_to(cr, output ? x - w + 9. : x + 23., y + 11.);
       cairo_show_text(cr, name);
    }
