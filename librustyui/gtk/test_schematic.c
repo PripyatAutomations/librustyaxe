@@ -191,6 +191,32 @@ int main(void) {
    assert(!rrui_schematic_storage_load("server/one/page1","gain",&x,&y,&adapter));
    assert(near(x,123.75) && near(y,987.5));
    g_free(bad);
+   /* Embedding owns no second toolbar or footer; the host draws both.
+    * Run the GTK assertion under Xvfb or when a display is available. */
+   if (gtk_init_check(NULL,NULL)) {
+      rr_gtk_graph_node_t ui_nodes[] = {
+         {.x=20.,.y=30.,.title="Source"},
+         {.x=300.,.y=30.,.title="Sink"}
+      };
+      const char *ui_ids[]={"source","sink"};
+      GtkWidget *embedded=rrui_gtk_schematic_viewer_widget_new_embedded(
+         "test/embedded",ui_nodes,ui_ids,2,NULL,0,false,
+         NULL,NULL,NULL,NULL,NULL);
+      assert(embedded!=NULL);
+      gtk_widget_show_all(embedded);
+      GList *children=gtk_container_get_children(GTK_CONTAINER(embedded));
+      assert(g_list_length(children)==1); /* canvas only */
+      g_list_free(children);
+      gtk_widget_destroy(embedded);
+      GtkWidget *standalone=rrui_gtk_schematic_viewer_widget_new(
+         "test/standalone",ui_nodes,ui_ids,2,NULL,0,false,
+         NULL,NULL,NULL,NULL,NULL);
+      assert(standalone!=NULL);
+      children=gtk_container_get_children(GTK_CONTAINER(standalone));
+      assert(g_list_length(children)==3); /* toolbar, canvas, footer */
+      g_list_free(children);
+      gtk_widget_destroy(standalone);
+   }
    g_hash_table_unref(settings);
    puts("RustyUI schematic geometry and storage: PASS");
    return 0;
