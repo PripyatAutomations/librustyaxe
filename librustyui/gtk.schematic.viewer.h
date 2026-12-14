@@ -922,10 +922,11 @@ static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
 /* A fully copied, ready-to-render snapshot can safely be turned into
  * GTK widgets from an idle callback, outside another canvas's draw event. */
 static inline GtkWidget *rrui_gtk_schematic_viewer_widget_from_snapshot(
-    rrui_schematic_viewer_t *v,bool snap) {
+    rrui_schematic_viewer_t *v,bool snap,bool embedded) {
    if (!v) return NULL;
    unsigned omitted=v->omitted;
    GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
+   if (!embedded) {
    GtkWidget *bar=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
    gtk_box_pack_start(GTK_BOX(box),bar,FALSE,FALSE,4);
    GtkWidget *settings=gtk_menu_button_new();
@@ -975,6 +976,7 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_widget_from_snapshot(
    GtkWidget *export_button=gtk_button_new_with_label("Export SVG");
    g_signal_connect(export_button,"clicked",G_CALLBACK(rrui_schematic_viewer_export),v);
    gtk_box_pack_start(GTK_BOX(bar),export_button,FALSE,FALSE,4);
+   }
    rrui_gtk_patch_backend_t api={.nodes=rrui_schematic_viewer_nodes,.draw=rrui_schematic_viewer_draw,
       .hit=rrui_schematic_viewer_hit,.move_group=rrui_schematic_viewer_move_group,
       .view_changed=rrui_schematic_viewer_mode,.layout_begin=rrui_schematic_viewer_layout_begin,
@@ -993,6 +995,8 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_widget_from_snapshot(
    }
    rrui_gtk_patch_editor_resize(editor,w,h);
    gtk_box_pack_start(GTK_BOX(box),v->canvas,TRUE,TRUE,0);
+   /* Embedded views inherit the host's status and zoom strip. */
+   if (!embedded) {
    /* Status belongs in the same bottom strip as the shared zoom controls. */
    GtkWidget *footer=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,4);
    char *note=g_strdup_printf("Documentation snapshot · layout only · %u unresolved connections omitted",omitted);
@@ -1013,6 +1017,7 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_widget_from_snapshot(
    g_object_set_data(G_OBJECT(zoom.zoom_in),"rrui-schematic-viewer",v);
    gtk_box_pack_start(GTK_BOX(footer),zoom.bar,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(box),footer,FALSE,FALSE,0);
+   }
    GtkCssProvider *css=gtk_css_provider_new();
    gtk_css_provider_load_from_data(css,"drawingarea { background-color: #f5f4ec; }",-1,NULL);
    gtk_style_context_add_provider(gtk_widget_get_style_context(v->canvas),GTK_STYLE_PROVIDER(css),GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
@@ -1040,9 +1045,7 @@ static inline void rrui_schematic_viewer_embed_existing(GtkWidget *box) {
 }
 static inline GtkWidget *rrui_gtk_schematic_viewer_embedded_from_snapshot(
     rrui_schematic_viewer_t *v,bool snap) {
-   GtkWidget *box=rrui_gtk_schematic_viewer_widget_from_snapshot(v,snap);
-   rrui_schematic_viewer_embed_existing(box);
-   return box;
+   return rrui_gtk_schematic_viewer_widget_from_snapshot(v,snap,true);
 }
 static inline GtkWidget *rrui_gtk_schematic_viewer_widget_new(const char *scope,
     const rr_gtk_graph_node_t *nodes,const char *const *ids,size_t count,
@@ -1057,7 +1060,7 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_widget_new(const char *scope,
       rrui_schematic_viewer_free(v);
       return NULL;
    }
-   return rrui_gtk_schematic_viewer_widget_from_snapshot(v,snap);
+   return rrui_gtk_schematic_viewer_widget_from_snapshot(v,snap,false);
 }
 static inline GtkWidget *rrui_gtk_schematic_viewer_window_from_widget(
     GtkWindow *parent,GtkWidget *box) {
@@ -1078,7 +1081,7 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_window_from_widget(
 static inline GtkWidget *rrui_gtk_schematic_viewer_window_from_snapshot(
     GtkWindow *parent,rrui_schematic_viewer_t *v,bool snap) {
    return rrui_gtk_schematic_viewer_window_from_widget(parent,
-      rrui_gtk_schematic_viewer_widget_from_snapshot(v,snap));
+      rrui_gtk_schematic_viewer_widget_from_snapshot(v,snap,false));
 }
 /* The floating window is just a thin container for the embeddable viewer.
  * Keeping the snapshot lifetime on the child allows in-tab presentations
