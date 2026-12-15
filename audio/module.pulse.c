@@ -820,6 +820,98 @@ static bool pulse_virtual_request(const char *module, const char *arguments, uin
    pa_mainloop_free(loop);
    return success;
 }
+/* Reconcile named RustyRig endpoints left behind by a previous instance.
+ * Pulse modules outlive their creating process, so an in-process module ID
+ * cache alone cannot prevent repeated vrig/dsp exports after a crash.
+ * Only consider exact RustyRig endpoint names, never unrelated modules. */
+typedef struct {
+   const char *module;
+   const char *arguments;
+   char endpoint[128];
+   uint32_t ids[128];
+   bool compatible[128];
+   unsigned count;
+   bool done;
+} virtual_scan_t;
+static bool virtual_arg_value(const char *args, const char *key, char *out, size_t length) {
+   size_t keylen = strlen(key);
+   if (!args) return false;
+   const char *p = args;
+   while (*p) {
+      while (*p == ' ' || *p == '\t') p++;
+      if (!strncmp(p, key, keylen) && p[keylen] == '=') {
+         p += keylen + 1;
+         size_t n = strcspn(p, " \t");
+         if (!n || n >= length) return false;
+         memcpy(out, p, n);
+         out[n] = 0;
+         return true;
+      }
+      p += strcspn(p, " \t");
+   }
+   return false;
+}
+static void virtual_scan_cb(pa_context *ctx, const pa_module_info *info, int eol, void *user) {
+   (void)ctx;
+   virtual_scan_t *s = user;
+   if (eol) {
+      s->done = true;
+      return;
+   }
+   if (!info || !info->name || strcmp(info->name, s->module) || s->count == 128) return;
+   char name[128];
+   const char *key = !strcmp(s->module, "module-remap-source") ? "source_name" : "sink_name";
+   if (!virtual_arg_value(info->argument, key, name, sizeof(name)) || strcmp(name, s->endpoint)) return;
+   s->ids[s->count] = info->index;
+   s->compatible[s->count] = info->argument && !strcmp(info->argument, s->arguments);
+   s->count++;
+}
+static bool pulse_reconcile_virtual(const char *module, const char *args, uint32_t *index, bool *found) {
+   const char *key = !strcmp(module, "module-remap-source") ? "source_name" : "sink_name";
+   virtual_scan_t scan = {.module = module, .arguments = args};
+   *found = false;
+   if (!virtual_arg_value(args, key, scan.endpoint, sizeof(scan.endpoint))) return false;
+   if (strncmp(scan.endpoint, "rrclient-vrig", 13) &&
+       strncmp(scan.endpoint, "rrserver-dsp", 12)) return true;
+   pa_mainloop *loop = pa_mainloop_new();
+   if (!loop) return false;
+   pa_context *ctx = pa_context_new(pa_mainloop_get_api(loop), "RustyRig virtual endpoint reconciliation");
+   bool ok = false;
+   if (ctx && pulse_connected(loop, ctx)) {
+      pa_operation *op = pa_context_get_module_info_list(ctx, virtual_scan_cb, &scan);
+      if (op) {
+         pa_operation_unref(op);
+         long long until = milliseconds() + 2000;
+         while (!scan.done && milliseconds() < until) {
+            if (pa_mainloop_iterate(loop, 0, NULL) < 0 ||
+                pa_context_get_state(ctx) != PA_CONTEXT_READY) break;
+            usleep(10000);
+         }
+         ok = scan.done;
+      }
+   }
+   if (ctx) {
+      pa_context_disconnect(ctx);
+      pa_context_unref(ctx);
+   }
+   pa_mainloop_free(loop);
+   if (!ok || scan.count == 128) return false;
+   int keep = -1;
+   for (unsigned i = 0; i < scan.count; i++)
+      if (scan.compatible[i]) { keep = (int)i; break; }
+   /* Reuse one matching endpoint and retire all other exact-name copies.
+    * If the format changed, retire every old module before recreating it. */
+   for (unsigned i = 0; i < scan.count; i++) {
+      if ((int)i == keep) continue;
+      uint32_t old = scan.ids[i];
+      if (!pulse_virtual_request(NULL, NULL, &old, true)) return false;
+   }
+   if (keep >= 0) {
+      *index = scan.ids[keep];
+      *found = true;
+   }
+   return true;
+}
 static bool pulse_load_virtual(const char *module, const char *args, uint32_t *index) {
    if (!module || !*module || !index) {
       return false;
@@ -829,7 +921,9 @@ static bool pulse_load_virtual(const char *module, const char *args, uint32_t *i
       return false;
    }
    *index = PA_INVALID_INDEX;
-   return pulse_virtual_request(module, args, index, false);
+   bool found = false;
+   if (!pulse_reconcile_virtual(module, args, index, &found)) return false;
+   return found || pulse_virtual_request(module, args, index, false);
 }
 static bool pulse_unload_virtual(uint32_t index) {
    if (index == PA_INVALID_INDEX) {
