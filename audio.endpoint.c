@@ -74,9 +74,13 @@ static gpointer endpoint_worker(gpointer userdata) {
                rr_endpoint_packet_t *packet = g_malloc(sizeof(*packet) + samples * sizeof(int16_t));
                long n = rr_audio_host_transfer(stream, packet->pcm, frames);
                if (n < 0) {
-                  g_atomic_int_set(&ep->failed, 1);
-                  Log(LOG_WARN, "audio.device", "Native %s capture '%s' transfer failed; reopening",
-                      ep->backend, *ep->device ? ep->device : "default");
+                  /* Closing an active capture intentionally interrupts the
+                   * blocking transfer. It is not a recoverable device loss. */
+                  if (!g_atomic_int_get(&ep->stopping)) {
+                     g_atomic_int_set(&ep->failed, 1);
+                     Log(LOG_WARN, "audio.device", "Native %s capture '%s' transfer failed; reopening",
+                         ep->backend, *ep->device ? ep->device : "default");
+                  }
                   g_free(packet);
                   break;
                }
@@ -107,9 +111,11 @@ static gpointer endpoint_worker(gpointer userdata) {
                }
                g_free(packet);
                if (failed) {
-                  g_atomic_int_set(&ep->failed, 1);
-                  Log(LOG_WARN, "audio.device", "Native %s playback '%s' transfer failed; reopening",
-                      ep->backend, *ep->device ? ep->device : "default");
+                  if (!g_atomic_int_get(&ep->stopping)) {
+                     g_atomic_int_set(&ep->failed, 1);
+                     Log(LOG_WARN, "audio.device", "Native %s playback '%s' transfer failed; reopening",
+                         ep->backend, *ep->device ? ep->device : "default");
+                  }
                   break;
                }
             }
