@@ -832,6 +832,7 @@ typedef struct {
    bool compatible[128];
    unsigned count;
    bool done;
+   bool failed;
 } virtual_scan_t;
 static bool virtual_arg_value(const char *args, const char *key, char *out, size_t length) {
    size_t keylen = strlen(key);
@@ -856,6 +857,7 @@ static void virtual_scan_cb(pa_context *ctx, const pa_module_info *info, int eol
    virtual_scan_t *s = user;
    if (eol) {
       s->done = true;
+      s->failed = eol < 0;
       return;
    }
    if (!info || !info->name || strcmp(info->name, s->module) || s->count == 128) return;
@@ -887,7 +889,7 @@ static bool pulse_reconcile_virtual(const char *module, const char *args, uint32
                 pa_context_get_state(ctx) != PA_CONTEXT_READY) break;
             usleep(10000);
          }
-         ok = scan.done;
+         ok = scan.done && !scan.failed;
       }
    }
    if (ctx) {
