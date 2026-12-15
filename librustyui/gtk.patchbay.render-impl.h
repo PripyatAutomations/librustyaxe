@@ -771,12 +771,17 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
     * keeping stable named socket IDs unchanged. */
    const char *caption = p->name;
    if (p->signal == RR_GTK_GRAPH_SIGNAL_AUDIO) {
-      if (!g_strcmp0(p->name, "MONO TAP")) caption = "TAP";
+      /* A mono PCM cable uses the LEFT (blue) signal class. Never replace
+       * named L/R, physical card, or other typed socket identities with
+       * generic AUDIO IN/OUT; only normalize truly generic audio labels. */
+      if (!g_strcmp0(p->name, "AUDIO") ||
+          !g_strcmp0(p->name, "AUDIO IN") ||
+          !g_strcmp0(p->name, "AUDIO OUT") ||
+          !g_strcmp0(p->name, "IN") ||
+          !g_strcmp0(p->name, "OUT"))
+         caption = p->output ? "MONO OUT" : "MONO IN";
+      else if (!g_strcmp0(p->name, "MONO TAP")) caption = "TAP";
       else if (!g_strcmp0(p->name, "MONITOR")) caption = "MON";
-      else if (!g_strcmp0(p->name, "L OUT") || !g_strcmp0(p->name, "R OUT") ||
-               !g_strcmp0(p->name, "L IN") || !g_strcmp0(p->name, "R IN"))
-         caption = p->name;
-      else caption = p->output ? "AUDIO OUT" : "AUDIO IN";
    } else if (!strcmp(p->name, "NOTCH ACTIVE")) caption = "ACTIVE";
    char state_caption[96];
    if (p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN && p->show_boolean_state) {
@@ -899,8 +904,7 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    cairo_set_font_size(cr, 8.);
    cairo_text_extents_t ext;
    cairo_text_extents(cr, caption, &ext);
-   /* Measure the visible AUDIO caption, not the hidden stable L/R label:
-    * small FL/RL/IN names must not produce a socket narrower than AUDIO. */
+   /* Measure the exact visible caption so L/R/mono labels fit their tabs. */
    /* Width, text lane and socket mating geometry live in librustyui.
     * Both Client Routing and SrvRouting use this single implementation. */
    const gboolean inset = p->x > 1. && p->x < RR_GTK_GRAPH_NODE_W - 1.;
