@@ -354,11 +354,11 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
                      fmin(x.x,y.x)-4.,fmin(x.y,y.y)-4.,
                      fmax(x.x,y.x)+4.,fmax(x.y,y.y)+4.};
                   const bool near_start =
-                     start.x>=occupied.x0-12. && start.x<=occupied.x1+12. &&
-                     start.y>=occupied.y0-12. && start.y<=occupied.y1+12.;
+                     start.x>=occupied.left-12. && start.x<=occupied.right+12. &&
+                     start.y>=occupied.top-12. && start.y<=occupied.bottom+12.;
                   const bool near_end =
-                     end.x>=occupied.x0-12. && end.x<=occupied.x1+12. &&
-                     end.y>=occupied.y0-12. && end.y<=occupied.y1+12.;
+                     end.x>=occupied.left-12. && end.x<=occupied.right+12. &&
+                     end.y>=occupied.top-12. && end.y<=occupied.bottom+12.;
                   if (!near_start && !near_end)
                      avoids[n++]=occupied;
                }
