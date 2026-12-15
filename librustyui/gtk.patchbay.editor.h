@@ -61,6 +61,20 @@ static inline gboolean rrui_gtk_patch_viewport_scroll(
    return FALSE;
 }
 
+/* Identical graph keyboard commands and default accelerator chords for
+ * every embedding host. Registration remains host-owned (local/remote
+ * shortcut scopes), while action vocabulary must not drift. */
+typedef struct {
+   const char *id, *label, *keys;
+   guint keyval, modifiers;
+} rrui_gtk_patch_hotkey_t;
+#define RRUI_GTK_PATCH_DEFAULT_HOTKEYS(prefix, title) \
+   {prefix ".select_all", title ": Select all", "_^A", GDK_KEY_a, GDK_CONTROL_MASK | GDK_SHIFT_MASK}, \
+   {prefix ".cancel", title ": Cancel selection", "Escape", GDK_KEY_Escape, 0}, \
+   {prefix ".undo", title ": Undo", "^Z", GDK_KEY_z, GDK_CONTROL_MASK}, \
+   {prefix ".redo", title ": Redo", "_^Z;^Y;_^Y", GDK_KEY_z, GDK_CONTROL_MASK | GDK_SHIFT_MASK}, \
+   {prefix ".delete", title ": Delete selection", "Delete;BackSpace", GDK_KEY_Delete, 0}
+
 typedef struct rrui_gtk_patch_editor rrui_gtk_patch_editor_t;
 typedef enum {
    RRUI_GTK_PATCH_ADD = 1,
