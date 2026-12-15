@@ -344,10 +344,24 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
             if (schematic_same_net(e,&edges[j])) continue;
             for (unsigned k=1;k<routes[j].count && n<510;k++) {
                rrui_wire_point_t x=routes[j].p[k-1],y=routes[j].p[k];
-               if (fabs(x.x-y.x)<.01 || fabs(x.y-y.y)<.01)
-                  avoids[n++]=(rrui_wire_obstacle_t){
+               if (fabs(x.x-y.x)<.01 || fabs(x.y-y.y)<.01) {
+                  /* Do not wall off the endpoint of the new route with
+                   * a prior net's lead. Otherwise the router cannot even
+                   * leave its own pin and falls back to the overlapping
+                   * original corridor. The crossing check still penalizes
+                   * any overlap left at these protected endpoints. */
+                  rrui_wire_obstacle_t occupied={
                      fmin(x.x,y.x)-4.,fmin(x.y,y.y)-4.,
                      fmax(x.x,y.x)+4.,fmax(x.y,y.y)+4.};
+                  const bool near_start =
+                     start.x>=occupied.x0-12. && start.x<=occupied.x1+12. &&
+                     start.y>=occupied.y0-12. && start.y<=occupied.y1+12.;
+                  const bool near_end =
+                     end.x>=occupied.x0-12. && end.x<=occupied.x1+12. &&
+                     end.y>=occupied.y0-12. && end.y<=occupied.y1+12.;
+                  if (!near_start && !near_end)
+                     avoids[n++]=occupied;
+               }
             }
          }
          if (n>count) {
