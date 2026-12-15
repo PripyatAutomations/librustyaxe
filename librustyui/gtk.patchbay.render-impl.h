@@ -952,7 +952,11 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    /* Larger, antialiased labels that actually use their colored sockets.
     * Full-height ports can wrap to two lines; crowded 19px utility rows
     * remain one line, so adjacent pins can never overlap. */
-   const gboolean wrap = h >= 30.;
+   /* Mono port names are short semantic socket IDs: always keep them on
+    * one line, even on tall tabs, instead of rendering MONO\\nOUT. */
+   const gboolean mono_caption = !g_strcmp0(caption, "MONO OUT") ||
+                                 !g_strcmp0(caption, "MONO IN");
+   const gboolean wrap = h >= 30. && !mono_caption;
    PangoFontDescription *font = pango_font_description_from_string("Sans Bold 10");
    pango_layout_set_font_description(layout, font);
    pango_layout_set_width(layout, (int)(tab.label_width * PANGO_SCALE));
