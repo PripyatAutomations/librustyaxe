@@ -48,7 +48,7 @@ static void tui_window_free_history(tui_window_t *w) {
 tui_window_t *tui_active_window(void) {
    if (tui_num_windows == 0) {
       // no windows exist, create a default one
-      Log(LOG_CRIT, "tui.window", "%s: creating default 'status' window", __FUNCTION__);
+      Log(LOG_DEBUG, "tui.window", "Creating initial status window");
       tui_window_t *tw = tui_window_create("status");
       tui_active_win = 0;
    }
