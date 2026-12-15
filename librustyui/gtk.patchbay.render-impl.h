@@ -2033,6 +2033,14 @@ static void graph_draw_wire_markers(cairo_t *cr, const rr_gtk_graph_node_t *node
          cairo_set_source_rgb(cr, .96, .20, .20);
       } else if (bypass) {
          cairo_set_source_rgb(cr, .96, .65, .27);
+      } else if (ap && ap->signal == RR_GTK_GRAPH_SIGNAL_AUDIO &&
+                 ap->name && (!strcmp(ap->name, "MONO OUT") ||
+                              !strcmp(ap->name, "AUDIO") ||
+                              !strcmp(ap->name, "AUDIO OUT"))) {
+         /* Mono wires are LEFT/blue, even when patched into the right
+          * ear of a stereo destination. The destination doesn't recolor
+          * the source's single mono signal as a right-channel stream. */
+         cairo_set_source_rgb(cr, .34, .78, .93);
       } else if (e->src_pin == RR_GTK_GRAPH_PIN_RIGHT || e->dst_pin == RR_GTK_GRAPH_PIN_RIGHT) {
          cairo_set_source_rgb(cr, .73, .48, 1.);
       } else {
