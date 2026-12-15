@@ -19,6 +19,48 @@
 #include <librustyui/gtk.patchbay.controls.h>
 #include <librustyui/gtk.patchbay.view.h>
 
+/* Bridge for hosts migrating from their original canvas implementation.
+ * RustyUI owns pointer input dispatch and anchoring; a backend only applies
+ * the requested viewport operation. This API is usable by external apps and
+ * does not depend on RustyRig config, transport or PCM graph types. */
+typedef struct {
+   void *user;
+   void (*pan)(double dx, double dy, void *user);
+   void (*zoom)(double factor, double pointer_x, double pointer_y, void *user);
+} rrui_gtk_patch_viewport_backend_t;
+
+/* Preserve the graph point under the cursor across a change in zoom. Hosts
+ * can pass any graph-to-widget origin (canvas offset or scroll adjustment).
+ * The result is the new offset in that same coordinate system. */
+static inline double rrui_gtk_patch_zoom_anchor(double pointer,
+                                                 double old_origin,
+                                                 double old_scale,
+                                                 double new_scale) {
+   if (!isfinite(old_scale) || old_scale <= 0. ||
+       !isfinite(new_scale) || new_scale <= 0.)
+      return old_origin;
+   return pointer - ((pointer - old_origin) / old_scale) * new_scale;
+}
+
+/* Common wheel semantics for every graph host: discrete wheel zooms,
+ * smooth touchpad pans, Shift horizontal pans, Ctrl forces zoom. */
+static inline gboolean rrui_gtk_patch_viewport_scroll(
+      const GdkEventScroll *event,
+      const rrui_gtk_patch_viewport_backend_t *backend) {
+   if (!event || !backend)
+      return FALSE;
+   rrui_gtk_patch_scroll_t action = rrui_gtk_patch_scroll_parse(event);
+   if (action.mode == RRUI_GTK_PATCH_SCROLL_PAN && backend->pan) {
+      backend->pan(action.dx, action.dy, backend->user);
+      return TRUE;
+   }
+   if (action.mode == RRUI_GTK_PATCH_SCROLL_ZOOM && backend->zoom) {
+      backend->zoom(action.factor, event->x, event->y, backend->user);
+      return TRUE;
+   }
+   return FALSE;
+}
+
 typedef struct rrui_gtk_patch_editor rrui_gtk_patch_editor_t;
 typedef enum {
    RRUI_GTK_PATCH_ADD = 1,
