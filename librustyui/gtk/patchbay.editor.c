@@ -57,15 +57,16 @@ gboolean rrui_gtk_patch_editor_scroll(GtkWidget *canvas,GdkEventScroll *event,
                                                      gpointer data) {
    (void)canvas;
    rrui_gtk_patch_editor_t *e=data;
-   double delta=event->direction==GDK_SCROLL_UP?-1.:
-                event->direction==GDK_SCROLL_DOWN?1.:
-                event->direction==GDK_SCROLL_LEFT?-1.:
-                event->direction==GDK_SCROLL_RIGHT?1.:event->delta_y;
-   if(event->state & GDK_CONTROL_MASK)
-      rrui_patch_zoom_at(&e->view,pow(1.12,-delta),event->x,event->y);
-   else rrui_patch_scroll(&e->view,
-      event->direction==GDK_SCROLL_SMOOTH?event->delta_x*48.:0.,
-      delta*48.);
+   if (!e || !event) return FALSE;
+   /* Native schematic, Rackbay and Patchbay now use the same gestures
+    * as client and server Routing: wheel zoom, smooth touchpad pan,
+    * Shift horizontal pan and Ctrl explicit zoom. */
+   const rrui_gtk_patch_scroll_t scroll=rrui_gtk_patch_scroll_parse(event);
+   if (scroll.mode==RRUI_GTK_PATCH_SCROLL_IGNORE) return FALSE;
+   if (scroll.mode==RRUI_GTK_PATCH_SCROLL_ZOOM)
+      rrui_patch_zoom_at(&e->view,scroll.factor,event->x,event->y);
+   else
+      rrui_patch_scroll(&e->view,scroll.dx*48.,scroll.dy*48.);
    rrui_gtk_patch_editor_redraw(e);
    return TRUE;
 }
