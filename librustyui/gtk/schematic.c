@@ -356,9 +356,9 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
             if (candidate.count) {
                rrui_wire_route_t cleaned=schematic_full_route(a,candidate,b);
                double oldlen=schematic_wire_length(&original);
-               if (cleaned.count && cleaned.count<=original.count+4 && cleaned.count<=12 &&
-                   schematic_wire_length(&cleaned)<=oldlen*1.60+1. &&
-                   schematic_wire_length(&cleaned)<=oldlen+160. &&
+               if (cleaned.count && cleaned.count<=RRUI_WIRE_MAX_POINTS &&
+                   schematic_wire_length(&cleaned)<=oldlen*3.0+60. &&
+                   schematic_wire_length(&cleaned)<=oldlen+480. &&
                    schematic_crossing_count(&cleaned,routes,edges,i)<
                    schematic_crossing_count(&original,routes,edges,i))
                   routes[i]=cleaned;
@@ -397,6 +397,7 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
       const int dx[]={1,0,-1,0},dy[]={0,1,0,-1};
       if (siblings>1) {
          cairo_set_source_rgb(cr,.12,.12,.12);
+         cairo_new_sub_path(cr);
          cairo_arc(cr,p.x+5.*dx[direction],p.y+5.*dy[direction],3.,0.,2.*G_PI);
          cairo_fill(cr);
       }
@@ -482,6 +483,8 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
                text_at(cr,label,p.x+13.,p.y+dy[d]*lead*.5,false);
          }
          /* Small hollow terminal marks; not electrical junctions. */
+         /* Keep the terminal circle separate from any prior caption path. */
+         cairo_new_sub_path(cr);
          cairo_arc(cr,p.x,p.y,1.8,0.,2.*G_PI);
          cairo_stroke(cr);
       }
