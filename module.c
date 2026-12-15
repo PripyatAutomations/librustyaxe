@@ -268,7 +268,9 @@ bool rr_load_module(const char *name) {
    if (mep) {
       mp->mod_events = mep;
    } else {
-      Log(LOG_WARN, "module", "rr_load_module: No exports found for module %s", mod_path);
+      /* Optional providers and frontend modules may register themselves
+       * during init without exporting event handlers. Not an error. */
+      Log(LOG_DEBUG, "module", "Module %s has no modexports event list (normal for self-registering providers)", name);
    }
 
    // Add to module's list
