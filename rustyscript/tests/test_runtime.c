@@ -754,7 +754,36 @@ static void switch_foreach(void) {
    rrs_vm_free(vm);
 }
 
+static void dictionary_iteration_native_api(void) {
+   rrs_value_t *d=rrs_dictionary();
+   rrs_value_t *a=rrs_integer(17),*b=rrs_string("radio");
+   assert(d && a && b);
+   assert(rrs_dict_put(d,"frequency",a));
+   assert(rrs_dict_put(d,"mode",b));
+   assert(rrs_dict_length(d)==2);
+   const char *name=NULL;
+   const rrs_value_t *value=NULL;
+   bool frequency=false,mode=false;
+   for(size_t i=0;i<rrs_dict_length(d);i++) {
+      assert(rrs_dict_entry(d,i,&name,&value));
+      if(!strcmp(name,"frequency")) {
+         assert(rrs_value_type(value)==RRS_INT && rrs_value_int(value)==17);
+         frequency=true;
+      } else if(!strcmp(name,"mode")) {
+         assert(rrs_value_type(value)==RRS_STRING &&
+                !strcmp(rrs_value_string(value),"radio"));
+         mode=true;
+      } else assert(0 && "unexpected dictionary key");
+   }
+   assert(frequency && mode);
+   assert(!rrs_dict_entry(d,2,&name,&value));
+   assert(!name && !value);
+   assert(!rrs_dict_entry(a,0,&name,&value));
+   assert(rrs_dict_length(a)==0);
+   rrs_value_free(a);rrs_value_free(b);rrs_value_free(d);
+}
 int main(void) {
+   dictionary_iteration_native_api();
    switch_foreach();
    elseif_chains();
    widget_value_and_methods();
