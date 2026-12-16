@@ -3,7 +3,6 @@
  */
 #define _POSIX_C_SOURCE 200809L
 #include "tcp.dial.h"
-#include <librustyaxe/config.h>
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -21,6 +20,7 @@
 #endif
 #include <stdbool.h>
 #include <stdio.h>
+#include <librustyaxe/config.h>
 #include <stdlib.h>
 #include <string.h>
 #ifndef _WIN32
