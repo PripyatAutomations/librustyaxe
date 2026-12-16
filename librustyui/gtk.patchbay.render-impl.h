@@ -2649,6 +2649,18 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                graph_node_caption(cr, n->detail, n->x + 10., n->y + detail_y, n->x);
             }
 
+            /* Standard PCM statistics are visible on every audio block,
+             * independent of its gain controls or DSP-specific status. */
+            if (n->pcm_stats) {
+               char stats[104];
+               g_snprintf(stats,sizeof(stats),
+                          "Q:%ums D:%" G_GUINT64_FORMAT " U:%" G_GUINT64_FORMAT,
+                          n->pcm_queue_ms,n->pcm_dropped_frames,n->pcm_underruns);
+               cairo_set_source_rgb(cr,.72,.80,.84);
+               cairo_set_font_size(cr,8.);
+               graph_node_caption(cr,stats,n->x+9.,n->y+node_h-8.,n->x);
+            }
+
             /* Runtime health now uses the left-hand check/alert glyph.
              * Do not draw a duplicate right-hand lamp. */
 
