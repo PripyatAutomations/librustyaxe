@@ -2653,9 +2653,12 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
              * independent of its gain controls or DSP-specific status. */
             if (n->pcm_stats) {
                char stats[104];
-               g_snprintf(stats,sizeof(stats),
-                          "Q:%ums D:%" G_GUINT64_FORMAT " U:%" G_GUINT64_FORMAT,
-                          n->pcm_queue_ms,n->pcm_dropped_frames,n->pcm_underruns);
+               if(n->pcm_stats_known)
+                  g_snprintf(stats,sizeof(stats),
+                             "Q:%ums D:%" G_GUINT64_FORMAT " U:%" G_GUINT64_FORMAT,
+                             n->pcm_queue_ms,n->pcm_dropped_frames,n->pcm_underruns);
+               else
+                  g_strlcpy(stats,"Q:-- D:-- U:--",sizeof(stats));
                cairo_set_source_rgb(cr,.72,.80,.84);
                cairo_set_font_size(cr,8.);
                graph_node_caption(cr,stats,n->x+9.,n->y+node_h-8.,n->x);
