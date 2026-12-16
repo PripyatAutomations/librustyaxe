@@ -2593,7 +2593,8 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                /* Six visible rows below the terminal strips, with each track's
                 * actual DSP state. IDLE slots retain recent pitch history. */
                cairo_save(cr);
-               cairo_rectangle(cr, n->x + 22., n->y + 132., RR_GTK_GRAPH_NODE_W - 44., 82.);
+               const double panel_y=rr_gtk_graph_status_panel_y(n);
+               cairo_rectangle(cr, n->x + 22., n->y + panel_y, RR_GTK_GRAPH_NODE_W - 44., 82.);
                cairo_clip(cr);
                cairo_set_source_rgba(cr, .02, .07, .11, .45);
                cairo_paint(cr);
@@ -2601,9 +2602,9 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                char status[96];
                g_snprintf(status, sizeof(status), "NOTCHES  %u / 6", n->notch_count);
                cairo_set_source_rgb(cr, .87, .92, .96);
-               graph_node_caption(cr, status, n->x + 31., n->y + 146., n->x);
+               graph_node_caption(cr, status, n->x + 31., n->y + panel_y + 14., n->x);
                for (guint i = 0; i < 6; i++) {
-                  const double y = n->y + 161. + i * 10.;
+                  const double y = n->y + panel_y + 29. + i * 10.;
                   const gboolean active = n->notch_tracks[i].active;
                   const guint mode = n->notch_tracks[i].mode;
                   const char *kind = mode == 1 ? "CW" : mode == 2 ? "CAR" : "--";
