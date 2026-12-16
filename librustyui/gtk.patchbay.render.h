@@ -187,6 +187,20 @@ static inline double rrui_gtk_rack_snap_y(double y, double origin) {
  * shared drawing, hit-test, auto-layout and shove bounding-box height. */
 #define RR_GTK_GRAPH_NODE_H 184
 #define RR_GTK_GRAPH_COMPACT_H 152
+/* Panel layout follows the final typed socket, never a fixed location.
+ * Shared between height, paint and canvas bounds for every host frontend. */
+static inline double rr_gtk_graph_status_panel_y(const rr_gtk_graph_node_t *node) {
+   double y = 132.;
+   if (node && node->ports) {
+      for (guint i = 0; i < node->port_count && i < 64; i++) {
+         const rr_gtk_graph_port_t *port = &node->ports[i];
+         if (port->disabled || !isfinite(port->y) || port->y < 0. || port->y > 2048.)
+            continue;
+         y = MAX(y, port->y + 28.);
+      }
+   }
+   return y;
+}
 /* Height depends on the equipment's actual face controls. LV2 processors
  * reserve a bottom parameter lane and A/B Switch has two stereo inputs.
  * All ordinary blocks retain the original compact height. */
@@ -219,6 +233,10 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
           port->name && !g_ascii_strcasecmp(port->name, "MUTE"))
          mute_input = TRUE;
    }
+   /* Status panels are ordinary content below all sockets. The same
+    * height is consumed by paint, hit tests, layout and selection. */
+   if (node && node->notch_status)
+      height = MAX(height, rr_gtk_graph_status_panel_y(node) + 86.);
    /* MUTE-bearing sources need a clear header, control row and bottom
     * metadata lane. The same height is used for hits, wires and drawing. */
    if (mute_input)
