@@ -158,6 +158,12 @@ typedef struct {
    guint8 health_icon;
    const rrui_schematic_spec_t *schematic; /* Borrowed symbol/pin metadata; optional. */
    const char *label_tape; /* Optional user label; stable routing ID remains title. */
+   /* Optional host-provided PCM observation. Shared UI footer is reserved
+    * even for processors/sinks without gain sliders or generic PCM sockets. */
+   gboolean pcm_stats;
+   guint32 pcm_queue_ms;
+   guint64 pcm_dropped_frames, pcm_underruns;
+
 } rr_gtk_graph_node_t;
 typedef enum { RR_GTK_GRAPH_PIN_DEFAULT, RR_GTK_GRAPH_PIN_LEFT, RR_GTK_GRAPH_PIN_RIGHT } rr_gtk_graph_pin_t;
 typedef struct {
@@ -237,6 +243,15 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
     * height is consumed by paint, hit tests, layout and selection. */
    if (node && node->notch_status)
       height = MAX(height, rr_gtk_graph_status_panel_y(node) + 86.);
+   /* PCM diagnostics occupy their own footer row, below all typed sockets
+    * and any additional status panel. Geometry is common to painting, cable
+    * endpoints, selection and placement. */
+   if (node && node->pcm_stats) {
+      const double occupied = node->notch_status
+         ? rr_gtk_graph_status_panel_y(node) + 86.
+         : lowest_input + 23.;
+      height = MAX(height, occupied + 19.);
+   }
    /* MUTE-bearing sources need a clear header, control row and bottom
     * metadata lane. The same height is used for hits, wires and drawing. */
    if (mute_input)
