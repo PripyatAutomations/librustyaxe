@@ -335,7 +335,28 @@ int rr_tcp_dial_ex(const char *host, uint16_t port, const char *proxy_url, const
       return -1;
    }
 
-   if (proxied && !negotiate(fd, host, port, proxy_user ? proxy_user : "", proxy_pass ? proxy_pass : "")) {
+   /* SOCKS5 domain requests leave address family choice to the proxy. Resolve
+    * to a numeric IPv4 destination locally when IPv6 is explicitly disabled,
+    * preserving the IPv4-only promise (including socks5h://). */
+   const char *target_host = host;
+   char target_ipv4[INET_ADDRSTRLEN];
+   if (proxied && ipv4_only) {
+      struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM};
+      struct addrinfo *addresses = NULL;
+      int gai = getaddrinfo(host, NULL, &hints, &addresses);
+      if (gai || !addresses ||
+          !inet_ntop(AF_INET, &((struct sockaddr_in *)addresses->ai_addr)->sin_addr, target_ipv4, sizeof(target_ipv4))) {
+         if (reason && reason_size)
+            snprintf(reason, reason_size, "IPv4-only SOCKS destination resolution failed for %s: %s",
+                     host, gai ? gai_strerror(gai) : "no IPv4 address");
+         if (addresses) freeaddrinfo(addresses);
+         close(fd);
+         return -1;
+      }
+      freeaddrinfo(addresses);
+      target_host = target_ipv4;
+   }
+   if (proxied && !negotiate(fd, target_host, port, proxy_user ? proxy_user : "", proxy_pass ? proxy_pass : "")) {
       if (reason && reason_size) {
          snprintf(reason, reason_size, "SOCKS5 CONNECT or authentication rejected via %s:%u for %s:%u", proxy_host, proxy_port, host, (unsigned)port);
       }
