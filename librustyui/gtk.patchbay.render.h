@@ -160,7 +160,7 @@ typedef struct {
    const char *label_tape; /* Optional user label; stable routing ID remains title. */
    /* Optional host-provided PCM observation. Shared UI footer is reserved
     * even for processors/sinks without gain sliders or generic PCM sockets. */
-   gboolean pcm_stats;
+   gboolean pcm_stats, pcm_stats_known; /* Unknown remote counters display dashes. */
    guint32 pcm_queue_ms;
    guint64 pcm_dropped_frames, pcm_underruns;
 
