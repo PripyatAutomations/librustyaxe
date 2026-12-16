@@ -3,6 +3,7 @@
  */
 #define _POSIX_C_SOURCE 200809L
 #include "tcp.dial.h"
+#include <librustyaxe/config.h>
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -85,7 +86,7 @@ static bool read_all(int fd, void *data, size_t len) {
 static int connect_host(const char *host, unsigned port, char *reason, size_t reason_size) {
    char portbuf[12];
    snprintf(portbuf, sizeof(portbuf), "%u", port);
-   struct addrinfo hint = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM};
+   struct addrinfo hint = {.ai_family = cfg_get_bool("net.ipv6.disable", false) ? AF_INET : AF_UNSPEC, .ai_socktype = SOCK_STREAM};
    struct addrinfo *list = NULL;
 
    int gai_error = getaddrinfo(host, portbuf, &hint, &list);
@@ -308,6 +309,13 @@ int rr_tcp_dial_ex(const char *host, uint16_t port, const char *proxy_url, const
          snprintf(reason, reason_size, "Invalid TCP destination");
       }
 
+      return -1;
+   }
+   const bool ipv4_only = cfg_get_bool("net.ipv6.disable", false);
+   struct in6_addr ipv6_literal;
+   if (ipv4_only && inet_pton(AF_INET6, host, &ipv6_literal) == 1) {
+      if (reason && reason_size)
+         snprintf(reason, reason_size, "IPv6 destination rejected (net.ipv6.disable=true)");
       return -1;
    }
    const bool proxied = proxy_url && *proxy_url;
