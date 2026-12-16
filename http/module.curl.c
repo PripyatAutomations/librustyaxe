@@ -2,6 +2,7 @@
 /* Optional HTTP implementation: the sole libcurl owner for RustyAxe.
  * Do not link this file into librustyaxe1. */
 #include <librustyaxe/http.client.h>
+#include <librustyaxe/config.h>
 #include <curl/curl.h>
 #include <glib.h>
 #include <string.h>
@@ -105,6 +106,8 @@ static bool curl_perform_common(const rr_http_request_t *req, rr_http_response_t
    }
    if (!valid) { res->error = g_strdup("Invalid HTTP header"); goto done; }
    curl_easy_setopt(curl, CURLOPT_URL, req->url);
+   if (cfg_get_bool("net.ipv6.disable", false))
+      curl_easy_setopt(curl, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
 #if LIBCURL_VERSION_NUM >= 0x075500
    curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, req->allow_http ? "http,https" : "https");
    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, req->allow_http ? "http,https" : "https");
