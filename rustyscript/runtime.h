@@ -15,6 +15,12 @@ double rrs_value_float(const rrs_value_t *value);
 bool rrs_value_bool(const rrs_value_t *value);
 const char *rrs_value_string(const rrs_value_t *value);
 const rrs_value_t *rrs_value_field(const rrs_value_t *value, const char *name);
+/* Enumerate arbitrary script dictionaries without assuming a fixed set of
+ * field names. Keys/values are borrowed until the dictionary is mutated. */
+size_t rrs_dict_length(const rrs_value_t *value);
+bool rrs_dict_entry(const rrs_value_t *value, size_t index,
+                    const char **name, const rrs_value_t **field);
+
 
 /* A host function is called synchronously and must return an owned value or NULL
  * (equivalent to null). It may report an exception with rrs_vm_raise().

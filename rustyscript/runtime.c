@@ -260,6 +260,21 @@ const rrs_value_t *rrs_value_field(const rrs_value_t *v, const char *name) {
    }
    return NULL;
 }
+size_t rrs_dict_length(const rrs_value_t *value) {
+   if(!value || value->type != RRS_DICT) return 0;
+   size_t count=0;
+   for(const field_t *f=value->as.fields;f;f=f->next) count++;
+   return count;
+}
+bool rrs_dict_entry(const rrs_value_t *value,size_t index,
+   const char **name,const rrs_value_t **field) {
+   if(name) *name=NULL;
+   if(field) *field=NULL;
+   if(!value || value->type!=RRS_DICT || !name || !field) return false;
+   for(const field_t *f=value->as.fields;f;f=f->next)
+      if(!index--) {*name=f->name;*field=f->value;return true;}
+   return false;
+}
 rrs_value_t *rrs_value_copy(const rrs_value_t *v) {
    if (!v) {
       return rrs_null();
