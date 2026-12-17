@@ -205,8 +205,10 @@ void rrui_gtk_patch_editor_menu(rrui_gtk_patch_editor_t *e,double sx,double sy,
             RRUI_GTK_PATCH_COMPOUND_ENTER,instance);
          rrui_gtk_patch_editor_compound_item(e,menu,"Edit Shared Definition",
             RRUI_GTK_PATCH_COMPOUND_EDIT_DEFINITION,instance);
-         rrui_gtk_patch_editor_compound_item(e,menu,"Make Independent Copy",
-            RRUI_GTK_PATCH_COMPOUND_INDEPENDENT,instance);
+         if (!e->backend.compound_writable ||
+              e->backend.compound_writable(e->user))
+            rrui_gtk_patch_editor_compound_item(e,menu,"Make Independent Copy",
+               RRUI_GTK_PATCH_COMPOUND_INDEPENDENT,instance);
       }
    }
    if (e->backend.collapse_selection && e->backend.nodes) {
