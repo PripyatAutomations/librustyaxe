@@ -160,9 +160,13 @@ typedef struct {
    const char *label_tape; /* Optional user label; stable routing ID remains title. */
    /* Optional host-provided PCM observation. Shared UI footer is reserved
     * even for processors/sinks without gain sliders or generic PCM sockets. */
-   gboolean pcm_stats, pcm_stats_known; /* Unknown remote counters display dashes. */
+   gboolean pcm_stats, pcm_stats_known; /* Unknown counters display dashes, not zero. */
    guint32 pcm_queue_ms;
    guint64 pcm_dropped_frames, pcm_underruns;
+   /* Host-observed queue envelope, measured over snapshot updates. No
+    * extra buffering or DSP scheduling changes are implied by this UI. */
+   gboolean pcm_queue_range_known;
+   guint32 pcm_queue_min_ms, pcm_queue_max_ms;
 
 } rr_gtk_graph_node_t;
 typedef enum { RR_GTK_GRAPH_PIN_DEFAULT, RR_GTK_GRAPH_PIN_LEFT, RR_GTK_GRAPH_PIN_RIGHT } rr_gtk_graph_pin_t;
