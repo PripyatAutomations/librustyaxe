@@ -43,10 +43,10 @@ int main(void) {
    if (bs != 2. || bo != 12. || ws != 2.5 || wo != 10.) return 7;
    guint notch_count = 0;
    const rr_gtk_graph_port_t *notch = rr_gtk_graph_utility_ports('F', &notch_count);
-   if (!notch || notch_count != 4 ||
-       notch[0].x != 0. || notch[1].x != 0. ||
-       notch[2].x != RR_GTK_GRAPH_NODE_W ||
-       notch[3].x != RR_GTK_GRAPH_NODE_W)
+   if (!notch || notch_count != 5 ||
+       notch[0].x != 0. || notch[1].x != 0. || notch[2].x != 0. ||
+       notch[3].x != RR_GTK_GRAPH_NODE_W ||
+       notch[4].x != RR_GTK_GRAPH_NODE_W)
       return 2;
    rr_gtk_graph_node_t notch_node = {
       .x = 12., .y = 20., .title = "Beep Buster\\n-30 dB · IDLE",
