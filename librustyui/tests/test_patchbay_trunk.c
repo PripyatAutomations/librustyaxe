@@ -125,5 +125,25 @@ int main(void) {
    assert(rrs_patch_page_set_compound(g,child,0,NULL));
    assert(rrs_patch_node_remove(g,a));
    rrs_patch_graph_free(g);
+
+   /* UI-host variant: new page already allocated in its own page catalog.
+    * A pinless compound hides SPARE on A but retains B's connection slot. */
+   g=rrs_patch_graph_new();
+   assert(g && rrs_patch_page_add(g,"Inner Receiver","",&child));
+   revision=rrs_patch_revision(g);
+   assert(rrui_trunk_compound_into_page(g,1,child,NULL,0,
+                                      180.,120.,a,error,sizeof(error)));
+   assert(rrs_patch_revision(g)==revision+1);
+   assert(rrui_trunk_block(g,a,&av) && av.compound && av.outside &&
+          av.count==0 && !strcmp(av.compound_title,"Inner Receiver"));
+   peer=rrs_patch_trunk_peer(g,a);
+   assert(peer && rrui_trunk_block(g,peer,&bv) && bv.count==1 && bv.pins[0].spare);
+   assert(rrs_patch_page_compound_shape_set(g,child,10));
+   assert(rrui_trunk_block(g,a,&av) && av.compound_shape==10);
+   assert(rrs_patch_page_update(g,child,"Receiver IC",""));
+   assert(rrui_trunk_block(g,a,&av) && !strcmp(av.compound_title,"Receiver IC"));
+   assert(!rrs_patch_page_set_compound(g,child,child,a)); /* recursive hierarchy */
+   assert(!rrs_patch_node_set_page(g,a,child)); /* protect live IC */
+   rrs_patch_graph_free(g);
    return 0;
 }
