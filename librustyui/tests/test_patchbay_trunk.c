@@ -84,7 +84,8 @@ int main(void) {
    uint64_t revision=rrs_patch_revision(g);
    char error[128]={0};
    uint32_t child=0;
-   assert(!rrui_trunk_compound_selection(g,1,"New Filter",move,2,
+   const char *invalid_selection[]={"filter","missing"};
+   assert(!rrui_trunk_compound_selection(g,1,"New Filter",invalid_selection,2,
       30.,50.,&child,a,error,sizeof(error)));
    assert(rrs_patch_revision(g)==revision);
    assert(rrui_trunk_compound_selection(g,1,"New Filter",move,1,
