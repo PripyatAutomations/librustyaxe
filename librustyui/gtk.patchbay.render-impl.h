@@ -2644,7 +2644,9 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                }
                /* Status/format text goes BELOW MUTE and its other input
                 * strips, never behind the colored control faceplate. */
-               const double detail_y = has_mute ? node_h - 18. :
+               /* Leave room for the two-line PCM Q/D/U + low/high footer.
+                * MUTE-bearing source metadata must not cover the new row. */
+               const double detail_y = has_mute ? node_h - (n->pcm_stats ? 43. : 18.) :
                                        (n->ports && n->port_count) ? 88. : 52.;
                graph_node_caption(cr, n->detail, n->x + 10., n->y + detail_y, n->x);
             }
