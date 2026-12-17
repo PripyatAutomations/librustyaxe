@@ -582,7 +582,8 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count) {
 }
 gboolean rr_gtk_graph_ports_compatible(const rr_gtk_graph_port_t *source,
                                        const rr_gtk_graph_port_t *target) {
-   if (!source || !target || source->disabled || target->disabled ||
+   if (!source || !target || (source->disabled && !source->allow_inactive_patch) ||
+       (target->disabled && !target->allow_inactive_patch) ||
        !source->output || target->output || source->signal != target->signal)
       return FALSE;
    /* Role permissions are evaluated separately by the executor. This
@@ -599,7 +600,8 @@ const rr_gtk_graph_port_t *rr_gtk_graph_find_port(const rr_gtk_graph_port_t *por
       return NULL;
    }
    for (guint i = 0; i < count; i++) {
-      if (!ports[i].disabled && ports[i].output == output && ports[i].signal == signal) {
+      if ((!ports[i].disabled || ports[i].allow_inactive_patch) &&
+          ports[i].output == output && ports[i].signal == signal) {
          if (!ordinal) {
             return &ports[i];
          }
@@ -1376,7 +1378,7 @@ gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes, guint count, double 
       }
       for (guint p = 0; p < node->port_count; p++) {
          const rr_gtk_graph_port_t *port = &node->ports[p];
-         if (port->disabled) {
+         if (port->disabled && !port->allow_inactive_patch) {
             continue;
          }
          /* Spare trunk channels are direction-neutral. Accept drops from
