@@ -49,6 +49,89 @@ bool rrui_trunk_create(rrs_patch_graph_t *g, uint32_t page, double x, double y, 
    strcpy(b, right);
    return true;
 }
+/* Every ordinary cable crossing the selection becomes one A/B circuit.
+ * No DSP is copied, no port is detached without an equivalent replacement,
+ * and restoring the candidate advances the source graph by one revision. */
+bool rrui_trunk_compound_selection(rrs_patch_graph_t *g,
+   uint32_t source_page,const char *title,
+   const char *const *ids,size_t count,
+   double ax,double ay,uint32_t *page_id,char outer[RRS_PATCH_NAME_MAX],
+   char *error,size_t capacity) {
+   if(error && capacity) *error=0;
+   if(!g || !title || !*title || !ids || !count ||
+      count>RRS_PATCH_MAX_NODES || !outer ||
+      !isfinite(ax) || !isfinite(ay) || !rrs_patch_page_find(g,source_page))
+      return false;
+   /* All selected graph identities must be distinct and belong to one page.
+    * Selecting existing compound boundary ends is a separate reparenting
+    * operation and must never orphan a nested child definition. */
+   for(size_t i=0;i<count;i++) {
+      const rrs_patch_node_t *n=rrs_patch_node_find(g,ids[i]);
+      if(!n || n->page_id!=source_page) goto bad;
+      for(size_t j=0;j<i;j++) if(!strcmp(ids[i],ids[j])) goto bad;
+      for(size_t j=0;j<rrs_patch_page_count(g);j++) {
+         const rrs_patch_page_t *p=rrs_patch_page_at(g,j);
+         if(!p || !p->compound_parent_page) continue;
+         const char *other=rrs_patch_trunk_peer(g,p->compound_trunk_a);
+         if(!strcmp(ids[i],p->compound_trunk_a) ||
+            (other && !strcmp(ids[i],other))) goto bad;
+      }
+   }
+   size_t n_cross=0;
+   rrs_patch_link_t crossing[RRS_PATCH_MAX_LINKS>0?RRS_PATCH_MAX_LINKS:1];
+   for(size_t i=0;i<rrs_patch_link_count(g);i++) {
+      const rrs_patch_link_t *w=rrs_patch_link_at(g,i);
+      if(!w) goto bad;
+      bool from=false,to=false;
+      for(size_t k=0;k<count;k++) {
+         if(!strcmp(ids[k],w->from)) from=true;
+         if(!strcmp(ids[k],w->to)) to=true;
+      }
+      if(from!=to) {
+         if(n_cross>=RRS_PATCH_MAX_PORTS-1) goto bad;
+         crossing[n_cross++]=*w;
+      }
+   }
+   rrs_patch_graph_t *staged=rrs_patch_graph_copy(g);
+   if(!staged) goto bad;
+   uint32_t child=0;
+   char a[RRS_PATCH_NAME_MAX],b[RRS_PATCH_NAME_MAX];
+   bool ok=rrs_patch_page_add(staged,title,"",&child) &&
+           rrui_trunk_create(staged,source_page,ax,ay,a,b);
+   for(size_t i=0;ok && i<n_cross;i++) {
+      const rrs_patch_link_t *w=&crossing[i];
+      ok=rrs_patch_disconnect(staged,w->from,w->out,w->to,w->in);
+   }
+   const char *blocking=NULL;
+   if(ok) ok=rrs_patch_nodes_set_page_many(staged,ids,count,child,&blocking);
+   if(ok) ok=rrs_patch_node_set_page(staged,b,child);
+   for(size_t i=0;ok && i<n_cross;i++) {
+      const rrs_patch_link_t *w=&crossing[i];
+      bool inside_sender=false;
+      for(size_t j=0;j<count;j++)
+         if(!strcmp(ids[j],w->from)) {inside_sender=true;break;}
+      char pin[RRS_PATCH_NAME_MAX];
+      snprintf(pin,sizeof(pin),"P%zu",i+1);
+      const char *send_trunk=inside_sender?b:a;
+      const char *recv_trunk=inside_sender?a:b;
+      ok=rrs_patch_connect(staged,w->from,w->out,send_trunk,pin) &&
+         rrs_patch_connect(staged,recv_trunk,pin,w->to,w->in);
+      if(ok && w->muted)
+         ok=rrs_patch_link_set_muted(staged,w->from,w->out,send_trunk,pin,true) &&
+            rrs_patch_link_set_muted(staged,recv_trunk,pin,w->to,w->in,true);
+   }
+   if(ok) ok=rrs_patch_page_set_compound(staged,child,source_page,a);
+   if(ok) ok=rrs_patch_graph_restore(g,staged);
+   rrs_patch_graph_free(staged);
+   if(!ok) goto bad;
+   if(page_id) *page_id=child;
+   strcpy(outer,a);
+   return true;
+bad:
+   if(error && capacity)
+      snprintf(error,capacity,"compound: invalid selection, interface or capacity");
+   return false;
+}
 bool rrui_trunk_compound_page(rrs_patch_graph_t *g,
    uint32_t child,uint32_t parent,double ax,double ay,double bx,double by,
    char outer[RRS_PATCH_NAME_MAX]) {
@@ -170,6 +253,12 @@ bool rrui_trunk_block(const rrs_patch_graph_t *g, const char *id, rrui_trunk_blo
          strcpy(v.compound_title,page->title);
       else
          snprintf(v.compound_title,sizeof(v.compound_title),"Page %u",page->id);
+      v.compound_shape=page->compound_shape;
+      if(v.outside) {
+         v.face_control_count=page->compound_control_count;
+         memcpy(v.face_controls,page->compound_controls,
+                v.face_control_count*sizeof(v.face_controls[0]));
+      }
       break;
    }
    v.x = n->x;
@@ -184,6 +273,11 @@ bool rrui_trunk_block(const rrs_patch_graph_t *g, const char *id, rrui_trunk_blo
    size_t visual_rows=v.count?v.count:1;
    v.height=RRUI_TRUNK_HEADER_HEIGHT +
             visual_rows*RRUI_TRUNK_ROW_HEIGHT+RRUI_TRUNK_FOOTER_HEIGHT;
+   if(v.compound && v.outside)
+      for(size_t i=0;i<v.face_control_count;i++) {
+         double bottom=v.face_controls[i].y+25.;
+         if(bottom>v.height) v.height=bottom;
+      }
    for (size_t i = 0; i < v.count; i++) {
       const rrs_patch_port_t *p = &n->ports[i];
       rrui_trunk_pin_t *dst = &v.pins[i];
