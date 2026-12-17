@@ -135,6 +135,7 @@ typedef struct {
     * actual selection (not canvas coordinates or display labels). */
    bool (*is_compound)(const char *id, void *user);
    bool (*inside_compound)(void *user);
+   bool (*compound_writable)(void *user);
    bool (*collapse_selection)(const char *const *ids, size_t count, void *user);
 } rrui_gtk_patch_backend_t;
 
