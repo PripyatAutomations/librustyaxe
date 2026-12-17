@@ -60,6 +60,12 @@ int main(void) {
       .pcm_queue_ms = 40, .pcm_dropped_frames = 2, .pcm_underruns = 1,
       .pcm_queue_range_known = TRUE, .pcm_queue_min_ms = 20, .pcm_queue_max_ms = 100
    };
+   rr_gtk_graph_port_t measured_port = {
+      .name = "AUDIO IN", .signal = RR_GTK_GRAPH_SIGNAL_AUDIO,
+      .x = 0., .y = 150.
+   };
+   node.ports = &measured_port;
+   node.port_count = 1;
    rr_gtk_graph_node_t compact = node;
    compact.pcm_stats = FALSE;
    if (rr_gtk_graph_node_height(&node) < rr_gtk_graph_node_height(&compact) + 30.)
