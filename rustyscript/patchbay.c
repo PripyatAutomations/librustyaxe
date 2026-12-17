@@ -398,6 +398,25 @@ bool rrs_patch_nodes_set_page_many(rrs_patch_graph_t *g, const char *const *ids,
       }
       moving[n] = true;
    }
+   /* An inside B interface is fixed to its child page. Moving a nested
+    * parent A is legal only if its child can be reparented atomically and
+    * no cycle is introduced. */
+   for(size_t j=0;j<g->page_count;j++) {
+      const rrs_patch_page_t *compound=&g->pages[j];
+      if(!compound->compound_parent_page) continue;
+      size_t a=node_index(g,compound->compound_trunk_a);
+      size_t b=peer_index(g,a);
+      if(a==SIZE_MAX || b==SIZE_MAX || moving[b]) return false;
+      if(!moving[a]) continue;
+      uint32_t ancestor=page;
+      for(size_t depth=0;ancestor && depth<g->page_count;depth++) {
+         if(ancestor==compound->id) return false;
+         size_t p=page_index(g,ancestor);
+         if(p==SIZE_MAX) return false;
+         ancestor=g->pages[p].compound_parent_page;
+      }
+      if(ancestor) return false;
+   }
    for (size_t k = 0; k < g->links; k++) {
       const rrs_patch_link_t *w = &g->link[k];
       size_t a = node_index(g, w->from), b = node_index(g, w->to);
@@ -418,6 +437,15 @@ bool rrs_patch_nodes_set_page_many(rrs_patch_graph_t *g, const char *const *ids,
       if (moving[i] && g->node[i].page_id != page) {
          g->node[i].page_id = page;
          changed = true;
+      }
+   }
+   for(size_t j=0;j<g->page_count;j++) {
+      rrs_patch_page_t *compound=&g->pages[j];
+      if(!compound->compound_parent_page) continue;
+      size_t a=node_index(g,compound->compound_trunk_a);
+      if(a!=SIZE_MAX && moving[a] && compound->compound_parent_page!=page) {
+         compound->compound_parent_page=page;
+         changed=true;
       }
    }
    if (changed) {
