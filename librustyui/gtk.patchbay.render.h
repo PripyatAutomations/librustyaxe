@@ -115,6 +115,7 @@ typedef struct {
    /* Optional live Boolean observation, independent of the socket's
     * name, role, compatibility, and disabled flag. */
    gboolean show_boolean_state, boolean_valid, boolean_high;
+   gboolean gain_slider; /* Explicit slider-bearing socket gets tall strip. */
 } rr_gtk_graph_port_t;
 
 /* Script-authored Rackbay face controls. Metadata only until a typed
