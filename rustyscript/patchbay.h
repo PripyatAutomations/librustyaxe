@@ -129,6 +129,11 @@ bool rrs_patch_trunk_pin_label(const rrs_patch_graph_t *graph, const char *node,
 size_t rrs_patch_page_count(const rrs_patch_graph_t *graph);
 const rrs_patch_page_t *rrs_patch_page_at(const rrs_patch_graph_t *graph, size_t index);
 bool rrs_patch_page_add(rrs_patch_graph_t *graph, const char *title, const char *description, uint32_t *page_id);
+/* Mirror a page ID from an existing owner (e.g. GTK logic pages), including
+ * gaps after deletion, without inventing filler pages. Existing IDs retain
+ * their compound metadata and receive only title/description updates. */
+bool rrs_patch_page_ensure_id(rrs_patch_graph_t *graph,uint32_t page_id,
+                              const char *title,const char *description);
 bool rrs_patch_page_update(rrs_patch_graph_t *graph, uint32_t page_id, const char *title, const char *description);
 bool rrs_patch_page_remove(rrs_patch_graph_t *graph, uint32_t page_id);
 /* Convert/unconvert a page into an IC-like compound with an existing
