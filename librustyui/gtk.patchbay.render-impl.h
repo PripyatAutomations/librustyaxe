@@ -613,19 +613,25 @@ const rr_gtk_graph_port_t *rr_gtk_graph_find_port(const rr_gtk_graph_port_t *por
 /* One adapter for trunk presentation in local and server graph views.
  * No local GTK route state: both views consume the same RustyUI snapshot. */
 gboolean rr_gtk_graph_trunk_node(const rrui_trunk_block_t *trunk, rr_gtk_graph_node_t *node, rr_gtk_graph_port_t *ports, guint capacity) {
-   if (!trunk || !node || !ports || !trunk->count || trunk->count > capacity || trunk->count > RRS_PATCH_MAX_PORTS) {
+   if (!trunk || !node || !ports ||
+       (!trunk->count && !(trunk->compound && trunk->outside)) ||
+       trunk->count > capacity || trunk->count > RRS_PATCH_MAX_PORTS) {
       return FALSE;
    }
    *node = (rr_gtk_graph_node_t){0};
    node->x = trunk->x;
    node->y = trunk->y;
-   node->title = trunk->is_a ? "Trunk A" : "Trunk B";
-   node->subtitle = trunk->peer;
-   node->detail = trunk->label;
+   node->title = trunk->compound && *trunk->compound_title ?
+                    trunk->compound_title : trunk->is_a ? "Trunk A" : "Trunk B";
+   node->subtitle = trunk->compound ?
+                    (trunk->outside ? "Open page schematic" : "Compound interface (inside)") :
+                    trunk->peer;
+   node->detail = trunk->compound ? trunk->compound_title : trunk->label;
+   node->compound_symbol = trunk->compound && trunk->outside;
    node->shape = RR_GTK_GRAPH_SHAPE_RECT;
    node->ports = ports;
    node->port_count = (guint)trunk->count;
-   node->trunk_rows = (guint)trunk->count;
+   node->trunk_rows = (guint)MAX(trunk->count, (size_t)1);
    for (guint i = 0; i < trunk->count; i++) {
       const rrui_trunk_pin_t *p = &trunk->pins[i];
       rr_gtk_graph_signal_t signal = RR_GTK_GRAPH_SIGNAL_NUMBER;
