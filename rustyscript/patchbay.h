@@ -40,6 +40,11 @@ typedef struct {
    uint32_t id;
    char title[RRS_PATCH_PAGE_TITLE_MAX]; /* Empty means Page N. */
    char description[RRS_PATCH_PAGE_DESCRIPTION_MAX];
+   /* A compound page remains a normal page with a trunk-pair boundary.
+    * The A end is the parent-facing IC, B is the child-page glue.
+    * Zero parent means an ordinary page; no duplicated DSP topology. */
+   uint32_t compound_parent_page;
+   char compound_trunk_a[RRS_PATCH_NAME_MAX];
 } rrs_patch_page_t;
 typedef struct {
    char from[RRS_PATCH_NAME_MAX], out[RRS_PATCH_NAME_MAX];
@@ -109,6 +114,17 @@ const rrs_patch_page_t *rrs_patch_page_at(const rrs_patch_graph_t *graph, size_t
 bool rrs_patch_page_add(rrs_patch_graph_t *graph, const char *title, const char *description, uint32_t *page_id);
 bool rrs_patch_page_update(rrs_patch_graph_t *graph, uint32_t page_id, const char *title, const char *description);
 bool rrs_patch_page_remove(rrs_patch_graph_t *graph, uint32_t page_id);
+/* Convert/unconvert a page into an IC-like compound with an existing
+ * paired trunk. The A end must be on parent, B on child. Reject cycles,
+ * missing peers and conflicting claims without mutating the graph.
+ * Calling with parent_page=0 and trunk_a=NULL removes only the compound
+ * presentation; the paired trunk and its physical cables remain intact.
+ * This is a single undoable graph edit. */
+bool rrs_patch_page_set_compound(rrs_patch_graph_t *graph,
+   uint32_t page_id, uint32_t parent_page, const char *trunk_a);
+const rrs_patch_page_t *rrs_patch_page_find(const rrs_patch_graph_t *graph,
+   uint32_t page_id);
+
 bool rrs_patch_node_set_page(rrs_patch_graph_t *graph, const char *id, uint32_t page_id);
 /* Move a connected selection in ONE transaction. Every connected terminal
  * must land on the same page; paired trunk peers are exempt from that
