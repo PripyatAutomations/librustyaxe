@@ -7,6 +7,7 @@
 #include <string.h>
 /* Face local coordinates are shared with the trunk/IC renderer. */
 #define RR_PATCH_FACE_WIDTH 216.
+#define RR_PATCH_FACE_MAX_Y 2048.
 struct rrs_patch_graph {
    size_t nodes, links;
    size_t page_count;
@@ -327,7 +328,7 @@ bool rrs_patch_page_compound_control_put(rrs_patch_graph_t *g,
       !name_ok(v->id) || !page_text_ok(v->label,sizeof(v->label)) ||
       v->kind>RRS_PATCH_FACE_TEXT || !isfinite(v->x) || !isfinite(v->y) ||
       v->x<20. || v->x>RR_PATCH_FACE_WIDTH-20. ||
-      v->y<90. || v->y>650.) return false;
+      v->y<90. || v->y>RR_PATCH_FACE_MAX_Y) return false;
    rrs_patch_page_t *page=&g->pages[i];
    unsigned index=0;
    while(index<page->compound_control_count &&
