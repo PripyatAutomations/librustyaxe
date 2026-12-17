@@ -36,6 +36,20 @@ typedef struct {
    size_t port_count;
    rrs_patch_port_t ports[RRS_PATCH_MAX_PORTS];
 } rrs_patch_node_t;
+/* A face control is a VIEW of a pre-existing control by stable ID.
+ * Its live value, range, writable state and authorization come from the
+ * original provider; this record never creates an independent control. */
+#define RRS_PATCH_COMPOUND_MAX_CONTROLS 16
+typedef enum {
+   RRS_PATCH_FACE_KNOB=0, RRS_PATCH_FACE_SLIDER, RRS_PATCH_FACE_TOGGLE,
+   RRS_PATCH_FACE_METER, RRS_PATCH_FACE_LED, RRS_PATCH_FACE_TEXT
+} rrs_patch_compound_control_kind_t;
+typedef struct {
+   char id[RRS_PATCH_NAME_MAX];
+   char label[RRS_PATCH_NAME_MAX];
+   rrs_patch_compound_control_kind_t kind;
+   double x,y; /* face-local position in graph units, never pixels */
+} rrs_patch_compound_face_control_t;
 typedef struct {
    uint32_t id;
    char title[RRS_PATCH_PAGE_TITLE_MAX]; /* Empty means Page N. */
@@ -45,6 +59,9 @@ typedef struct {
     * Zero parent means an ordinary page; no duplicated DSP topology. */
    uint32_t compound_parent_page;
    char compound_trunk_a[RRS_PATCH_NAME_MAX];
+   uint32_t compound_shape; /* persisted outside silhouette; 0 = rectangular IC */
+   unsigned compound_control_count;
+   rrs_patch_compound_face_control_t compound_controls[RRS_PATCH_COMPOUND_MAX_CONTROLS];
 } rrs_patch_page_t;
 typedef struct {
    char from[RRS_PATCH_NAME_MAX], out[RRS_PATCH_NAME_MAX];
@@ -124,6 +141,16 @@ bool rrs_patch_page_set_compound(rrs_patch_graph_t *graph,
    uint32_t page_id, uint32_t parent_page, const char *trunk_a);
 const rrs_patch_page_t *rrs_patch_page_find(const rrs_patch_graph_t *graph,
    uint32_t page_id);
+/* Faceplate configuration is definition/page metadata, never an executable
+ * signal graph. The host resolves control IDs using the normal provider
+ * descriptors and enforces permissions when a user operates the control. */
+bool rrs_patch_page_compound_shape_set(rrs_patch_graph_t *graph,
+   uint32_t page_id, uint32_t shape);
+bool rrs_patch_page_compound_control_put(rrs_patch_graph_t *graph,
+   uint32_t page_id, const rrs_patch_compound_face_control_t *control);
+bool rrs_patch_page_compound_control_remove(rrs_patch_graph_t *graph,
+   uint32_t page_id, const char *control_id);
+
 
 bool rrs_patch_node_set_page(rrs_patch_graph_t *graph, const char *id, uint32_t page_id);
 /* Move a connected selection in ONE transaction. Every connected terminal
