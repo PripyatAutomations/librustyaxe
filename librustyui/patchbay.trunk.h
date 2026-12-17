@@ -43,6 +43,9 @@ typedef struct {
    bool compound, outside;
    uint32_t compound_page_id;
    char compound_title[RRS_PATCH_PAGE_TITLE_MAX];
+   uint32_t compound_shape;
+   size_t face_control_count;
+   rrs_patch_compound_face_control_t face_controls[RRS_PATCH_COMPOUND_MAX_CONTROLS];
 } rrui_trunk_block_t;
 
 /* Choose stable pair names trunk.N.A / trunk.N.B. Both start on page_id.
@@ -68,6 +71,19 @@ bool rrui_trunk_block(const rrs_patch_graph_t *graph, const char *id, rrui_trunk
 /* Convert an already populated page into a compound in place.
  * Creates a fresh A/B trunk pair transactionally: A appears on parent,
  * B on child. No existing blocks or cables are moved or deleted. */
+/* Full create-and-move conversion: the source page stays in place, a
+ * named child page is created, and selected blocks move there. Any wires
+ * crossing the selection boundary are re-plumbed through newly assigned
+ * channels in the A(parent)/B(child) trunk. Already-internal connections
+ * remain; failures leave all pages, wires and revisions untouched.
+ * Use every eligible ID on a page to convert its entire contents. */
+bool rrui_trunk_compound_selection(rrs_patch_graph_t *graph,
+   uint32_t source_page, const char *title,
+   const char *const *selected, size_t count,
+   double outside_x,double outside_y,
+   uint32_t *new_page_id, char outside_id[RRS_PATCH_NAME_MAX],
+   char *error,size_t error_capacity);
+
 bool rrui_trunk_compound_page(rrs_patch_graph_t *graph,
    uint32_t child_page, uint32_t parent_page,
    double outside_x, double outside_y, double inside_x, double inside_y,
