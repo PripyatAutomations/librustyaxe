@@ -83,6 +83,15 @@ bool rrui_trunk_compound_selection(rrs_patch_graph_t *graph,
    double outside_x,double outside_y,
    uint32_t *new_page_id, char outside_id[RRS_PATCH_NAME_MAX],
    char *error,size_t error_capacity);
+/* Variant for hosts with an existing authoritative page catalog: the host
+ * creates the child page first and passes its stable ID here. This never
+ * creates an extra page or assumes two editors allocate identical IDs. */
+bool rrui_trunk_compound_into_page(rrs_patch_graph_t *graph,
+   uint32_t source_page, uint32_t new_child_page,
+   const char *const *selected, size_t count,
+   double outside_x,double outside_y,
+   char outside_id[RRS_PATCH_NAME_MAX],
+   char *error,size_t error_capacity);
 
 bool rrui_trunk_compound_page(rrs_patch_graph_t *graph,
    uint32_t child_page, uint32_t parent_page,
