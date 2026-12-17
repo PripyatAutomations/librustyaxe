@@ -155,5 +155,20 @@ int main(void) {
    assert(!rrs_patch_page_set_compound(g,child,child,a)); /* recursive hierarchy */
    assert(!rrs_patch_node_set_page(g,a,child)); /* protect live IC */
    rrs_patch_graph_free(g);
+
+   g=rrs_patch_graph_new();
+   assert(g);
+   assert(rrs_patch_page_ensure_id(g,7,"Page Seven",""));
+   assert(rrs_patch_page_ensure_id(g,3,"Page Three",""));
+   assert(rrs_patch_page_count(g)==3); /* no synthetic pages 2,4,5,6 */
+   assert(!rrs_patch_page_find(g,2));
+   assert(rrs_patch_page_ensure_id(g,7,"Inner Radio","Updated"));
+   assert(rrs_patch_page_count(g)==3);
+   assert(rrui_trunk_compound_into_page(g,1,7,NULL,0,
+                           100.,100.,a,error,sizeof(error)));
+   assert(rrui_trunk_block(g,a,&av) &&
+          !strcmp(av.compound_title,"Inner Radio") && av.compound_page_id==7);
+   assert(rrs_patch_page_add(g,"Next","",&child) && child==8);
+   rrs_patch_graph_free(g);
    return 0;
 }
