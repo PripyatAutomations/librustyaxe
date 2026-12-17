@@ -55,8 +55,18 @@ int main(void) {
    };
    rr_gtk_graph_node_t node = {
       .x = 12., .y = 20., .title = "Reusable block",
-      .shape = RR_GTK_GRAPH_SHAPE_RECT
+      .shape = RR_GTK_GRAPH_SHAPE_RECT,
+      .pcm_stats = TRUE, .pcm_stats_known = TRUE,
+      .pcm_queue_ms = 40, .pcm_dropped_frames = 2, .pcm_underruns = 1,
+      .pcm_queue_range_known = TRUE, .pcm_queue_min_ms = 20, .pcm_queue_max_ms = 100
    };
+   rr_gtk_graph_node_t compact = node;
+   compact.pcm_stats = FALSE;
+   if (rr_gtk_graph_node_height(&node) < rr_gtk_graph_node_height(&compact) + 30.)
+      return 11;
+   notch_node.pcm_stats = TRUE;
+   if (rr_gtk_graph_node_height(&notch_node) < rr_gtk_graph_status_panel_y(&notch_node) + 100.)
+      return 12;
    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 320, 320);
    cairo_t *cr = cairo_create(surface);
    rr_gtk_graph_draw(cr, &node, 1, NULL, 0);
