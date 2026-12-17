@@ -219,7 +219,8 @@ static inline double rr_gtk_graph_status_panel_y(const rr_gtk_graph_node_t *node
    if (node && node->ports) {
       for (guint i = 0; i < node->port_count && i < 64; i++) {
          const rr_gtk_graph_port_t *port = &node->ports[i];
-         if (port->disabled || !isfinite(port->y) || port->y < 0. || port->y > 2048.)
+         if ((port->disabled && !port->allow_inactive_patch) ||
+             !isfinite(port->y) || port->y < 0. || port->y > 2048.)
             continue;
          y = MAX(y, port->y + 28.);
       }
