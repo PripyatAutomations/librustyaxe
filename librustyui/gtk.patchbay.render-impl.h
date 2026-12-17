@@ -2749,7 +2749,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
          }
          cairo_set_font_size(cr, 10);
 
-         if (n->shape != RR_GTK_GRAPH_SHAPE_RECT || (n->ports && n->port_count)) {
+         if (n->trunk_rows || n->shape != RR_GTK_GRAPH_SHAPE_RECT || (n->ports && n->port_count)) {
             /* Rectangular DSP/PCM blocks also own explicit named ports.
              * Never replace those with fabricated default mono sockets. */
             for (guint p = 0; n->ports && p < n->port_count && p < 64; ++p) {
