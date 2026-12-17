@@ -3,6 +3,12 @@
 #include <assert.h>
 #include <string.h>
 #include <math.h>
+static bool received(const rrs_patch_link_t *link,rrs_patch_value_t value,void *context) {
+   int *count=context;
+   assert(link && value.type==7 && !strcmp(link->to,"sink"));
+   ++*count;
+   return true;
+}
 int main(void) {
    rrs_patch_graph_t *g = rrs_patch_graph_new();
    assert(g);
@@ -104,6 +110,10 @@ int main(void) {
    assert(bv.compound && !bv.outside && bv.count==3);
    assert(bv.pins[2].spare);
    assert(rrs_patch_link_count(g)==4);
+   int deliveries=0;
+   assert(rrs_patch_emit(g,"source","OUT",
+        (rrs_patch_value_t){.type=7,.valid=false},received,&deliveries)==1);
+   assert(deliveries==1);
    assert(!rrs_patch_page_remove(g,child)); /* keeps its interface */
    assert(!rrs_patch_node_remove(g,a)); /* must unconvert explicitly */
    assert(rrs_patch_page_compound_shape_set(g,child,9));
