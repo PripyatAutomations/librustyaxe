@@ -197,21 +197,21 @@ gboolean rrui_gtk_patch_legend_sample(GtkWidget *sample,
 
 GtkWidget *rrui_gtk_patch_legend_new(void) {
    static const char *names[] = {
-      "Blue · mono / left-channel PCM",
-      "Purple · right-channel PCM",
-      "Red · PTT control signal",
-      "Orange dashed · bypass / fallback",
-      "Green · effect / parameter control",
-      "Black dashed · local CAT / GPS serial binding",
-      "Yellow · COS (carrier or sync detected)"
+      "Mono / left audio",
+      "Right audio",
+      "PTT",
+      "Bypass",
+      "Control",
+      "CAT / GPS serial",
+      "COS / carrier"
    };
    GtkWidget *grid = gtk_grid_new();
-   gtk_container_set_border_width(GTK_CONTAINER(grid),14);
-   gtk_grid_set_row_spacing(GTK_GRID(grid),9);
-   gtk_grid_set_column_spacing(GTK_GRID(grid),12);
+   gtk_container_set_border_width(GTK_CONTAINER(grid),8);
+   gtk_grid_set_row_spacing(GTK_GRID(grid),4);
+   gtk_grid_set_column_spacing(GTK_GRID(grid),8);
    for (guint i = 0; i < G_N_ELEMENTS(names); i++) {
       GtkWidget *sample = gtk_drawing_area_new();
-      gtk_widget_set_size_request(sample,46,22);
+      gtk_widget_set_size_request(sample,32,16);
       g_signal_connect(sample,"draw",
                        G_CALLBACK(rrui_gtk_patch_legend_sample),GUINT_TO_POINTER(i));
       gtk_widget_set_halign(sample,GTK_ALIGN_START);
@@ -221,9 +221,8 @@ GtkWidget *rrui_gtk_patch_legend_new(void) {
       gtk_grid_attach(GTK_GRID(grid),label,1,i,1,1);
    }
    GtkWidget *hint = gtk_label_new(
-      "Chevron arrows show signal direction: inputs point into blocks, outputs point out.\n"
-      "COS is a logical receive detector, not PTT or TX state.\n"
-      "AM/FM and synchronized modes expose COS only when detection is available.");
+      "Arrows: signal direction.\n"
+      "COS: receive detection, not PTT.");
    gtk_label_set_xalign(GTK_LABEL(hint),0.);
    gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
    gtk_grid_attach(GTK_GRID(grid),hint,0,G_N_ELEMENTS(names),2,1);
@@ -353,15 +352,15 @@ rrui_gtk_patch_zoom_bar_t rrui_gtk_patch_zoom_bar_new(
    z.bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL,3);
    gtk_widget_set_halign(z.bar,GTK_ALIGN_END);
    z.colors = gtk_menu_button_new();
-   gtk_button_set_label(GTK_BUTTON(z.colors),"Pin colors");
+   gtk_button_set_label(GTK_BUTTON(z.colors),"Legend");
    gtk_widget_set_tooltip_text(z.colors,
-      "Patchbay pin and wire color legend, including COS");
+      "Pin and wire colors, signal direction");
    GtkWidget *colors_popover = gtk_popover_new(z.colors);
    GtkWidget *legend = rrui_gtk_patch_legend_new();
    gtk_container_add(GTK_CONTAINER(colors_popover),legend);
    gtk_widget_show_all(legend);
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(z.colors),colors_popover);
-   gtk_widget_set_size_request(z.colors,80,30);
+   gtk_widget_set_size_request(z.colors,64,28);
    gtk_box_pack_start(GTK_BOX(z.bar),z.colors,FALSE,FALSE,0);
 
    z.zoom_out = gtk_button_new_from_icon_name("zoom-out-symbolic",GTK_ICON_SIZE_BUTTON);
