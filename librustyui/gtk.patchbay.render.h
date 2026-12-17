@@ -186,6 +186,11 @@ typedef struct {
    /* A compound/IC symbol is a presentation type, not a separate stream
     * processor. Its real external pins come from the ordinary typed ports. */
    gboolean compound_symbol;
+   double compound_height; /* Face controls may extend below trunk port rows. */
+   const rrs_patch_compound_face_control_t *face_controls; /* borrowed */
+   guint face_control_count;
+   double face_values[RRS_PATCH_COMPOUND_MAX_CONTROLS];
+   gboolean face_bound[RRS_PATCH_COMPOUND_MAX_CONTROLS];
 } rr_gtk_graph_node_t;
 typedef enum { RR_GTK_GRAPH_PIN_DEFAULT, RR_GTK_GRAPH_PIN_LEFT, RR_GTK_GRAPH_PIN_RIGHT } rr_gtk_graph_pin_t;
 typedef struct {
@@ -236,6 +241,7 @@ static inline double rr_gtk_graph_status_panel_y(const rr_gtk_graph_node_t *node
 static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
    if (node && node->trunk_rows) {
       double height = RRUI_TRUNK_HEADER_HEIGHT + node->trunk_rows * RRUI_TRUNK_ROW_HEIGHT + RRUI_TRUNK_FOOTER_HEIGHT;
+      if(node->compound_height>height) height=node->compound_height;
       return rr_gtk_graph_rackbay_style()
          ? ceil(height / RRUI_GTK_RACK_UNIT_H) * RRUI_GTK_RACK_UNIT_H : height;
    }
