@@ -255,7 +255,9 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
       const double occupied = node->notch_status
          ? rr_gtk_graph_status_panel_y(node) + 86.
          : lowest_port + 23.;
-      height = MAX(height, occupied + 19.);
+      /* Two non-overlapping footer lines: current Q/D/U and observed
+       * queue range. Grow all PCM faces consistently, including scripts. */
+      height = MAX(height, occupied + 31.);
    }
    /* MUTE-bearing sources need a clear header, control row and bottom
     * metadata lane. The same height is used for hits, wires and drawing. */
