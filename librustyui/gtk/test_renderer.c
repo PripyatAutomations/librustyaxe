@@ -66,6 +66,16 @@ int main(void) {
    };
    node.ports = &measured_port;
    node.port_count = 1;
+   if(graph_port_full_height(&node,0)) return 13;
+   measured_port.gain_slider=TRUE;
+   if(!graph_port_full_height(&node,0)) return 14;
+   rr_gtk_graph_port_t spaced[]={
+      {.output=FALSE},{.output=FALSE},{.output=TRUE},
+      {.output=FALSE},{.output=TRUE}};
+   rr_gtk_graph_ports_space_evenly(spaced,G_N_ELEMENTS(spaced),75.,32.);
+   if(spaced[0].y!=75. || spaced[1].y!=107. ||
+      spaced[2].y!=75. || spaced[3].y!=139. ||
+      spaced[4].y!=107.) return 15;
    rr_gtk_graph_node_t compact = node;
    compact.pcm_stats = FALSE;
    if (rr_gtk_graph_node_height(&node) < rr_gtk_graph_node_height(&compact) + 30.)
