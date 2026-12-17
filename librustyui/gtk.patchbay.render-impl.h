@@ -2661,7 +2661,14 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                   g_strlcpy(stats,"Q:-- D:-- U:--",sizeof(stats));
                cairo_set_source_rgb(cr,.72,.80,.84);
                cairo_set_font_size(cr,8.);
-               graph_node_caption(cr,stats,n->x+9.,n->y+node_h-8.,n->x);
+               graph_node_caption(cr,stats,n->x+9.,n->y+node_h-19.,n->x);
+               char range[104];
+               if(n->pcm_stats_known && n->pcm_queue_range_known)
+                  g_snprintf(range,sizeof(range),"Q low/high: %u / %u ms (observed)",
+                             n->pcm_queue_min_ms,n->pcm_queue_max_ms);
+               else
+                  g_strlcpy(range,"Q low/high: -- / --",sizeof(range));
+               graph_node_caption(cr,range,n->x+9.,n->y+node_h-7.,n->x);
             }
 
             /* Runtime health now uses the left-hand check/alert glyph.
