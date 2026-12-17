@@ -67,5 +67,62 @@ int main(void) {
    assert(rrs_patch_node_remove(g, a));
    assert(!rrs_patch_node_find(g, b));
    rrs_patch_graph_free(g);
+
+   /* Turning a connected selection into a new named page preserves all
+    * delivery through the automatically created trunk circuits. */
+   g=rrs_patch_graph_new();
+   assert(g && rrs_patch_node_add(g,"source",20.,40.));
+   assert(rrs_patch_port_add(g,"source","OUT",7,RRS_PATCH_OUTPUT));
+   assert(rrs_patch_node_add(g,"filter",120.,40.));
+   assert(rrs_patch_port_add(g,"filter","IN",7,RRS_PATCH_INPUT));
+   assert(rrs_patch_port_add(g,"filter","OUT",7,RRS_PATCH_OUTPUT));
+   assert(rrs_patch_node_add(g,"sink",240.,40.));
+   assert(rrs_patch_port_add(g,"sink","IN",7,RRS_PATCH_INPUT));
+   assert(rrs_patch_connect(g,"source","OUT","filter","IN"));
+   assert(rrs_patch_connect(g,"filter","OUT","sink","IN"));
+   const char *move[]={"filter"};
+   uint64_t revision=rrs_patch_revision(g);
+   char error[128]={0};
+   uint32_t child=0;
+   assert(!rrui_trunk_compound_selection(g,1,"New Filter",move,2,
+      30.,50.,&child,a,error,sizeof(error)));
+   assert(rrs_patch_revision(g)==revision);
+   assert(rrui_trunk_compound_selection(g,1,"New Filter",move,1,
+      30.,50.,&child,a,error,sizeof(error)));
+   const rrs_patch_page_t *child_page=rrs_patch_page_find(g,child);
+   assert(child_page && !strcmp(child_page->title,"New Filter"));
+   assert(child_page->compound_parent_page==1);
+   assert(rrs_patch_node_find(g,"filter")->page_id==child);
+   assert(rrs_patch_node_find(g,"source")->page_id==1);
+   assert(rrs_patch_node_find(g,"sink")->page_id==1);
+   assert(rrui_trunk_block(g,a,&av));
+   assert(av.compound && av.outside && !strcmp(av.compound_title,"New Filter"));
+   assert(av.count==2 && !av.pins[0].spare && !av.pins[1].spare);
+   const char *peer=rrs_patch_trunk_peer(g,a);
+   assert(peer && rrui_trunk_block(g,peer,&bv));
+   assert(bv.compound && !bv.outside && bv.count==3);
+   assert(bv.pins[2].spare);
+   assert(rrs_patch_link_count(g)==4);
+   assert(!rrs_patch_page_remove(g,child)); /* keeps its interface */
+   assert(!rrs_patch_node_remove(g,a)); /* must unconvert explicitly */
+   assert(rrs_patch_page_compound_shape_set(g,child,9));
+   rrs_patch_compound_face_control_t knob={.kind=RRS_PATCH_FACE_KNOB,.x=48.,.y=180.};
+   strcpy(knob.id,"local.knob0");
+   strcpy(knob.label,"Bandwidth");
+   assert(rrs_patch_page_compound_control_put(g,child,&knob));
+   assert(rrui_trunk_block(g,a,&av));
+   assert(av.compound_shape==9 && av.face_control_count==1);
+   assert(!strcmp(av.face_controls[0].id,"local.knob0"));
+   assert(av.height>=205.);
+   copy=rrs_patch_graph_copy(g);
+   assert(copy && rrui_trunk_block(copy,a,&av));
+   assert(av.compound_shape==9 && av.face_control_count==1);
+   assert(rrs_patch_page_compound_control_remove(copy,child,"local.knob0"));
+   assert(rrui_trunk_block(copy,a,&av) && av.face_control_count==0);
+   assert(rrui_trunk_block(g,a,&av) && av.face_control_count==1);
+   rrs_patch_graph_free(copy);
+   assert(rrs_patch_page_set_compound(g,child,0,NULL));
+   assert(rrs_patch_node_remove(g,a));
+   rrs_patch_graph_free(g);
    return 0;
 }
