@@ -52,15 +52,16 @@ bool rrui_trunk_create(rrs_patch_graph_t *g, uint32_t page, double x, double y, 
 /* Every ordinary cable crossing the selection becomes one A/B circuit.
  * No DSP is copied, no port is detached without an equivalent replacement,
  * and restoring the candidate advances the source graph by one revision. */
-bool rrui_trunk_compound_selection(rrs_patch_graph_t *g,
-   uint32_t source_page,const char *title,
+static bool rrui_trunk_compound_selection_common(rrs_patch_graph_t *g,
+   uint32_t source_page,uint32_t destination,const char *title,
    const char *const *ids,size_t count,
    double ax,double ay,uint32_t *page_id,char outer[RRS_PATCH_NAME_MAX],
    char *error,size_t capacity) {
    if(error && capacity) *error=0;
-   if(!g || !title || !*title || !ids || !count ||
-      count>RRS_PATCH_MAX_NODES || !outer ||
-      !isfinite(ax) || !isfinite(ay) || !rrs_patch_page_find(g,source_page))
+   if(!g || (!destination && (!title || !*title)) ||
+      (count && !ids) || count>RRS_PATCH_MAX_NODES || !outer ||
+      !isfinite(ax) || !isfinite(ay) || !rrs_patch_page_find(g,source_page) ||
+      (destination && (destination==source_page || !rrs_patch_page_find(g,destination))))
       return false;
    /* All selected graph identities must be distinct and belong to one page.
     * Selecting existing compound boundary ends is a separate reparenting
@@ -94,16 +95,16 @@ bool rrui_trunk_compound_selection(rrs_patch_graph_t *g,
    }
    rrs_patch_graph_t *staged=rrs_patch_graph_copy(g);
    if(!staged) goto bad;
-   uint32_t child=0;
+   uint32_t child=destination;
    char a[RRS_PATCH_NAME_MAX],b[RRS_PATCH_NAME_MAX];
-   bool ok=rrs_patch_page_add(staged,title,"",&child) &&
+   bool ok=(destination!=0 || rrs_patch_page_add(staged,title,"",&child)) &&
            rrui_trunk_create(staged,source_page,ax,ay,a,b);
    for(size_t i=0;ok && i<n_cross;i++) {
       const rrs_patch_link_t *w=&crossing[i];
       ok=rrs_patch_disconnect(staged,w->from,w->out,w->to,w->in);
    }
    const char *blocking=NULL;
-   if(ok) ok=rrs_patch_nodes_set_page_many(staged,ids,count,child,&blocking);
+   if(ok && count) ok=rrs_patch_nodes_set_page_many(staged,ids,count,child,&blocking);
    if(ok) ok=rrs_patch_node_set_page(staged,b,child);
    for(size_t i=0;ok && i<n_cross;i++) {
       const rrs_patch_link_t *w=&crossing[i];
@@ -131,6 +132,20 @@ bad:
    if(error && capacity)
       snprintf(error,capacity,"compound: invalid selection, interface or capacity");
    return false;
+}
+bool rrui_trunk_compound_selection(rrs_patch_graph_t *g,
+   uint32_t source,const char *title,const char *const *selected,size_t count,
+   double x,double y,uint32_t *new_page,char outer[RRS_PATCH_NAME_MAX],
+   char *error,size_t capacity) {
+   return rrui_trunk_compound_selection_common(g,source,0,title,selected,count,
+                   x,y,new_page,outer,error,capacity);
+}
+bool rrui_trunk_compound_into_page(rrs_patch_graph_t *g,
+   uint32_t source,uint32_t child,const char *const *selected,size_t count,
+   double x,double y,char outer[RRS_PATCH_NAME_MAX],
+   char *error,size_t capacity) {
+   return rrui_trunk_compound_selection_common(g,source,child,NULL,selected,count,
+                   x,y,NULL,outer,error,capacity);
 }
 bool rrui_trunk_compound_page(rrs_patch_graph_t *g,
    uint32_t child,uint32_t parent,double ax,double ay,double bx,double by,
