@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+/* Face local coordinates are shared with the trunk/IC renderer. */
+#define RR_PATCH_FACE_WIDTH 216.
 struct rrs_patch_graph {
    size_t nodes, links;
    size_t page_count;
@@ -304,6 +306,54 @@ bool rrs_patch_page_set_compound(rrs_patch_graph_t *g,
       return true;
    p->compound_parent_page=parent;
    strcpy(p->compound_trunk_a,trunk_a);
+   g->revision++;
+   return true;
+}
+bool rrs_patch_page_compound_shape_set(rrs_patch_graph_t *g,
+   uint32_t id,uint32_t shape) {
+   size_t i=page_index(g,id);
+   /* Shape catalog matches the shared silhouette renderer, not GTK types. */
+   if(i==SIZE_MAX || !g->pages[i].compound_parent_page || shape>11u)
+      return false;
+   if(g->pages[i].compound_shape==shape) return true;
+   g->pages[i].compound_shape=shape;
+   g->revision++;
+   return true;
+}
+bool rrs_patch_page_compound_control_put(rrs_patch_graph_t *g,
+   uint32_t id,const rrs_patch_compound_face_control_t *v) {
+   size_t i=page_index(g,id);
+   if(i==SIZE_MAX || !g->pages[i].compound_parent_page || !v ||
+      !name_ok(v->id) || !page_text_ok(v->label,sizeof(v->label)) ||
+      v->kind>RRS_PATCH_FACE_TEXT || !isfinite(v->x) || !isfinite(v->y) ||
+      v->x<20. || v->x>RR_PATCH_FACE_WIDTH-20. ||
+      v->y<90. || v->y>650.) return false;
+   rrs_patch_page_t *page=&g->pages[i];
+   unsigned index=0;
+   while(index<page->compound_control_count &&
+         strcmp(page->compound_controls[index].id,v->id)) index++;
+   if(index==page->compound_control_count) {
+      if(index>=RRS_PATCH_COMPOUND_MAX_CONTROLS) return false;
+      page->compound_control_count++;
+   }
+   if(!memcmp(&page->compound_controls[index],v,sizeof(*v))) return true;
+   page->compound_controls[index]=*v;
+   g->revision++;
+   return true;
+}
+bool rrs_patch_page_compound_control_remove(rrs_patch_graph_t *g,
+   uint32_t id,const char *control_id) {
+   size_t i=page_index(g,id);
+   if(i==SIZE_MAX || !control_id) return false;
+   rrs_patch_page_t *page=&g->pages[i];
+   unsigned k=0;
+   while(k<page->compound_control_count &&
+         strcmp(page->compound_controls[k].id,control_id)) k++;
+   if(k==page->compound_control_count) return false;
+   memmove(&page->compound_controls[k],&page->compound_controls[k+1],
+      (page->compound_control_count-k-1)*sizeof(page->compound_controls[0]));
+   memset(&page->compound_controls[--page->compound_control_count],0,
+      sizeof(page->compound_controls[0]));
    g->revision++;
    return true;
 }
