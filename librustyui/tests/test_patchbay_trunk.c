@@ -5,7 +5,8 @@
 #include <math.h>
 static bool received(const rrs_patch_link_t *link,rrs_patch_value_t value,void *context) {
    int *count=context;
-   assert(link && value.type==7 && !strcmp(link->to,"sink"));
+   assert(link && value.type==7 && 
+          (!strcmp(link->to,"filter") || !strcmp(link->to,"sink")));
    ++*count;
    return true;
 }
@@ -111,9 +112,14 @@ int main(void) {
    assert(bv.pins[2].spare);
    assert(rrs_patch_link_count(g)==4);
    int deliveries=0;
+   /* The trunk transports each stage's output, but is not itself the
+    * filter DSP. One source emission reaches its input; the filter's
+    * subsequent independent output emission reaches the external sink. */
    assert(rrs_patch_emit(g,"source","OUT",
         (rrs_patch_value_t){.type=7,.valid=false},received,&deliveries)==1);
-   assert(deliveries==1);
+   assert(rrs_patch_emit(g,"filter","OUT",
+        (rrs_patch_value_t){.type=7,.valid=false},received,&deliveries)==1);
+   assert(deliveries==2);
    assert(!rrs_patch_page_remove(g,child)); /* keeps its interface */
    assert(!rrs_patch_node_remove(g,a)); /* must unconvert explicitly */
    assert(rrs_patch_page_compound_shape_set(g,child,9));
