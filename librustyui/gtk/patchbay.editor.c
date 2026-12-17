@@ -123,7 +123,38 @@ void rrui_gtk_patch_editor_menu_action(GtkMenuItem *item,gpointer data) {
    rrui_gtk_patch_editor_t *e=data;
    rrui_gtk_patch_command_t cmd=
       (rrui_gtk_patch_command_t)GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rrui-menu-action"));
-   if(e->kind!=RRUI_VIEW_SCHEMATIC && e->backend.command)e->backend.command(cmd,NULL,e->drag.start_x,e->drag.start_y,e->user);
+   const char *id=g_object_get_data(G_OBJECT(item),"rrui-compound-id");
+   const bool hierarchical=cmd>=RRUI_GTK_PATCH_COMPOUND_ENTER &&
+                           cmd<=RRUI_GTK_PATCH_COMPOUND_INDEPENDENT;
+   if((hierarchical || e->kind!=RRUI_VIEW_SCHEMATIC) && e->backend.command)
+      e->backend.command(cmd,id,e->drag.start_x,e->drag.start_y,e->user);
+   if (hierarchical) rrui_gtk_patch_editor_redraw(e);
+}
+static void rrui_gtk_patch_editor_compound_item(rrui_gtk_patch_editor_t *e,
+      GtkWidget *menu, const char *label, rrui_gtk_patch_command_t command,
+      const char *id) {
+   GtkWidget *item=gtk_menu_item_new_with_label(label);
+   g_object_set_data(G_OBJECT(item),"rrui-menu-action",GUINT_TO_POINTER(command));
+   if (id) g_object_set_data_full(G_OBJECT(item),"rrui-compound-id",g_strdup(id),g_free);
+   g_signal_connect(item,"activate",G_CALLBACK(rrui_gtk_patch_editor_menu_action),e);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+}
+static void rrui_gtk_patch_editor_collapse_action(GtkMenuItem *item,gpointer data) {
+   (void)item;
+   rrui_gtk_patch_editor_t *e=data;
+   if (!e->backend.collapse_selection || !e->backend.nodes) return;
+   const rrui_patch_block_t *nodes=NULL;
+   size_t count=e->backend.nodes(e->user,&nodes), n=0;
+   if (!nodes || count>4096) return;
+   const char **ids=g_new0(const char *,count);
+   for(size_t i=0;i<count;i++)
+      if (nodes[i].id && rrui_patch_selection_has(&e->selection,nodes[i].id))
+         ids[n++]=nodes[i].id;
+   if (n>1 && e->backend.collapse_selection(ids,n,e->user)) {
+      rrui_patch_selection_clear(&e->selection);
+      rrui_gtk_patch_editor_redraw(e);
+   }
+   g_free(ids);
 }
 
 static void rrui_gtk_patch_editor_movement_action(GtkCheckMenuItem *item,gpointer data) {
@@ -162,6 +193,34 @@ void rrui_gtk_patch_editor_menu(rrui_gtk_patch_editor_t *e,double sx,double sy,
       }
       gtk_menu_item_set_submenu(GTK_MENU_ITEM(parent),submenu);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),parent);
+   }
+   if (e->backend.inside_compound && e->backend.inside_compound(e->user))
+      rrui_gtk_patch_editor_compound_item(e,menu,"Return to Parent",
+         RRUI_GTK_PATCH_COMPOUND_EXIT,NULL);
+   if (e->backend.is_compound && e->backend.command && e->backend.hit) {
+      const char *instance=NULL;
+      if (e->backend.hit(gx,gy,&instance,e->user)==RRUI_PATCH_BLOCK &&
+          instance && e->backend.is_compound(instance,e->user)) {
+         rrui_gtk_patch_editor_compound_item(e,menu,"Open Internal Schematic",
+            RRUI_GTK_PATCH_COMPOUND_ENTER,instance);
+         rrui_gtk_patch_editor_compound_item(e,menu,"Edit Shared Definition",
+            RRUI_GTK_PATCH_COMPOUND_EDIT_DEFINITION,instance);
+         rrui_gtk_patch_editor_compound_item(e,menu,"Make Independent Copy",
+            RRUI_GTK_PATCH_COMPOUND_INDEPENDENT,instance);
+      }
+   }
+   if (e->backend.collapse_selection && e->backend.nodes) {
+      const rrui_patch_block_t *blocks=NULL;
+      size_t n=e->backend.nodes(e->user,&blocks),selected=0;
+      if (blocks && n<=4096) for (size_t i=0;i<n;i++)
+         if (blocks[i].id && rrui_patch_selection_has(&e->selection,blocks[i].id))
+            selected++;
+      if (selected>1) {
+         GtkWidget *collapse=gtk_menu_item_new_with_label("Collapse Selection into Compound…");
+         g_signal_connect(collapse,"activate",
+                          G_CALLBACK(rrui_gtk_patch_editor_collapse_action),e);
+         gtk_menu_shell_append(GTK_MENU_SHELL(menu),collapse);
+      }
    }
    if (e->kind==RRUI_VIEW_SCHEMATIC && e->backend.block_rotate) {
       const char *id=NULL;
@@ -272,6 +331,19 @@ gboolean rrui_gtk_patch_editor_press(GtkWidget *canvas,GdkEventButton *event,
    (void)canvas;
    rrui_gtk_patch_editor_t *e=data;
    if(event->type==GDK_2BUTTON_PRESS && event->button==GDK_BUTTON_PRIMARY){
+      /* Compound navigation takes precedence over ordinary block
+       * properties in Hybrid and over the schematic context menu. */
+      if (e->backend.is_compound && e->backend.command && e->backend.hit) {
+         double x=0.,y=0.;const char *id=NULL;
+         rrui_patch_to_graph(&e->view,event->x,event->y,&x,&y);
+         if(e->backend.hit(x,y,&id,e->user)==RRUI_PATCH_BLOCK &&
+            id && e->backend.is_compound(id,e->user)) {
+            gboolean ok=e->backend.command(RRUI_GTK_PATCH_COMPOUND_ENTER,
+                                            id,x,y,e->user);
+            if(ok) rrui_gtk_patch_editor_redraw(e);
+            return ok;
+         }
+      }
       if (e->kind==RRUI_VIEW_SCHEMATIC) {
          double x=0.,y=0.;
          const char *id=NULL;
