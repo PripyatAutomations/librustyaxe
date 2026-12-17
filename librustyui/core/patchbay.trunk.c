@@ -74,8 +74,11 @@ static bool rrui_trunk_compound_selection_common(rrs_patch_graph_t *g,
          const rrs_patch_page_t *p=rrs_patch_page_at(g,j);
          if(!p || !p->compound_parent_page) continue;
          const char *other=rrs_patch_trunk_peer(g,p->compound_trunk_a);
-         if(!strcmp(ids[i],p->compound_trunk_a) ||
-            (other && !strcmp(ids[i],other))) goto bad;
+         /* Moving a nested compound's A end reparents that child. The
+          * B end is the current page's own interface and stays in place. */
+         if(other && !strcmp(ids[i],other)) goto bad;
+         if(!strcmp(ids[i],p->compound_trunk_a) &&
+            p->compound_parent_page!=source_page) goto bad;
       }
    }
    size_t n_cross=0;
@@ -106,6 +109,16 @@ static bool rrui_trunk_compound_selection_common(rrs_patch_graph_t *g,
    const char *blocking=NULL;
    if(ok && count) ok=rrs_patch_nodes_set_page_many(staged,ids,count,child,&blocking);
    if(ok) ok=rrs_patch_node_set_page(staged,b,child);
+   /* Reparent nested compound instances whose outer A symbol was moved.
+    * Their existing child pages, B interfaces and wires stay untouched. */
+   for(size_t i=0;ok && i<rrs_patch_page_count(staged);i++) {
+      const rrs_patch_page_t *p=rrs_patch_page_at(staged,i);
+      if(!p || !p->compound_parent_page || p->compound_parent_page!=source_page)
+         continue;
+      const rrs_patch_node_t *a_node=rrs_patch_node_find(staged,p->compound_trunk_a);
+      if(a_node && a_node->page_id==child)
+         ok=rrs_patch_page_set_compound(staged,p->id,child,p->compound_trunk_a);
+   }
    for(size_t i=0;ok && i<n_cross;i++) {
       const rrs_patch_link_t *w=&crossing[i];
       bool inside_sender=false;
