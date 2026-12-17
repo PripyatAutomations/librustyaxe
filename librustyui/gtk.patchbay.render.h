@@ -118,6 +118,19 @@ typedef struct {
    gboolean gain_slider; /* Explicit slider-bearing socket gets tall strip. */
 } rr_gtk_graph_port_t;
 
+/* Shared semantic pin spacing: reserve one row per socket on each side,
+ * irrespective of pin type, and let node_height() grow around the final
+ * coordinates. Call before drawing AND hit-testing on the same inventory. */
+static inline void rr_gtk_graph_ports_space_evenly(rr_gtk_graph_port_t *ports,
+                                                   guint count,double first_y,double gap) {
+   if(!ports || !isfinite(first_y) || !isfinite(gap) || gap<=0.) return;
+   guint inputs=0,outputs=0;
+   for(guint i=0;i<count;i++) {
+      if(ports[i].disabled) continue;
+      ports[i].y=first_y+gap*(ports[i].output ? outputs++ : inputs++);
+   }
+}
+
 /* Script-authored Rackbay face controls. Metadata only until a typed
  * property adapter supplies readback and authorized writes. */
 typedef enum { RR_GTK_RACK_KNOB, RR_GTK_RACK_SLIDER, RR_GTK_RACK_METER, RR_GTK_RACK_SWITCH, RR_GTK_RACK_LED, RR_GTK_RACK_TEXT } rr_gtk_rack_control_kind_t;
