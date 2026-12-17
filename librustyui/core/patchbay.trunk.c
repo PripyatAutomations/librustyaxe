@@ -49,6 +49,29 @@ bool rrui_trunk_create(rrs_patch_graph_t *g, uint32_t page, double x, double y, 
    strcpy(b, right);
    return true;
 }
+bool rrui_trunk_compound_page(rrs_patch_graph_t *g,
+   uint32_t child,uint32_t parent,double ax,double ay,double bx,double by,
+   char outer[RRS_PATCH_NAME_MAX]) {
+   if(!g || !outer || child==1 || child==parent ||
+      !isfinite(ax)||!isfinite(ay)||!isfinite(bx)||!isfinite(by))
+      return false;
+   const rrs_patch_page_t *page=rrs_patch_page_find(g,child);
+   if(!page || page->compound_parent_page || !rrs_patch_page_find(g,parent))
+      return false;
+   /* Stage the new paired interface in a full graph copy. Creation and
+    * page conversion constitute ONE history operation on success. */
+   rrs_patch_graph_t *candidate=rrs_patch_graph_copy(g);
+   if(!candidate) return false;
+   char a[RRS_PATCH_NAME_MAX],b[RRS_PATCH_NAME_MAX];
+   bool ok=rrui_trunk_create(candidate,parent,ax,ay,a,b) &&
+           rrs_patch_node_move(candidate,b,bx,by) &&
+           rrs_patch_node_set_page(candidate,b,child) &&
+           rrs_patch_page_set_compound(candidate,child,parent,a) &&
+           rrs_patch_graph_restore(g,candidate);
+   if(ok) strcpy(outer,a);
+   rrs_patch_graph_free(candidate);
+   return ok;
+}
 bool rrui_trunk_send_to_page(rrs_patch_graph_t *g, const char *id, uint32_t destination) {
    return g && id && rrs_patch_trunk_peer(g, id) && rrs_patch_node_set_page(g, id, destination);
 }
@@ -136,11 +159,31 @@ bool rrui_trunk_block(const rrs_patch_graph_t *g, const char *id, rrui_trunk_blo
    v.is_a = rrs_patch_trunk_is_a(g, id);
    v.page_id = n->page_id;
    v.peer_page_id = other->page_id;
+   for(size_t i=0;i<rrs_patch_page_count(g);i++) {
+      const rrs_patch_page_t *page=rrs_patch_page_at(g,i);
+      if(!page || !page->compound_parent_page ||
+         strcmp(page->compound_trunk_a,v.is_a?id:peer)) continue;
+      v.compound=true;
+      v.outside=v.is_a;
+      v.compound_page_id=page->id;
+      if(*page->title)
+         strcpy(v.compound_title,page->title);
+      else
+         snprintf(v.compound_title,sizeof(v.compound_title),"Page %u",page->id);
+      break;
+   }
    v.x = n->x;
    v.y = n->y;
    v.width = RRUI_TRUNK_BLOCK_WIDTH;
    v.count = n->port_count;
-   v.height = RRUI_TRUNK_HEADER_HEIGHT + v.count * RRUI_TRUNK_ROW_HEIGHT + RRUI_TRUNK_FOOTER_HEIGHT;
+   /* The final port is the dynamic spare pair. Only the child-side
+    * interface may advertise it. Parent pins are all published pins. */
+   if (v.compound && v.outside && v.count &&
+       n->ports[v.count-1].direction==RRS_PATCH_UNBOUND)
+      v.count--;
+   size_t visual_rows=v.count?v.count:1;
+   v.height=RRUI_TRUNK_HEADER_HEIGHT +
+            visual_rows*RRUI_TRUNK_ROW_HEIGHT+RRUI_TRUNK_FOOTER_HEIGHT;
    for (size_t i = 0; i < v.count; i++) {
       const rrs_patch_port_t *p = &n->ports[i];
       rrui_trunk_pin_t *dst = &v.pins[i];
