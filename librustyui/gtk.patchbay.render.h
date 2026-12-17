@@ -107,7 +107,7 @@ typedef struct {
    rr_gtk_graph_signal_t signal;
    gboolean output;
    double x, y;       /* offsets from node's top-left; use shared node geometry */
-   gboolean disabled; /* Grey socket, ignored by hits and typed links.
+   gboolean disabled; /* Grey socket; patchable if allow_inactive_patch is set.
                        * Appended to preserve existing positional initializers. */
    gboolean unbound;  /* Trunk spare: neutral but wire-hit-testable. */
    guint role;        /* Semantic signal role; COS must not look like PTT. */
@@ -116,6 +116,7 @@ typedef struct {
     * name, role, compatibility, and disabled flag. */
    gboolean show_boolean_state, boolean_valid, boolean_high;
    gboolean gain_slider; /* Explicit slider-bearing socket gets tall strip. */
+   gboolean allow_inactive_patch; /* Permanently wired socket; grey while source unavailable. */
 } rr_gtk_graph_port_t;
 
 /* Shared semantic pin spacing: reserve one row per socket on each side,
@@ -126,7 +127,7 @@ static inline void rr_gtk_graph_ports_space_evenly(rr_gtk_graph_port_t *ports,
    if(!ports || !isfinite(first_y) || !isfinite(gap) || gap<=0.) return;
    guint inputs=0,outputs=0;
    for(guint i=0;i<count;i++) {
-      if(ports[i].disabled) continue;
+      if(ports[i].disabled && !ports[i].allow_inactive_patch) continue;
       ports[i].y=first_y+gap*(ports[i].output ? outputs++ : inputs++);
    }
 }
