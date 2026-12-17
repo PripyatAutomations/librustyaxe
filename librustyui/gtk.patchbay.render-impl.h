@@ -997,7 +997,7 @@ static gboolean graph_port_full_height(const rr_gtk_graph_node_t *node, guint in
       return FALSE;
    }
    const rr_gtk_graph_port_t *p = &node->ports[index];
-   if (p->signal != RR_GTK_GRAPH_SIGNAL_AUDIO && !p->gain_slider)
+   if (!p->gain_slider)
       return FALSE;
    for (guint i = 0; i < node->port_count; i++) {
       if (i == index || node->ports[i].disabled) {
