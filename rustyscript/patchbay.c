@@ -358,6 +358,30 @@ bool rrs_patch_page_compound_control_remove(rrs_patch_graph_t *g,
    g->revision++;
    return true;
 }
+bool rrs_patch_page_ensure_id(rrs_patch_graph_t *g,uint32_t id,
+   const char *title,const char *description) {
+   if(!g || !id || id==UINT32_MAX ||
+      !page_text_ok(title,RRS_PATCH_PAGE_TITLE_MAX) ||
+      !page_text_ok(description,RRS_PATCH_PAGE_DESCRIPTION_MAX))
+      return false;
+   size_t existing=page_index(g,id);
+   if(existing!=SIZE_MAX) {
+      rrs_patch_page_t *p=&g->pages[existing];
+      if(!strcmp(p->title,title) && !strcmp(p->description,description))
+         return true;
+      strcpy(p->title,title);
+      strcpy(p->description,description);
+   } else {
+      if(g->page_count>=RRS_PATCH_MAX_PAGES) return false;
+      rrs_patch_page_t *p=&g->pages[g->page_count++];
+      *p=(rrs_patch_page_t){.id=id};
+      strcpy(p->title,title);
+      strcpy(p->description,description);
+   }
+   if(g->next_page_id<=id) g->next_page_id=id+1;
+   g->revision++;
+   return true;
+}
 bool rrs_patch_page_add(rrs_patch_graph_t *g, const char *title, const char *description, uint32_t *id) {
    if (!g || g->page_count >= RRS_PATCH_MAX_PAGES || !g->next_page_id || !page_text_ok(title, RRS_PATCH_PAGE_TITLE_MAX) ||
        !page_text_ok(description, RRS_PATCH_PAGE_DESCRIPTION_MAX)) {
