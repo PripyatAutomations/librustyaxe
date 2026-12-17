@@ -37,6 +37,12 @@ typedef struct {
    double x, y, width, height;
    size_t count;
    rrui_trunk_pin_t pins[RRS_PATCH_MAX_PORTS];
+   /* Specialized A/B trunk presentation for compound pages.
+    * A is the parent-facing IC (no spare), B remains inside (spare).
+    * The underlying graph and circuit IDs are unchanged. */
+   bool compound, outside;
+   uint32_t compound_page_id;
+   char compound_title[RRS_PATCH_PAGE_TITLE_MAX];
 } rrui_trunk_block_t;
 
 /* Choose stable pair names trunk.N.A / trunk.N.B. Both start on page_id.
@@ -59,6 +65,14 @@ bool rrui_trunk_detach_terminal(rrs_patch_graph_t *graph, const char *trunk_id, 
 /* A snapshot ready for a GTK, curses, or other renderer. Pin direction
  * determines left/right placement, never whether the end is A or B. */
 bool rrui_trunk_block(const rrs_patch_graph_t *graph, const char *id, rrui_trunk_block_t *out);
+/* Convert an already populated page into a compound in place.
+ * Creates a fresh A/B trunk pair transactionally: A appears on parent,
+ * B on child. No existing blocks or cables are moved or deleted. */
+bool rrui_trunk_compound_page(rrs_patch_graph_t *graph,
+   uint32_t child_page, uint32_t parent_page,
+   double outside_x, double outside_y, double inside_x, double inside_y,
+   char outer_id[RRS_PATCH_NAME_MAX]);
+
 /* Reusable validation for labels on client and server trunk pairs. */
 bool rrui_trunk_label_valid(const char *label);
 #endif
