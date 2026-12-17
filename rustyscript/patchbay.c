@@ -262,6 +262,51 @@ size_t rrs_patch_page_count(const rrs_patch_graph_t *g) {
 const rrs_patch_page_t *rrs_patch_page_at(const rrs_patch_graph_t *g, size_t i) {
    return g && i < g->page_count ? &g->pages[i] : NULL;
 }
+const rrs_patch_page_t *rrs_patch_page_find(const rrs_patch_graph_t *g,uint32_t id) {
+   size_t i=page_index(g,id);
+   return i==SIZE_MAX?NULL:&g->pages[i];
+}
+/* A logical compound preserves its original child page and every existing
+ * block/port/wire. Only a paired trunk's presentation is specialized. */
+bool rrs_patch_page_set_compound(rrs_patch_graph_t *g,
+   uint32_t child,uint32_t parent,const char *trunk_a) {
+   size_t ci=page_index(g,child);
+   if (ci==SIZE_MAX || child==1) return false;
+   if (!parent) {
+      if (trunk_a && *trunk_a) return false;
+      if (!g->pages[ci].compound_parent_page) return true;
+      g->pages[ci].compound_parent_page=0;
+      g->pages[ci].compound_trunk_a[0]=0;
+      g->revision++;
+      return true;
+   }
+   if(parent==child || page_index(g,parent)==SIZE_MAX ||
+      !trunk_a || !*trunk_a || strlen(trunk_a)>=RRS_PATCH_NAME_MAX) return false;
+   size_t ai=node_index(g,trunk_a);
+   size_t bi=ai==SIZE_MAX?SIZE_MAX:peer_index(g,ai);
+   if(ai==SIZE_MAX || bi==SIZE_MAX || ai>=bi ||
+      g->node[ai].page_id!=parent || g->node[bi].page_id!=child)
+      return false;
+   /* The child cannot become an ancestor of itself, even when nested. */
+   uint32_t ancestor=parent;
+   for(size_t depth=0;ancestor && depth<g->page_count;depth++) {
+      if(ancestor==child) return false;
+      const rrs_patch_page_t *p=rrs_patch_page_find(g,ancestor);
+      if(!p) return false;
+      ancestor=p->compound_parent_page;
+   }
+   if(ancestor) return false;
+   for(size_t i=0;i<g->page_count;i++)
+      if(i!=ci && g->pages[i].compound_parent_page &&
+         !strcmp(g->pages[i].compound_trunk_a,trunk_a)) return false;
+   rrs_patch_page_t *p=&g->pages[ci];
+   if(p->compound_parent_page==parent && !strcmp(p->compound_trunk_a,trunk_a))
+      return true;
+   p->compound_parent_page=parent;
+   strcpy(p->compound_trunk_a,trunk_a);
+   g->revision++;
+   return true;
+}
 bool rrs_patch_page_add(rrs_patch_graph_t *g, const char *title, const char *description, uint32_t *id) {
    if (!g || g->page_count >= RRS_PATCH_MAX_PAGES || !g->next_page_id || !page_text_ok(title, RRS_PATCH_PAGE_TITLE_MAX) ||
        !page_text_ok(description, RRS_PATCH_PAGE_DESCRIPTION_MAX)) {
@@ -337,6 +382,15 @@ bool rrs_patch_node_set_page(rrs_patch_graph_t *g, const char *id, uint32_t page
    if (g->node[i].page_id == page) {
       return true;
    }
+   /* A compound interface is part of its page contract. Move it only
+    * after explicitly converting the page back to an ordinary page. */
+   for(size_t k=0;k<g->page_count;k++) {
+      const rrs_patch_page_t *p=&g->pages[k];
+      if(p->compound_parent_page &&
+         (!strcmp(p->compound_trunk_a,id) ||
+          !strcmp(g->peer[i],p->compound_trunk_a)))
+         return false;
+   }
    /* A connected endpoint cannot be moved away from its wired peer.
     * Moving a trunk end is legal when its local cables are disconnected. */
    for (size_t j = 0; j < g->links; j++) {
@@ -363,6 +417,10 @@ bool rrs_patch_page_remove(rrs_patch_graph_t *g, uint32_t id) {
    if (p == SIZE_MAX || id == 1) {
       return false;
    }
+   /* Never orphan child compounds or an active page interface. */
+   if(g->pages[p].compound_parent_page) return false;
+   for(size_t j=0;j<g->page_count;j++)
+      if(g->pages[j].compound_parent_page==id) return false;
    /* Verify ALL projected cables before changing a single node/page. */
    for (size_t j = 0; j < g->links; j++) {
       const rrs_patch_link_t *w = &g->link[j];
@@ -482,6 +540,15 @@ bool rrs_patch_node_remove(rrs_patch_graph_t *g, const char *id) {
       return false;
    }
    size_t j = peer_index(g, i);
+   /* Preserve an active compound's only public interface. Users must
+    * unconvert the page first, never silently orphan its pins. */
+   for(size_t k=0;k<g->page_count;k++) {
+      const rrs_patch_page_t *p=&g->pages[k];
+      if(p->compound_parent_page &&
+         (!strcmp(p->compound_trunk_a,g->node[i].id) ||
+          (j!=SIZE_MAX && !strcmp(p->compound_trunk_a,g->node[j].id))))
+         return false;
+   }
    if (j != SIZE_MAX) {
       /* Remove the higher index first so the lower remains valid. */
       if (i > j) {
