@@ -2630,6 +2630,30 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                cairo_restore(cr);
             }
 
+            /* A hierarchical schematic reads like an IC in the parent
+             * schematic. Its terminals are still the normal typed ports,
+             * so this badge neither invents audio pins nor changes hits. */
+            if (n->compound_symbol) {
+               cairo_save(cr);
+               const double cx=n->x+RR_GTK_GRAPH_NODE_W-31., cy=n->y+27.;
+               cairo_set_source_rgba(cr,.74,.88,1.,.88);
+               cairo_set_line_width(cr,1.5);
+               cairo_rectangle(cr,cx-12.,cy-10.,24.,20.);
+               cairo_stroke(cr);
+               for (int lead=0;lead<3;lead++) {
+                  double y=cy-7.+lead*7.;
+                  cairo_move_to(cr,cx-17.,y);
+                  cairo_line_to(cr,cx-12.,y);
+                  cairo_move_to(cr,cx+12.,y);
+                  cairo_line_to(cr,cx+17.,y);
+               }
+               cairo_stroke(cr);
+               cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_BOLD);
+               cairo_set_font_size(cr,9.);
+               cairo_move_to(cr,cx-5.5,cy+3.5);
+               cairo_show_text(cr,"IC");
+               cairo_restore(cr);
+            }
             if (n->trunk_rows)
                graph_trunk_tape(cr, n);
             else graph_block_user_tape(cr, n);
