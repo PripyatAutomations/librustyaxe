@@ -83,7 +83,12 @@ typedef enum {
    RRUI_GTK_PATCH_BLOCK_PROPERTIES,
    RRUI_GTK_PATCH_CONNECT,
    RRUI_GTK_PATCH_DISCONNECT,
-   RRUI_GTK_PATCH_DUPLICATE
+   RRUI_GTK_PATCH_DUPLICATE,
+   /* Hierarchical graph navigation; the host owns mutation/authorization. */
+   RRUI_GTK_PATCH_COMPOUND_ENTER,
+   RRUI_GTK_PATCH_COMPOUND_EXIT,
+   RRUI_GTK_PATCH_COMPOUND_EDIT_DEFINITION,
+   RRUI_GTK_PATCH_COMPOUND_INDEPENDENT
 } rrui_gtk_patch_command_t;
 
 typedef struct {
@@ -122,6 +127,15 @@ typedef struct {
    bool (*layout_redo)(void *user);
    /* Schematic documentation layout only; never modifies live graph wiring. */
    void (*block_rotate)(void *user);
+   /* Provider-neutral hierarchical schematic support. The editor never
+    * manufactures runtime connections or bypasses a graph transaction.
+    * is_compound/inside_compound are read-only queries. 'command' handles
+    * navigation and edits after the backend validates its graph/revision.
+    * collapse_selection receives stable IDs collected from this editor's
+    * actual selection (not canvas coordinates or display labels). */
+   bool (*is_compound)(const char *id, void *user);
+   bool (*inside_compound)(void *user);
+   bool (*collapse_selection)(const char *const *ids, size_t count, void *user);
 } rrui_gtk_patch_backend_t;
 
 struct rrui_gtk_patch_editor {
