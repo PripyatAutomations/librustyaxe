@@ -628,7 +628,13 @@ gboolean rr_gtk_graph_trunk_node(const rrui_trunk_block_t *trunk, rr_gtk_graph_n
                     trunk->peer;
    node->detail = trunk->compound ? trunk->compound_title : trunk->label;
    node->compound_symbol = trunk->compound && trunk->outside;
-   node->shape = RR_GTK_GRAPH_SHAPE_RECT;
+   node->shape = trunk->compound && trunk->outside &&
+      trunk->compound_shape<=RR_GTK_GRAPH_SHAPE_MODEM ?
+      (rr_gtk_graph_shape_t)trunk->compound_shape : RR_GTK_GRAPH_SHAPE_RECT;
+   node->compound_height=trunk->height;
+   node->face_controls=trunk->compound && trunk->outside?trunk->face_controls:NULL;
+   node->face_control_count=trunk->compound && trunk->outside ?
+      (guint)MIN(trunk->face_control_count,(size_t)RRS_PATCH_COMPOUND_MAX_CONTROLS):0;
    node->ports = ports;
    node->port_count = (guint)trunk->count;
    node->trunk_rows = (guint)MAX(trunk->count, (size_t)1);
@@ -2272,6 +2278,57 @@ static void graph_node_body_path(cairo_t *cr, const rr_gtk_graph_node_t *n) {
       cairo_rectangle(cr, n->x, n->y, RR_GTK_GRAPH_NODE_W, rr_gtk_graph_node_height(n));
    }
 }
+/* Render mounted controls as the *existing* controls' faceplates.
+ * The host supplies readback; unknown controls are drawn unlit, never as
+ * confirmed states. Layout is in trunk-local graph coordinates. */
+static void graph_compound_face_controls(cairo_t *cr,const rr_gtk_graph_node_t *n) {
+   if(!n || !n->compound_symbol || !n->face_controls || !n->face_control_count)
+      return;
+   cairo_save(cr);
+   graph_node_body_path(cr,n);
+   cairo_clip(cr);
+   for(guint i=0;i<n->face_control_count && i<RRS_PATCH_COMPOUND_MAX_CONTROLS;i++) {
+      const rrs_patch_compound_face_control_t *c=&n->face_controls[i];
+      const double x=n->x+c->x,y=n->y+c->y;
+      const gboolean known=n->face_bound[i];
+      const double v=n->face_values[i];
+      cairo_set_line_width(cr,1.7);
+      cairo_set_source_rgba(cr,.75,.87,.95,known?1.:.50);
+      if(c->kind==RRS_PATCH_FACE_KNOB) {
+         cairo_arc(cr,x,y,12.,0.,2.*G_PI);
+         cairo_stroke(cr);
+         cairo_move_to(cr,x,y);
+         double angle=2.35+4.73*CLAMP(v,0.,1.);
+         cairo_line_to(cr,x+9.*cos(angle),y+9.*sin(angle));
+         cairo_stroke(cr);
+      } else if(c->kind==RRS_PATCH_FACE_SLIDER || c->kind==RRS_PATCH_FACE_METER) {
+         cairo_rectangle(cr,x-17.,y-4.,34.,9.);
+         cairo_stroke(cr);
+         if(known) {
+            cairo_rectangle(cr,x-15.,y-2.,30.*CLAMP(v,0.,1.),5.);
+            cairo_fill(cr);
+         }
+      } else if(c->kind==RRS_PATCH_FACE_TOGGLE) {
+         cairo_rectangle(cr,x-10.,y-9.,20.,18.);
+         cairo_stroke(cr);
+         cairo_move_to(cr,x,y-6.);
+         cairo_line_to(cr,x,y+3.);
+         cairo_stroke(cr);
+      } else if(c->kind==RRS_PATCH_FACE_LED) {
+         cairo_arc(cr,x,y,8.,0.,2.*G_PI);
+         if(known && v>=.5) cairo_fill(cr);
+         else cairo_stroke(cr);
+      } else {
+         cairo_move_to(cr,x-12.,y+2.);
+         cairo_show_text(cr,known?"VALUE":"--");
+      }
+      cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_NORMAL);
+      cairo_set_font_size(cr,9.);
+      cairo_move_to(cr,x-25.,y+24.);
+      cairo_show_text(cr,*c->label?c->label:c->id);
+   }
+   cairo_restore(cr);
+}
 /* Stereo PCM blocks have gain controls above the label row.
  * Give the sockets a type-colored backing without overwriting the dynamic
  * dB readouts painted by the routing view. */
@@ -2663,6 +2720,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             if (n->trunk_rows)
                graph_trunk_tape(cr, n);
             else graph_block_user_tape(cr, n);
+            if(n->compound_symbol) graph_compound_face_controls(cr,n);
             if (n->shape == RR_GTK_GRAPH_SHAPE_RECT && !n->trunk_rows && !n->notch_status && n->detail && *n->detail &&
                 !(n->title && g_str_has_prefix(n->title, "proc.lv2."))) {
                cairo_set_font_size(cr, 9);
