@@ -16,6 +16,14 @@ static void draw(cairo_t *cr,const rrui_patch_view_t *v,void *u) {
 static bool move_group(const rrui_patch_block_t *b,size_t n,void *u) {
    (void)u;return b&&n>0;
 }
+static bool compound(const char *id,void *user) {
+   (void)user;return id && !strcmp(id,"test");
+}
+static bool inside(void *user) {(void)user;return true;}
+static bool compound_writable(void *user) {(void)user;return false;}
+static bool collapse_selection(const char *const *ids,size_t n,void *user) {
+   (void)user;return ids && n==2;
+}
 typedef struct {
    guint pans, zooms;
    double last_dx, last_dy, factor, x, y;
@@ -35,7 +43,9 @@ static void probe_zoom(double factor, double x, double y, void *user) {
 }
 int main(void) {
    rrui_gtk_patch_backend_t api={
-      .nodes=nodes,.draw=draw,.move_group=move_group
+      .nodes=nodes,.draw=draw,.move_group=move_group,
+      .is_compound=compound,.inside_compound=inside,
+      .compound_writable=compound_writable,.collapse_selection=collapse_selection
    };
    rr_gtk_graph_node_t rig_nodes[2] = {
       {.x=50.,.y=100.}, {.x=300.,.y=150.,.hidden=TRUE}
@@ -48,6 +58,15 @@ int main(void) {
       return 2;
    if (strcmp(rrui_gtk_patch_view_name(RRUI_VIEW_SCHEMATIC),"schematic")) return 3;
    if (!api.nodes || !api.draw || !api.move_group) return 1;
+   /* The ordinary shared editor owns hierarchical navigation hooks.
+    * A read-only backend remains non-mutating on every graph surface. */
+   if (!api.is_compound("test",NULL) || !api.inside_compound(NULL) ||
+       api.compound_writable(NULL) ||
+       RRUI_GTK_PATCH_COMPOUND_ENTER<=RRUI_GTK_PATCH_DUPLICATE ||
+       RRUI_GTK_PATCH_COMPOUND_INDEPENDENT<=RRUI_GTK_PATCH_COMPOUND_EXIT)
+      return 8;
+   rr_gtk_graph_node_t compound_face={.compound_symbol=TRUE};
+   if (!compound_face.compound_symbol) return 9;
    /* Both client and server adapt their viewport state through this
     * one RustyUI controller. No display server or device backend needed. */
    viewport_probe_t probe = {0};
