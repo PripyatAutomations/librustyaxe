@@ -183,6 +183,9 @@ typedef struct {
    gboolean pcm_queue_range_known;
    guint32 pcm_queue_min_ms, pcm_queue_max_ms;
 
+   /* A compound/IC symbol is a presentation type, not a separate stream
+    * processor. Its real external pins come from the ordinary typed ports. */
+   gboolean compound_symbol;
 } rr_gtk_graph_node_t;
 typedef enum { RR_GTK_GRAPH_PIN_DEFAULT, RR_GTK_GRAPH_PIN_LEFT, RR_GTK_GRAPH_PIN_RIGHT } rr_gtk_graph_pin_t;
 typedef struct {
