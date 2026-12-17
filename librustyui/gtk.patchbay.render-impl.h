@@ -492,6 +492,7 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count) {
                                      * to reserve three readable header lines. */
                                     autonotch[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, 0., 75., FALSE},
                                                    {"REDUCE dB", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, 0., 110., FALSE},
+                                                   {"SENSITIVITY", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, 0., 150., FALSE},
                                                    {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, RR_GTK_GRAPH_NODE_W, 75., FALSE},
                                                    {"NOTCH ACTIVE", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, RR_GTK_GRAPH_NODE_W, 110., FALSE}},
                                     simple[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
@@ -988,14 +989,16 @@ static void graph_port_tab_node(cairo_t *cr, const rr_gtk_graph_port_t *p, const
    graph_port_tab_ex(cr, p, node->x, node->y, FALSE, node);
 }
 
-/* All normal rectangular PCM strips are tall, except when another port
- * on the same side is too close to fit. This is independent of whether
- * the graph originates from rrclient or rrserver. */
+/* Only PCM pins or slider-bearing controls use tall strips. All
+ * other controls are compact, even if their side has spare room.
+ * Adjacent lanes may also force a compact strip to avoid overlap. */
 static gboolean graph_port_full_height(const rr_gtk_graph_node_t *node, guint index) {
    if (!node || node->shape != RR_GTK_GRAPH_SHAPE_RECT || !node->ports || index >= node->port_count) {
       return FALSE;
    }
    const rr_gtk_graph_port_t *p = &node->ports[index];
+   if (p->signal != RR_GTK_GRAPH_SIGNAL_AUDIO && !p->gain_slider)
+      return FALSE;
    for (guint i = 0; i < node->port_count; i++) {
       if (i == index || node->ports[i].disabled) {
          continue;
