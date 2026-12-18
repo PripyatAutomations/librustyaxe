@@ -11,6 +11,16 @@ int main(void) {
    assert(!strcmp(rrui_patch_history_label(&h, 1), "Move block: local.mix.rx.hq"));
    rrui_patch_history_set_rejection(&h, 1, "Invalid PCM graph");
    assert(!strcmp(rrui_patch_history_rejection(&h, 1), "Invalid PCM graph"));
+   guint64 warning_rev = h.revision;
+   rrui_patch_history_set_warning(&h, 1, "Page move blocked; draft unchanged");
+   assert(h.revision > warning_rev);
+   assert(!strcmp(rrui_patch_history_warning(&h, 1),
+                  "Page move blocked; draft unchanged"));
+   /* Explicit clear keeps a previously rejected state from remaining
+    * highlighted after the same submitted revision succeeds. */
+   rrui_patch_history_set_rejection(&h, 1, NULL);
+   assert(rrui_patch_history_rejection(&h, 1) == NULL);
+   rrui_patch_history_set_rejection(&h, 1, "Invalid PCM graph");
    assert(!rrui_patch_history_capture(&h, "two"));
    assert(!strcmp(rrui_patch_history_candidate(&h, FALSE), "one"));
    assert(rrui_patch_history_commit_step(&h, FALSE));
@@ -24,6 +34,8 @@ int main(void) {
    assert(h.timestamps->len == h.states->len);
    assert(h.labels->len == h.states->len);
    assert(h.rejections->len == h.states->len);
+   assert(h.warnings->len == h.states->len);
+   assert(rrui_patch_history_warning(&h, 0) == NULL);
    assert(!strcmp(rrui_patch_history_label(&h, 0), "Graph change"));
    assert(rrui_patch_history_timestamp(&h, 0) > 0);
    assert(rrui_patch_history_timestamp(&h, 3) == 0);
@@ -36,6 +48,7 @@ int main(void) {
    assert(!rrui_patch_history_commit_index(&h, 99));
    assert(rrui_patch_history_capture(&h, "new"));
    assert(h.timestamps->len == 2 && h.states->len == 2);
+   assert(h.warnings->len == h.states->len);
    assert(!rrui_patch_history_can_step(&h, TRUE));
    rrui_patch_history_clear(&h);
 
