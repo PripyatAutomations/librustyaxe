@@ -30,4 +30,9 @@ gboolean rrui_patch_history_commit_step(rrui_patch_history_t *history, gboolean 
 const char *rrui_patch_history_at(const rrui_patch_history_t *, guint index);
 gint64 rrui_patch_history_timestamp(const rrui_patch_history_t *, guint index);
 gboolean rrui_patch_history_commit_index(rrui_patch_history_t *, guint index);
+/* Optional GKeyFile semantics for revisioned graph editors. They never mutate
+ * an active graph; hosts validate any excluded delta before staging it. */
+char *rrui_patch_history_describe_keyfile_diff(const char *before, const char *after);
+char *rrui_patch_history_exclude_keyfile_delta(const char *before, const char *selected,
+                                                const char *current, char *error, gsize size);
 #endif
