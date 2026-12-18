@@ -40,27 +40,27 @@ int main(void) {
    rrui_patch_history_clear(&h);
 
    const char *initial =
-      "[control]\\nversion=2\\ngates=1\\nwires=0\\n"
-      "[block.0]\\nid=local.mix.rx.hq\\nx=1\\ny=2\\n";
+      "[control]\nversion=2\ngates=1\nwires=0\n"
+      "[block.0]\nid=local.mix.rx.hq\nx=1\ny=2\n";
    const char *moved =
-      "[control]\\nversion=2\\ngates=1\\nwires=0\\n"
-      "[block.0]\\nid=local.mix.rx.hq\\nx=22\\ny=2\\n";
+      "[control]\nversion=2\ngates=1\nwires=0\n"
+      "[block.0]\nid=local.mix.rx.hq\nx=22\ny=2\n";
    char *label = rrui_patch_history_describe_keyfile_diff(initial, moved);
    assert(!strcmp(label, "Move block: local.mix.rx.hq"));
    g_free(label);
    const char *wired =
-      "[control]\\nversion=2\\ngates=1\\nwires=1\\n"
-      "[block.0]\\nid=local.mix.rx.hq\\nx=22\\ny=2\\n"
-      "[wire.0]\\nfrom=local.mix.rx.hq\\nto=local.speaker.0\\n"
-      "from_port=out\\nto_port=in\\n";
+      "[control]\nversion=2\ngates=1\nwires=1\n"
+      "[block.0]\nid=local.mix.rx.hq\nx=22\ny=2\n"
+      "[wire.0]\nfrom=local.mix.rx.hq\nto=local.speaker.0\n"
+      "from_port=out\nto_port=in\n";
    label = rrui_patch_history_describe_keyfile_diff(moved, wired);
    assert(strstr(label, "Add wire: local.mix.rx.hq.out > local.speaker.0.in"));
    g_free(label);
    const char *later =
-      "[control]\\nversion=2\\ngates=1\\nwires=1\\n"
-      "[block.0]\\nid=local.mix.rx.hq\\nx=35\\ny=2\\n"
-      "[wire.0]\\nfrom=local.mix.rx.hq\\nto=local.speaker.0\\n"
-      "from_port=out\\nto_port=in\\n";
+      "[control]\nversion=2\ngates=1\nwires=1\n"
+      "[block.0]\nid=local.mix.rx.hq\nx=35\ny=2\n"
+      "[wire.0]\nfrom=local.mix.rx.hq\nto=local.speaker.0\n"
+      "from_port=out\nto_port=in\n";
    char error[256];
    /* Disjoint later block motion survives wire exclusion. */
    char *excluding = rrui_patch_history_exclude_keyfile_delta(moved, wired, later,
