@@ -18,6 +18,9 @@ void rrui_gtk_history_sensitivity(rrui_gtk_history_window_t *w) {
    gtk_widget_set_sensitive(w->undo, w->editable && rrui_patch_history_can_step(w->history, FALSE));
    gtk_widget_set_sensitive(w->redo, w->editable && rrui_patch_history_can_step(w->history, TRUE));
    gtk_widget_set_sensitive(w->restore, w->editable && selected && index != w->history->current);
+   if (w->exclude)
+      gtk_widget_set_sensitive(w->exclude, w->editable && w->exclude_fn &&
+                               selected && index > 0 && index <= w->history->current);
 }
 
 void rrui_gtk_history_selection(GtkTreeSelection *selection, gpointer user) {
@@ -25,6 +28,11 @@ void rrui_gtk_history_selection(GtkTreeSelection *selection, gpointer user) {
    rrui_gtk_history_window_t *w = user;
    if (!w->filling) {
       rrui_gtk_history_sensitivity(w);
+      guint index;
+      if (rrui_gtk_history_selected(w, &index)) {
+         const char *reason = rrui_patch_history_rejection(w->history, index);
+         gtk_label_set_text(GTK_LABEL(w->status), reason ? reason : "");
+      }
    }
 }
 
@@ -52,14 +60,6 @@ void rrui_gtk_history_refresh(rrui_gtk_history_window_t *w, gboolean editable) {
             RRUI_HISTORY_STATE, state, RRUI_HISTORY_TIME, time,
             RRUI_HISTORY_STATUS, rejection ? "Apply rejected" :
                i == h->current ? "Current" : i < h->current ? "Earlier" : "Redo", -1);
-         if (rejection) {
-            GtkTreePath *path = gtk_tree_model_get_path(GTK_TREE_MODEL(w->store), &iter);
-            /* The row keeps the server's full error; no claim that this
-             * particular operation caused a document-level rejection. */
-            (void)path;
-            gtk_widget_set_tooltip_text(w->view, rejection);
-            gtk_tree_path_free(path);
-         }
          if (i == h->current) {
             GtkTreeSelection *selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(w->view));
             gtk_tree_selection_select_iter(selection, &iter);
@@ -91,6 +91,19 @@ void rrui_gtk_history_clicked(GtkButton *button, gpointer user) {
          return;
       }
       target = w->history->current + 1;
+   } else if (GTK_WIDGET(button) == w->exclude) {
+      if (!w->exclude_fn || !rrui_gtk_history_selected(w, &target) ||
+          !target || target > w->history->current) return;
+      GtkWidget *window = g_object_ref(w->window);
+      gboolean ok = w->exclude_fn(target, w->displayed_revision, w->user);
+      if (*w->slot == w) {
+         gtk_label_set_text(GTK_LABEL(w->status), ok ?
+            "Change excluded from staged draft; review and APPLY to save." :
+            "Could not safely exclude this change. Draft left unchanged.");
+         rrui_gtk_history_refresh(w, w->editable);
+      }
+      g_object_unref(window);
+      return;
    } else if (!rrui_gtk_history_selected(w, &target) || target == w->history->current) {
       return;
    }
@@ -112,6 +125,17 @@ void rrui_gtk_history_destroy(GtkWidget *window, gpointer user) {
    if (*w->slot == w) {
       *w->slot = NULL;
    }
+}
+
+void rrui_gtk_history_set_exclude(rrui_gtk_history_window_t *w,
+                                    rrui_gtk_history_restore_fn exclude) {
+   if (!w) return;
+   w->exclude_fn = exclude;
+   if (w->exclude) {
+      gtk_widget_set_no_show_all(w->exclude, exclude == NULL);
+      gtk_widget_set_visible(w->exclude, exclude != NULL);
+   }
+   rrui_gtk_history_sensitivity(w);
 }
 
 void rrui_gtk_history_close(rrui_gtk_history_window_t **slot) {
@@ -171,9 +195,14 @@ void rrui_gtk_history_show(GtkWidget *parent, rrui_gtk_history_window_t **slot,
    w->undo = gtk_button_new_with_label("Undo");
    w->redo = gtk_button_new_with_label("Redo");
    w->restore = gtk_button_new_with_label("Restore Selected");
+   w->exclude = gtk_button_new_with_label("Exclude Selected Change");
+   gtk_widget_set_tooltip_text(w->exclude,
+      "Reverse just this operation in the staged draft, preserving unrelated later edits. Validation required; nothing is applied live.");
+   gtk_widget_set_no_show_all(w->exclude, TRUE);
    gtk_box_pack_start(GTK_BOX(buttons), w->undo, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(buttons), w->redo, FALSE, FALSE, 0);
    gtk_box_pack_end(GTK_BOX(buttons), w->restore, FALSE, FALSE, 0);
+   gtk_box_pack_end(GTK_BOX(buttons), w->exclude, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(box), buttons, FALSE, FALSE, 0);
    w->status = gtk_label_new("");
    gtk_label_set_xalign(GTK_LABEL(w->status), 0);
@@ -182,6 +211,7 @@ void rrui_gtk_history_show(GtkWidget *parent, rrui_gtk_history_window_t **slot,
    g_signal_connect(w->undo, "clicked", G_CALLBACK(rrui_gtk_history_clicked), w);
    g_signal_connect(w->redo, "clicked", G_CALLBACK(rrui_gtk_history_clicked), w);
    g_signal_connect(w->restore, "clicked", G_CALLBACK(rrui_gtk_history_clicked), w);
+   g_signal_connect(w->exclude, "clicked", G_CALLBACK(rrui_gtk_history_clicked), w);
    g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(w->view)), "changed",
       G_CALLBACK(rrui_gtk_history_selection), w);
    rrui_gtk_history_refresh(w, editable);
