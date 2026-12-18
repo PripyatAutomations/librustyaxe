@@ -322,6 +322,7 @@ static void graph_rackbay_hardware(cairo_t *cr, double x, double y, double width
    for (guint i = 0; i < 4; i++) {
       double sx = x + (i & 1 ? width - 9. : 9.);
       double sy = y + (i & 2 ? height - 9. : 9.);
+      cairo_new_path(cr);
       cairo_arc(cr, sx, sy, 3.8, 0, 2. * G_PI);
       cairo_set_source_rgb(cr, .09, .11, .13);
       cairo_fill_preserve(cr);
@@ -1041,6 +1042,11 @@ static void pin(cairo_t *cr, double x, double y, gboolean bypass, gboolean input
       cairo_set_source_rgb(cr, .96, .65, .27);
    }
    if (graph_rackbay_enabled) {
+      /* Cairo arcs join an existing current point with a straight segment.
+       * Text, previous sockets and wire labels may leave a current point
+       * even when their paint is finished. Start the next jack as its own
+       * path or Rackbay gets long diagonal lines through its faceplates. */
+      cairo_new_path(cr);
       /* Any implicit PCM/PTT/numeric pin gets the same recessed connector
        * treatment as explicit named ports. The socket CENTER is unchanged. */
       double r = 0., g = 0., b = 0., a = 0.;
@@ -1053,20 +1059,24 @@ static void pin(cairo_t *cr, double x, double y, gboolean bypass, gboolean input
          g = .8;
          b = .95;
       }
+      cairo_new_path(cr);
       cairo_arc(cr, x, y, 8., 0., 2. * G_PI);
       cairo_set_source_rgb(cr, .08, .10, .12);
       cairo_fill_preserve(cr);
       cairo_set_source_rgb(cr, .57, .63, .69);
       cairo_set_line_width(cr, 1.8);
       cairo_stroke(cr);
+      cairo_new_path(cr);
       cairo_arc(cr, x, y, 5.4, 0., 2. * G_PI);
       cairo_set_source_rgba(cr, r, g, b, .96);
       cairo_set_line_width(cr, 2.1);
       cairo_stroke(cr);
+      cairo_new_path(cr);
       cairo_arc(cr, x, y, 3.1, 0., 2. * G_PI);
       cairo_set_source_rgb(cr, .012, .020, .028);
       cairo_fill(cr);
       if (!input) {
+         cairo_new_path(cr);
          cairo_arc(cr, x, y, 1.1, 0., 2. * G_PI);
          cairo_set_source_rgb(cr, r, g, b);
          cairo_fill(cr);
