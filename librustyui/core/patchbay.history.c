@@ -245,14 +245,16 @@ static gchar *rrui_history_describe_group(GKeyFile *a, GKeyFile *b, const char *
          if (!from) from = g_key_file_get_string(src, group, "from", NULL);
          if (!to) to = g_key_file_get_string(src, group, "to", NULL);
          if (from && *from && to && *to) {
+            gboolean source_numbered = g_key_file_has_key(src, group, "source_pin", NULL);
+            gboolean destination_numbered = g_key_file_has_key(src, group, "destination_pin", NULL);
             gchar *from_port = g_key_file_get_string(src, group, "from_port", NULL);
             gchar *to_port = g_key_file_get_string(src, group, "to_port", NULL);
-            if (!from_port && g_key_file_has_key(src, group, "source_pin", NULL))
+            if (!from_port && source_numbered)
                from_port = g_key_file_get_string(src, group, "source_pin", NULL);
-            if (!to_port && g_key_file_has_key(src, group, "destination_pin", NULL))
+            if (!to_port && destination_numbered)
                to_port = g_key_file_get_string(src, group, "destination_pin", NULL);
-            gchar *source = from_port ? g_strdup_printf("%s[%s]", from, from_port) : g_strdup(from);
-            gchar *destination = to_port ? g_strdup_printf("%s[%s]", to, to_port) : g_strdup(to);
+            gchar *source = from_port ? g_strdup_printf(source_numbered ? "%s[%s]" : "%s.%s", from, from_port) : g_strdup(from);
+            gchar *destination = to_port ? g_strdup_printf(destination_numbered ? "%s[%s]" : "%s.%s", to, to_port) : g_strdup(to);
             label = g_strdup_printf("%s wire: %s > %s (%s)", verb,
                                     source, destination, type && *type ? type : "control");
             g_free(source); g_free(destination); g_free(from_port); g_free(to_port);
