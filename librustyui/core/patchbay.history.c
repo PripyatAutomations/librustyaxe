@@ -270,7 +270,6 @@ char *rrui_patch_history_describe_keyfile_diff(const char *before, const char *a
    else if (labels->len == 1) result = g_strdup(g_ptr_array_index(labels, 0));
    else result = g_strdup("Edit graph");
    g_ptr_array_unref(labels);
-   g_free(first);
    g_ptr_array_unref(groups);
    g_key_file_unref(a);
    g_key_file_unref(b);
