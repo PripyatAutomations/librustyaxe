@@ -2,6 +2,16 @@
 #ifndef RRUI_PATCHBAY_HISTORY_H
 #define RRUI_PATCHBAY_HISTORY_H
 #include <glib.h>
+/* Submission state is independent of graph state and warning severity.
+ * NONE is appropriate for local-only histories; server hosts explicitly
+ * mark revisions as pending, in-flight, applied or partially applied. */
+typedef enum {
+   RRUI_HISTORY_DELIVERY_NONE,
+   RRUI_HISTORY_DELIVERY_PENDING,
+   RRUI_HISTORY_DELIVERY_SENDING,
+   RRUI_HISTORY_DELIVERY_APPLIED,
+   RRUI_HISTORY_DELIVERY_PARTIAL
+} rrui_history_delivery_t;
 /* Toolkit-neutral, bounded immutable graph snapshots. The host validates and
  * applies candidates before advancing the cursor; history never mutates audio
  * or external state itself. */
@@ -10,6 +20,7 @@ typedef struct {
    GPtrArray *labels;    /* operation which produced each state */
    GPtrArray *rejections; /* Apply errors belong to a candidate, not a blamed edit */
    GPtrArray *warnings;  /* diagnostics that did not reject the graph */
+   GArray *delivery;    /* rrui_history_delivery_t for each snapshot */
    guint current;
    guint limit;
    GArray *timestamps; /* gint64 Unix microseconds, parallel to states */
@@ -25,6 +36,9 @@ const char *rrui_patch_history_rejection(const rrui_patch_history_t *history, gu
 void rrui_patch_history_set_rejection(rrui_patch_history_t *history, guint index, const char *reason);
 const char *rrui_patch_history_warning(const rrui_patch_history_t *history, guint index);
 void rrui_patch_history_set_warning(rrui_patch_history_t *history, guint index, const char *reason);
+rrui_history_delivery_t rrui_patch_history_delivery(const rrui_patch_history_t *history, guint index);
+void rrui_patch_history_set_delivery(rrui_patch_history_t *history, guint index,
+                                     rrui_history_delivery_t delivery);
 gboolean rrui_patch_history_can_step(const rrui_patch_history_t *history, gboolean redo);
 const char *rrui_patch_history_candidate(const rrui_patch_history_t *history, gboolean redo);
 gboolean rrui_patch_history_commit_step(rrui_patch_history_t *history, gboolean redo);
