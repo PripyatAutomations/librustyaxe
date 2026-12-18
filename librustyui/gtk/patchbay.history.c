@@ -103,11 +103,13 @@ void rrui_gtk_history_clicked(GtkButton *button, gpointer user) {
       if (!w->exclude_fn || !rrui_gtk_history_selected(w, &target) ||
           !target || target > w->history->current) return;
       GtkWidget *window = g_object_ref(w->window);
+      w->error_reported = FALSE;
       gboolean ok = w->exclude_fn(target, w->displayed_revision, w->user);
       if (*w->slot == w) {
-         gtk_label_set_text(GTK_LABEL(w->status), ok ?
-            "Change excluded from staged draft; review and APPLY to save." :
-            "Could not safely exclude this change. Draft left unchanged.");
+         if (ok || !w->error_reported)
+            gtk_label_set_text(GTK_LABEL(w->status), ok ?
+               "Change excluded from staged draft; review and APPLY to save." :
+               "Could not safely exclude this change. Draft left unchanged.");
          rrui_gtk_history_refresh(w, w->editable);
       }
       g_object_unref(window);
@@ -133,6 +135,12 @@ void rrui_gtk_history_destroy(GtkWidget *window, gpointer user) {
    if (*w->slot == w) {
       *w->slot = NULL;
    }
+}
+
+void rrui_gtk_history_report_error(rrui_gtk_history_window_t *w, const char *reason) {
+   if (!w || !w->status || !reason || !*reason) return;
+   w->error_reported = TRUE;
+   gtk_label_set_text(GTK_LABEL(w->status), reason);
 }
 
 void rrui_gtk_history_set_exclude(rrui_gtk_history_window_t *w,
