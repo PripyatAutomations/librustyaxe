@@ -9,6 +9,7 @@ typedef struct {
    GPtrArray *states;
    GPtrArray *labels;    /* operation which produced each state */
    GPtrArray *rejections; /* Apply errors belong to a candidate, not a blamed edit */
+   GPtrArray *warnings;  /* diagnostics that did not reject the graph */
    guint current;
    guint limit;
    GArray *timestamps; /* gint64 Unix microseconds, parallel to states */
@@ -22,6 +23,8 @@ gboolean rrui_patch_history_capture_labeled(rrui_patch_history_t *history, const
 const char *rrui_patch_history_label(const rrui_patch_history_t *history, guint index);
 const char *rrui_patch_history_rejection(const rrui_patch_history_t *history, guint index);
 void rrui_patch_history_set_rejection(rrui_patch_history_t *history, guint index, const char *reason);
+const char *rrui_patch_history_warning(const rrui_patch_history_t *history, guint index);
+void rrui_patch_history_set_warning(rrui_patch_history_t *history, guint index, const char *reason);
 gboolean rrui_patch_history_can_step(const rrui_patch_history_t *history, gboolean redo);
 const char *rrui_patch_history_candidate(const rrui_patch_history_t *history, gboolean redo);
 gboolean rrui_patch_history_commit_step(rrui_patch_history_t *history, gboolean redo);
