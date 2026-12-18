@@ -77,5 +77,33 @@ int main(void) {
    excluding = rrui_patch_history_exclude_keyfile_delta(initial, moved, later,
                                                        error, sizeof(error));
    assert(!excluding && strstr(error, "conflicts"));
+
+   const char *pcm_before =
+      "[audio-routing]\nversion=7\n"
+      "[sink.0]\nname=alsa_output.usb-0\n";
+   const char *pcm_after =
+      "[audio-routing]\nversion=7\n"
+      "[sink.0]\nname=alsa_output.usb-0\n"
+      "[sink-edge.0]\nrig_uuid=rig-alpha\nsource_channel=1\n"
+      "sink_index=0\nsink_channel=0\ngain_percent=100\n";
+   label = rrui_patch_history_describe_keyfile_diff(pcm_before, pcm_after);
+   assert(strstr(label, "Add wire: rig.rig-alpha.mix.tx.hq[1] > alsa_output.usb-0[0] (PCM)"));
+   g_free(label);
+   const char *capture_before = "[audio-routing]\nversion=7\n"
+      "[capture.0]\nname=alsa_input.usb-0\n";
+   const char *capture_after = "[audio-routing]\nversion=7\n"
+      "[capture.0]\nname=alsa_input.usb-0\n"
+      "[capture-edge.0]\ncapture_index=0\nsource_channel=1\n"
+      "rig_uuid=rig-alpha\ntarget_channel=0\ngain_percent=100\n";
+   label = rrui_patch_history_describe_keyfile_diff(capture_before, capture_after);
+   assert(strstr(label, "Add wire: alsa_input.usb-0[1] > rig.rig-alpha.mix.rx.hq[0] (PCM)"));
+   g_free(label);
+   const char *trunk_before = "[audio-routing]\nversion=7\n";
+   const char *trunk_after = "[audio-routing]\nversion=7\n"
+      "[trunk-wire.0.0]\nsource=local.mix.rx.hq\nsource_pin=1\n"
+      "destination=trunk.0\ndestination_pin=2\ntype=2\n";
+   label = rrui_patch_history_describe_keyfile_diff(trunk_before, trunk_after);
+   assert(strstr(label, "Add wire: local.mix.rx.hq[1] > trunk.0[2] (2)"));
+   g_free(label);
    return 0;
 }
