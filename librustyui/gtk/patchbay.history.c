@@ -31,8 +31,11 @@ void rrui_gtk_history_selection(GtkTreeSelection *selection, gpointer user) {
       guint index;
       if (rrui_gtk_history_selected(w, &index)) {
          const char *reason = rrui_patch_history_rejection(w->history, index);
-         if (reason) {
-            char *message = g_strdup_printf("APPLY rejected for this graph state: %s", reason);
+         const char *warning = rrui_patch_history_warning(w->history, index);
+         if (reason || warning) {
+            char *message = g_strdup_printf("%s: %s",
+                    reason ? "APPLY rejected for this graph state" : "Warning for this staged graph",
+                    reason ? reason : warning);
             gtk_label_set_text(GTK_LABEL(w->status), message);
             g_free(message);
          } else gtk_label_set_text(GTK_LABEL(w->status), "");
@@ -46,6 +49,14 @@ void rrui_gtk_history_refresh(rrui_gtk_history_window_t *w, gboolean editable) {
    }
    w->editable = editable;
    rrui_patch_history_t *h = w->history;
+   /* Light and dark GTK themes both get legible severity rows. The
+    * default rows continue using the theme's own background/foreground. */
+   GdkRGBA theme_fg = {0};
+   gtk_style_context_get_color(gtk_widget_get_style_context(w->view),
+                               GTK_STATE_FLAG_NORMAL, &theme_fg);
+   const gboolean dark_theme = (theme_fg.red * .2126 +
+                                theme_fg.green * .7152 +
+                                theme_fg.blue * .0722) > .56;
    if (!w->initialized || w->displayed_revision != h->revision) {
       w->initialized = TRUE;
       w->displayed_revision = h->revision;
@@ -58,14 +69,22 @@ void rrui_gtk_history_refresh(rrui_gtk_history_window_t *w, gboolean editable) {
          char *time = date ? g_date_time_format(date, "%H:%M:%S") : g_strdup("—");
          const char *operation = rrui_patch_history_label(h, i);
          const char *rejection = rrui_patch_history_rejection(h, i);
+         const char *warning = rrui_patch_history_warning(h, i);
+         const char *bg = rejection ? (dark_theme ? "#642C33" : "#F9DDDF") :
+                          warning ? (dark_theme ? "#65490F" : "#FFE8B0") : NULL;
+         const char *fg = rejection ? (dark_theme ? "#FFE0E2" : "#751E28") :
+                          warning ? (dark_theme ? "#FFE6A4" : "#654600") : NULL;
          char *state = g_strdup_printf("%u — %s", i + 1, operation ? operation : "Graph change");
-         char *tooltip = rejection ? g_strdup_printf("%s\nAPPLY rejected: %s", state, rejection) : g_strdup(state);
+         char *tooltip = rejection ?
+            g_strdup_printf("%s\nAPPLY rejected: %s", state, rejection) :
+            warning ? g_strdup_printf("%s\nWarning: %s", state, warning) : g_strdup(state);
          gtk_list_store_append(w->store, &iter);
          gtk_list_store_set(w->store, &iter, RRUI_HISTORY_INDEX, i,
             RRUI_HISTORY_STATE, state, RRUI_HISTORY_TIME, time,
-            RRUI_HISTORY_STATUS, rejection ? "Apply rejected" :
+            RRUI_HISTORY_STATUS, rejection ? "Apply rejected" : warning ? "Warning" :
                i == h->current ? "Current" : i < h->current ? "Earlier" : "Redo",
-            RRUI_HISTORY_TOOLTIP, tooltip, -1);
+            RRUI_HISTORY_TOOLTIP, tooltip, RRUI_HISTORY_BG, bg,
+            RRUI_HISTORY_FG, fg, -1);
          if (i == h->current) {
             GtkTreeSelection *selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(w->view));
             gtk_tree_selection_select_iter(selection, &iter);
@@ -194,7 +213,9 @@ void rrui_gtk_history_show(GtkWidget *parent, rrui_gtk_history_window_t **slot,
    gtk_label_set_xalign(GTK_LABEL(description), 0);
    gtk_label_set_line_wrap(GTK_LABEL(description), TRUE);
    gtk_box_pack_start(GTK_BOX(box), description, FALSE, FALSE, 0);
-   w->store = gtk_list_store_new(RRUI_HISTORY_COLS, G_TYPE_UINT, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
+   w->store = gtk_list_store_new(RRUI_HISTORY_COLS, G_TYPE_UINT, G_TYPE_STRING,
+                                 G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
+                                 G_TYPE_STRING, G_TYPE_STRING);
    w->view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(w->store));
    g_object_unref(w->store);
    gtk_tree_view_set_tooltip_column(GTK_TREE_VIEW(w->view), RRUI_HISTORY_TOOLTIP);
@@ -202,7 +223,10 @@ void rrui_gtk_history_show(GtkWidget *parent, rrui_gtk_history_window_t **slot,
    const int columns[] = {RRUI_HISTORY_STATE, RRUI_HISTORY_TIME, RRUI_HISTORY_STATUS};
    for (guint i = 0; i < G_N_ELEMENTS(columns); ++i) {
       GtkCellRenderer *cell = gtk_cell_renderer_text_new();
-      GtkTreeViewColumn *column = gtk_tree_view_column_new_with_attributes(titles[i], cell, "text", columns[i], NULL);
+      GtkTreeViewColumn *column = gtk_tree_view_column_new_with_attributes(
+         titles[i], cell, "text", columns[i],
+         "cell-background", RRUI_HISTORY_BG,
+         "foreground", RRUI_HISTORY_FG, NULL);
       gtk_tree_view_append_column(GTK_TREE_VIEW(w->view), column);
       if (!i) gtk_tree_view_column_set_expand(column, TRUE);
    }
