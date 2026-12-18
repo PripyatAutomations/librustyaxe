@@ -84,7 +84,7 @@ void rrui_gtk_history_refresh(rrui_gtk_history_window_t *w, gboolean editable) {
             RRUI_HISTORY_STATUS, rejection ? "Apply rejected" : warning ? "Warning" :
                i == h->current ? "Current" : i < h->current ? "Earlier" : "Redo",
             RRUI_HISTORY_TOOLTIP, tooltip, RRUI_HISTORY_BG, bg,
-            RRUI_HISTORY_FG, fg, -1);
+            RRUI_HISTORY_FG, fg, RRUI_HISTORY_COLORED, bg != NULL, -1);
          if (i == h->current) {
             GtkTreeSelection *selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(w->view));
             gtk_tree_selection_select_iter(selection, &iter);
@@ -215,7 +215,7 @@ void rrui_gtk_history_show(GtkWidget *parent, rrui_gtk_history_window_t **slot,
    gtk_box_pack_start(GTK_BOX(box), description, FALSE, FALSE, 0);
    w->store = gtk_list_store_new(RRUI_HISTORY_COLS, G_TYPE_UINT, G_TYPE_STRING,
                                  G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
-                                 G_TYPE_STRING, G_TYPE_STRING);
+                                 G_TYPE_STRING, G_TYPE_STRING, G_TYPE_BOOLEAN);
    w->view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(w->store));
    g_object_unref(w->store);
    gtk_tree_view_set_tooltip_column(GTK_TREE_VIEW(w->view), RRUI_HISTORY_TOOLTIP);
@@ -226,7 +226,9 @@ void rrui_gtk_history_show(GtkWidget *parent, rrui_gtk_history_window_t **slot,
       GtkTreeViewColumn *column = gtk_tree_view_column_new_with_attributes(
          titles[i], cell, "text", columns[i],
          "cell-background", RRUI_HISTORY_BG,
-         "foreground", RRUI_HISTORY_FG, NULL);
+         "foreground", RRUI_HISTORY_FG,
+         "cell-background-set", RRUI_HISTORY_COLORED,
+         "foreground-set", RRUI_HISTORY_COLORED, NULL);
       gtk_tree_view_append_column(GTK_TREE_VIEW(w->view), column);
       if (!i) gtk_tree_view_column_set_expand(column, TRUE);
    }
