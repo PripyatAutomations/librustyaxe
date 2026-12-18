@@ -7,6 +7,7 @@ void rrui_patch_history_init(rrui_patch_history_t *h, guint limit) {
    h->labels = g_ptr_array_new_with_free_func(g_free);
    h->rejections = g_ptr_array_new_with_free_func(g_free);
    h->warnings = g_ptr_array_new_with_free_func(g_free);
+   h->delivery = g_array_new(FALSE, FALSE, sizeof(rrui_history_delivery_t));
    h->timestamps = g_array_new(FALSE, FALSE, sizeof(gint64));
    h->revision = 1;
    h->current = 0;
@@ -18,6 +19,7 @@ void rrui_patch_history_clear(rrui_patch_history_t *h) {
    g_clear_pointer(&h->labels, g_ptr_array_unref);
    g_clear_pointer(&h->rejections, g_ptr_array_unref);
    g_clear_pointer(&h->warnings, g_ptr_array_unref);
+   g_clear_pointer(&h->delivery, g_array_unref);
    g_clear_pointer(&h->timestamps, g_array_unref);
    h->current = h->limit = 0;
    ++h->revision;
@@ -28,6 +30,7 @@ void rrui_patch_history_reset(rrui_patch_history_t *h, const char *state) {
    g_ptr_array_set_size(h->labels, 0);
    g_ptr_array_set_size(h->rejections, 0);
    g_ptr_array_set_size(h->warnings, 0);
+   g_array_set_size(h->delivery, 0);
    g_array_set_size(h->timestamps, 0);
    h->current = 0;
    if (state) {
@@ -36,6 +39,8 @@ void rrui_patch_history_reset(rrui_patch_history_t *h, const char *state) {
       g_ptr_array_add(h->labels, g_strdup("Initial snapshot"));
       g_ptr_array_add(h->rejections, NULL);
       g_ptr_array_add(h->warnings, NULL);
+      rrui_history_delivery_t delivery = RRUI_HISTORY_DELIVERY_NONE;
+      g_array_append_val(h->delivery, delivery);
       g_array_append_val(h->timestamps, now);
    }
    ++h->revision;
@@ -53,6 +58,7 @@ gboolean rrui_patch_history_capture_labeled(rrui_patch_history_t *h, const char 
       g_ptr_array_set_size(h->labels, h->current + 1);
       g_ptr_array_set_size(h->rejections, h->current + 1);
       g_ptr_array_set_size(h->warnings, h->current + 1);
+      g_array_set_size(h->delivery, h->current + 1);
       g_array_set_size(h->timestamps, h->current + 1);
    }
    if (h->states->len >= h->limit) {
@@ -60,6 +66,7 @@ gboolean rrui_patch_history_capture_labeled(rrui_patch_history_t *h, const char 
       g_ptr_array_remove_index(h->labels, 0);
       g_ptr_array_remove_index(h->rejections, 0);
       g_ptr_array_remove_index(h->warnings, 0);
+      g_array_remove_index(h->delivery, 0);
       g_array_remove_index(h->timestamps, 0);
       if (h->current) --h->current;
    }
@@ -67,6 +74,8 @@ gboolean rrui_patch_history_capture_labeled(rrui_patch_history_t *h, const char 
    g_ptr_array_add(h->labels, g_strdup(operation && *operation ? operation : "Graph change"));
    g_ptr_array_add(h->rejections, NULL);
    g_ptr_array_add(h->warnings, NULL);
+   rrui_history_delivery_t delivery = RRUI_HISTORY_DELIVERY_NONE;
+   g_array_append_val(h->delivery, delivery);
    gint64 now = g_get_real_time();
    g_array_append_val(h->timestamps, now);
    h->current = h->states->len - 1;
@@ -101,6 +110,21 @@ void rrui_patch_history_set_warning(rrui_patch_history_t *h, guint index,
    if (!g_strcmp0(old, reason)) return;
    g_free(old);
    g_ptr_array_index(h->warnings, index) = reason && *reason ? g_strdup(reason) : NULL;
+   ++h->revision;
+}
+rrui_history_delivery_t rrui_patch_history_delivery(const rrui_patch_history_t *h,
+                                                     guint index) {
+   return h && h->delivery && index < h->delivery->len ?
+      g_array_index(h->delivery, rrui_history_delivery_t, index) :
+      RRUI_HISTORY_DELIVERY_NONE;
+}
+void rrui_patch_history_set_delivery(rrui_patch_history_t *h, guint index,
+                                     rrui_history_delivery_t delivery) {
+   if (!h || !h->delivery || index >= h->delivery->len ||
+       delivery > RRUI_HISTORY_DELIVERY_PARTIAL) return;
+   rrui_history_delivery_t *current = &g_array_index(h->delivery, rrui_history_delivery_t, index);
+   if (*current == delivery) return;
+   *current = delivery;
    ++h->revision;
 }
 gboolean rrui_patch_history_can_step(const rrui_patch_history_t *h, gboolean redo) {
