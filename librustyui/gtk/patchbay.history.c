@@ -32,13 +32,21 @@ void rrui_gtk_history_selection(GtkTreeSelection *selection, gpointer user) {
       if (rrui_gtk_history_selected(w, &index)) {
          const char *reason = rrui_patch_history_rejection(w->history, index);
          const char *warning = rrui_patch_history_warning(w->history, index);
+         rrui_history_delivery_t delivery = rrui_patch_history_delivery(w->history, index);
          if (reason || warning) {
             char *message = g_strdup_printf("%s: %s",
-                    reason ? "APPLY rejected for this graph state" : "Warning for this staged graph",
+                    reason ? "Server rejected the submitted graph" : "Warning",
                     reason ? reason : warning);
             gtk_label_set_text(GTK_LABEL(w->status), message);
             g_free(message);
-         } else gtk_label_set_text(GTK_LABEL(w->status), "");
+         } else if (delivery == RRUI_HISTORY_DELIVERY_PENDING)
+            gtk_label_set_text(GTK_LABEL(w->status), "Pending: graph edit not yet acknowledged by the server.");
+         else if (delivery == RRUI_HISTORY_DELIVERY_SENDING)
+            gtk_label_set_text(GTK_LABEL(w->status), "Sending: waiting for a server acknowledgment; not yet applied.");
+         else if (delivery == RRUI_HISTORY_DELIVERY_PARTIAL)
+            gtk_label_set_text(GTK_LABEL(w->status), "Partially applied: ordinary graph edits confirmed; device changes still require APPLY.");
+         else gtk_label_set_text(GTK_LABEL(w->status), "");
+
       }
    }
 }
@@ -70,18 +78,32 @@ void rrui_gtk_history_refresh(rrui_gtk_history_window_t *w, gboolean editable) {
          const char *operation = rrui_patch_history_label(h, i);
          const char *rejection = rrui_patch_history_rejection(h, i);
          const char *warning = rrui_patch_history_warning(h, i);
+         rrui_history_delivery_t delivery = rrui_patch_history_delivery(h, i);
+         const gboolean pending = delivery == RRUI_HISTORY_DELIVERY_PENDING ||
+                                   delivery == RRUI_HISTORY_DELIVERY_SENDING ||
+                                   delivery == RRUI_HISTORY_DELIVERY_PARTIAL;
          const char *bg = rejection ? (dark_theme ? "#642C33" : "#F9DDDF") :
-                          warning ? (dark_theme ? "#65490F" : "#FFE8B0") : NULL;
+                          (warning || pending) ? (dark_theme ? "#65490F" : "#FFE8B0") : NULL;
          const char *fg = rejection ? (dark_theme ? "#FFE0E2" : "#751E28") :
-                          warning ? (dark_theme ? "#FFE6A4" : "#654600") : NULL;
+                          (warning || pending) ? (dark_theme ? "#FFE6A4" : "#654600") : NULL;
          char *state = g_strdup_printf("%u — %s", i + 1, operation ? operation : "Graph change");
+         const char *delivery_text =
+            delivery == RRUI_HISTORY_DELIVERY_PENDING ? "Pending server acknowledgment" :
+            delivery == RRUI_HISTORY_DELIVERY_SENDING ? "Applying — awaiting response" :
+            delivery == RRUI_HISTORY_DELIVERY_PARTIAL ? "Device change pending APPLY" :
+            delivery == RRUI_HISTORY_DELIVERY_APPLIED ? "Applied" : NULL;
          char *tooltip = rejection ?
-            g_strdup_printf("%s\nAPPLY rejected: %s", state, rejection) :
-            warning ? g_strdup_printf("%s\nWarning: %s", state, warning) : g_strdup(state);
+            g_strdup_printf("%s\nSUBMISSION REJECTED: %s\nThis identifies a rejected candidate, not necessarily the individual offending edit.", state, rejection) :
+            warning ? g_strdup_printf("%s\nWarning: %s", state, warning) :
+            delivery_text ? g_strdup_printf("%s\n%s", state, delivery_text) : g_strdup(state);
          gtk_list_store_append(w->store, &iter);
          gtk_list_store_set(w->store, &iter, RRUI_HISTORY_INDEX, i,
             RRUI_HISTORY_STATE, state, RRUI_HISTORY_TIME, time,
-            RRUI_HISTORY_STATUS, rejection ? "Apply rejected" : warning ? "Warning" :
+            RRUI_HISTORY_STATUS, rejection ? "Rejected" : warning ? "Warning" :
+               delivery == RRUI_HISTORY_DELIVERY_PENDING ? "Pending" :
+               delivery == RRUI_HISTORY_DELIVERY_SENDING ? "Applying…" :
+               delivery == RRUI_HISTORY_DELIVERY_PARTIAL ? "Device pending" :
+               delivery == RRUI_HISTORY_DELIVERY_APPLIED ? "Applied" :
                i == h->current ? "Current" : i < h->current ? "Earlier" : "Redo",
             RRUI_HISTORY_TOOLTIP, tooltip, RRUI_HISTORY_BG, bg,
             RRUI_HISTORY_FG, fg, RRUI_HISTORY_COLORED, bg != NULL, -1);
