@@ -116,3 +116,212 @@ gboolean rrui_patch_history_commit_index(rrui_patch_history_t *h, guint index) {
    return TRUE;
 }
 
+
+
+/* A routing document's GKeyFile is an immutable snapshot, not an event log.
+ * Compute stable, readable descriptions from changed sections/keys instead
+ * of requiring every editor gesture to supply its own special-case label. */
+static GPtrArray *rrui_history_names(GKeyFile *a, GKeyFile *b, const char *group) {
+   GPtrArray *names = g_ptr_array_new_with_free_func(g_free);
+   GHashTable *seen = g_hash_table_new(g_str_hash, g_str_equal);
+   for (unsigned side = 0; side < 2; ++side) {
+      GKeyFile *file = side ? b : a;
+      gsize len = 0;
+      char **items = group ? g_key_file_get_keys(file, group, &len, NULL) :
+                             g_key_file_get_groups(file, &len);
+      for (gsize i = 0; items && i < len; ++i) {
+         if (!g_hash_table_contains(seen, items[i])) {
+            g_hash_table_add(seen, items[i]);
+            g_ptr_array_add(names, g_strdup(items[i]));
+         }
+      }
+      g_strfreev(items);
+   }
+   g_hash_table_unref(seen);
+   return names;
+}
+static char *rrui_history_value(GKeyFile *file, const char *group, const char *key) {
+   return g_key_file_has_group(file, group) &&
+          g_key_file_has_key(file, group, key, NULL) ?
+          g_key_file_get_value(file, group, key, NULL) : NULL;
+}
+static gboolean rrui_history_group_equal(GKeyFile *a, GKeyFile *b, const char *group) {
+   if (g_key_file_has_group(a, group) != g_key_file_has_group(b, group)) return FALSE;
+   GPtrArray *keys = rrui_history_names(a, b, group);
+   gboolean equal = TRUE;
+   for (guint i = 0; i < keys->len; ++i) {
+      const char *key = g_ptr_array_index(keys, i);
+      char *old = rrui_history_value(a, group, key);
+      char *now = rrui_history_value(b, group, key);
+      if (g_strcmp0(old, now)) equal = FALSE;
+      g_free(old);
+      g_free(now);
+      if (!equal) break;
+   }
+   g_ptr_array_unref(keys);
+   return equal;
+}
+static GKeyFile *rrui_history_parse_keyfile(const char *text) {
+   if (!text) return NULL;
+   GKeyFile *file = g_key_file_new();
+   if (!g_key_file_load_from_data(file, text, -1, G_KEY_FILE_NONE, NULL)) {
+      g_key_file_unref(file);
+      return NULL;
+   }
+   return file;
+}
+static gchar *rrui_history_identity(GKeyFile *a, GKeyFile *b, const char *group) {
+   const char *key = "id";
+   if (g_str_has_prefix(group, "placement.")) key = "block";
+   else if (g_str_has_prefix(group, "page.")) key = "title";
+   else if (g_str_has_prefix(group, "sink.") || g_str_has_prefix(group, "capture.") ||
+            g_str_has_prefix(group, "sdr.") || g_str_has_prefix(group, "modem.")) key = "name";
+   GKeyFile *src = g_key_file_has_group(b, group) ? b : a;
+   gchar *identity = g_key_file_get_string(src, group, key, NULL);
+   if (!identity || !*identity) {
+      g_free(identity);
+      return g_strdup(group);
+   }
+   return identity;
+}
+static gboolean rrui_history_is_position(const char *key) {
+   return (key[0] == 'x' || key[0] == 'y') &&
+          (!key[1] || g_ascii_isdigit(key[1]));
+}
+static gchar *rrui_history_describe_group(GKeyFile *a, GKeyFile *b, const char *group) {
+   gboolean added = !g_key_file_has_group(a, group);
+   gboolean removed = !g_key_file_has_group(b, group);
+   gboolean moved = !added && !removed;
+   gboolean page = g_str_has_prefix(group, "page.");
+   gboolean placement = g_str_has_prefix(group, "placement.");
+   gboolean wire = g_str_has_prefix(group, "trunk-wire.") ||
+                   g_str_has_prefix(group, "sink-edge.") ||
+                   g_str_has_prefix(group, "capture-edge.") ||
+                   g_str_has_prefix(group, "wire.");
+   GPtrArray *keys = rrui_history_names(a, b, group);
+   for (guint i = 0; i < keys->len; ++i) {
+      const char *key = g_ptr_array_index(keys, i);
+      char *old = rrui_history_value(a, group, key);
+      char *now = rrui_history_value(b, group, key);
+      if (g_strcmp0(old, now) && !rrui_history_is_position(key)) moved = FALSE;
+      if (g_strcmp0(old, now) && (g_str_has_prefix(key, "edge") ||
+         !strcmp(key, "source") || !strcmp(key, "destination") ||
+         !strcmp(key, "key_source"))) wire = TRUE;
+      g_free(old);
+      g_free(now);
+   }
+   g_ptr_array_unref(keys);
+   gchar *id = rrui_history_identity(a, b, group);
+   gchar *label;
+   if (wire) {
+      GKeyFile *src = removed ? a : b;
+      gchar *from = g_key_file_get_string(src, group, "source", NULL);
+      gchar *to = g_key_file_get_string(src, group, "destination", NULL);
+      gchar *type = g_key_file_get_string(src, group, "type", NULL);
+      if (from && *from && to && *to)
+         label = g_strdup_printf("%s wire: %s > %s (%s)", removed ? "Remove" : added ? "Add" : "Edit",
+                                 from, to, type && *type ? type : "signal");
+      else label = g_strdup_printf("%s wiring: %s", removed ? "Remove" : added ? "Add" : "Edit", id);
+      g_free(from); g_free(to); g_free(type);
+   } else if (page) label = g_strdup_printf("%s page: %s", added ? "Add" : removed ? "Delete" : "Edit", id);
+   else if (placement) label = g_strdup_printf("%s block page: %s", removed ? "Remove" : "Move", id);
+   else if (moved) label = g_strdup_printf("Move block: %s", id);
+   else label = g_strdup_printf("%s block: %s", added ? "Add" : removed ? "Remove" : "Edit", id);
+   g_free(id);
+   return label;
+}
+char *rrui_patch_history_describe_keyfile_diff(const char *before, const char *after) {
+   GKeyFile *a = rrui_history_parse_keyfile(before);
+   GKeyFile *b = rrui_history_parse_keyfile(after);
+   if (!a || !b) {
+      if (a) g_key_file_unref(a);
+      if (b) g_key_file_unref(b);
+      return g_strdup("Edit graph");
+   }
+   GPtrArray *groups = rrui_history_names(a, b, NULL);
+   char *first = NULL;
+   unsigned changed = 0;
+   for (guint i = 0; i < groups->len; ++i) {
+      const char *group = g_ptr_array_index(groups, i);
+      if (rrui_history_group_equal(a, b, group)) continue;
+      ++changed;
+      if (!first) first = rrui_history_describe_group(a, b, group);
+   }
+   char *result = changed > 1 ?
+      g_strdup_printf("%u changes: %s", changed, first ? first : "Edit graph") :
+      changed == 1 ? g_strdup(first) : g_strdup("Edit graph");
+   g_free(first);
+   g_ptr_array_unref(groups);
+   g_key_file_unref(a);
+   g_key_file_unref(b);
+   return result;
+}
+/* Revert one historical delta *against the current draft*. Later edits to
+ * unrelated keys survive. Later edits touching the same keys cause a conflict
+ * instead of being silently overwritten. For added/removed sections, later
+ * edits anywhere inside that section are conflicts. The caller must parse and
+ * validate the resulting graph before staging; this never applies live. */
+char *rrui_patch_history_exclude_keyfile_delta(const char *before, const char *selected,
+                                                const char *current, char *error, gsize size) {
+   if (error && size) error[0] = '\0';
+   GKeyFile *a = rrui_history_parse_keyfile(before);
+   GKeyFile *b = rrui_history_parse_keyfile(selected);
+   GKeyFile *c = rrui_history_parse_keyfile(current);
+   char *result = NULL;
+   if (!a || !b || !c) {
+      if (error && size) g_snprintf(error, size, "Cannot read one of the routing snapshots");
+      goto done;
+   }
+   GPtrArray *groups = rrui_history_names(a, b, NULL);
+   gboolean ok = TRUE;
+   for (guint i = 0; i < groups->len && ok; ++i) {
+      const char *group = g_ptr_array_index(groups, i);
+      if (rrui_history_group_equal(a, b, group)) continue;
+      if (g_key_file_has_group(a, group) != g_key_file_has_group(b, group)) {
+         if (!rrui_history_group_equal(b, c, group)) {
+            if (error && size) g_snprintf(error, size, "Later changes depend on %s", group);
+            ok = FALSE;
+            break;
+         }
+         if (!g_key_file_has_group(a, group)) {
+            g_key_file_remove_group(c, group, NULL);
+         } else {
+            GPtrArray *keys = rrui_history_names(a, a, group);
+            for (guint k = 0; k < keys->len; ++k) {
+               const char *key = g_ptr_array_index(keys, k);
+               char *value = rrui_history_value(a, group, key);
+               if (value) g_key_file_set_value(c, group, key, value);
+               g_free(value);
+            }
+            g_ptr_array_unref(keys);
+         }
+         continue;
+      }
+      GPtrArray *keys = rrui_history_names(a, b, group);
+      for (guint k = 0; k < keys->len; ++k) {
+         const char *key = g_ptr_array_index(keys, k);
+         char *old = rrui_history_value(a, group, key);
+         char *then = rrui_history_value(b, group, key);
+         if (g_strcmp0(old, then)) {
+            char *now = rrui_history_value(c, group, key);
+            if (g_strcmp0(now, then)) {
+               if (error && size) g_snprintf(error, size, "Later edit conflicts with %s / %s", group, key);
+               ok = FALSE;
+            } else if (old) g_key_file_set_value(c, group, key, old);
+            else g_key_file_remove_key(c, group, key, NULL);
+            g_free(now);
+         }
+         g_free(old);
+         g_free(then);
+         if (!ok) break;
+      }
+      g_ptr_array_unref(keys);
+   }
+   if (ok) result = g_key_file_to_data(c, NULL, NULL);
+   g_ptr_array_unref(groups);
+done:
+   if (a) g_key_file_unref(a);
+   if (b) g_key_file_unref(b);
+   if (c) g_key_file_unref(c);
+   return result;
+}
