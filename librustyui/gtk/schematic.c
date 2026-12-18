@@ -467,9 +467,7 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
       pango_layout_set_wrap(name,PANGO_WRAP_WORD_CHAR);
       pango_layout_set_alignment(name,PANGO_ALIGN_CENTER);
       pango_layout_set_text(name,n->label?n->label:(n->id?n->id:""),-1);
-      int title_w=0,title_h=0;
-      pango_layout_get_pixel_size(name,&title_w,&title_h);
-      double title_y=body.y+7.;
+      const double title_y=body.y+7.;
       cairo_save(cr);
       cairo_set_source_rgb(cr,.12,.12,.12);
       cairo_move_to(cr,body.x+12.,title_y);
