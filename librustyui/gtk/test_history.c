@@ -14,10 +14,33 @@ int main(int argc, char **argv) {
    rrui_patch_history_reset(&history, "one");
    assert(rrui_patch_history_capture(&history, "two"));
    assert(rrui_patch_history_capture(&history, "three"));
+   rrui_patch_history_set_rejection(&history, 1, "Invalid PCM graph");
+   rrui_patch_history_set_warning(&history, 2, "Saved but not activated");
    rrui_gtk_history_window_t *window = NULL;
    rrui_gtk_history_show(NULL, &window, &history, "Test history", "Test snapshots", restore, &history, TRUE);
    assert(window);
    assert(gtk_tree_model_iter_n_children(GTK_TREE_MODEL(window->store), NULL) == 3);
+   GtkTreeIter row;
+   char *background = NULL, *tooltip = NULL, *state = NULL;
+   gboolean colored = FALSE;
+   assert(gtk_tree_model_iter_nth_child(GTK_TREE_MODEL(window->store), &row, NULL, 0));
+   gtk_tree_model_get(GTK_TREE_MODEL(window->store), &row, RRUI_HISTORY_COLORED,
+                      &colored, RRUI_HISTORY_BG, &background, -1);
+   assert(!colored && !background);
+   assert(gtk_tree_model_iter_nth_child(GTK_TREE_MODEL(window->store), &row, NULL, 1));
+   gtk_tree_model_get(GTK_TREE_MODEL(window->store), &row, RRUI_HISTORY_COLORED,
+                      &colored, RRUI_HISTORY_BG, &background,
+                      RRUI_HISTORY_TOOLTIP, &tooltip, RRUI_HISTORY_STATUS, &state, -1);
+   assert(colored && background && strstr(tooltip, "Invalid PCM graph"));
+   assert(!strcmp(state, "Apply rejected"));
+   g_free(background); g_free(tooltip); g_free(state);
+   assert(gtk_tree_model_iter_nth_child(GTK_TREE_MODEL(window->store), &row, NULL, 2));
+   gtk_tree_model_get(GTK_TREE_MODEL(window->store), &row, RRUI_HISTORY_COLORED,
+                      &colored, RRUI_HISTORY_BG, &background,
+                      RRUI_HISTORY_TOOLTIP, &tooltip, RRUI_HISTORY_STATUS, &state, -1);
+   assert(colored && background && strstr(tooltip, "Saved but not activated"));
+   assert(!strcmp(state, "Warning"));
+   g_free(background); g_free(tooltip); g_free(state);
    assert(gtk_widget_get_sensitive(window->undo));
    assert(!gtk_widget_get_sensitive(window->redo));
    GtkTreePath *path = gtk_tree_path_new_from_indices(0, -1);
