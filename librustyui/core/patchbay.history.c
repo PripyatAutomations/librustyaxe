@@ -218,10 +218,17 @@ static gchar *rrui_history_describe_group(GKeyFile *a, GKeyFile *b, const char *
       gchar *from = g_key_file_get_string(src, group, "source", NULL);
       gchar *to = g_key_file_get_string(src, group, "destination", NULL);
       gchar *type = g_key_file_get_string(src, group, "type", NULL);
-      if (from && *from && to && *to)
+      if (!from) from = g_key_file_get_string(src, group, "from", NULL);
+      if (!to) to = g_key_file_get_string(src, group, "to", NULL);
+      if (from && *from && to && *to) {
+         gchar *from_port = g_key_file_get_string(src, group, "from_port", NULL);
+         gchar *to_port = g_key_file_get_string(src, group, "to_port", NULL);
+         gchar *source = from_port ? g_strdup_printf("%s.%s", from, from_port) : g_strdup(from);
+         gchar *destination = to_port ? g_strdup_printf("%s.%s", to, to_port) : g_strdup(to);
          label = g_strdup_printf("%s wire: %s > %s (%s)", removed ? "Remove" : added ? "Add" : "Edit",
-                                 from, to, type && *type ? type : "signal");
-      else label = g_strdup_printf("%s wiring: %s", removed ? "Remove" : added ? "Add" : "Edit", id);
+                                 source, destination, type && *type ? type : "control");
+         g_free(source); g_free(destination); g_free(from_port); g_free(to_port);
+      } else label = g_strdup_printf("%s wiring: %s", removed ? "Remove" : added ? "Add" : "Edit", id);
       g_free(from); g_free(to); g_free(type);
    } else if (page) label = g_strdup_printf("%s page: %s", added ? "Add" : removed ? "Delete" : "Edit", id);
    else if (placement) label = g_strdup_printf("%s block page: %s", removed ? "Remove" : "Move", id);
@@ -239,17 +246,30 @@ char *rrui_patch_history_describe_keyfile_diff(const char *before, const char *a
       return g_strdup("Edit graph");
    }
    GPtrArray *groups = rrui_history_names(a, b, NULL);
-   char *first = NULL;
-   unsigned changed = 0;
+   GPtrArray *labels = g_ptr_array_new_with_free_func(g_free);
+   gboolean detailed = FALSE;
    for (guint i = 0; i < groups->len; ++i) {
       const char *group = g_ptr_array_index(groups, i);
-      if (rrui_history_group_equal(a, b, group)) continue;
-      ++changed;
-      if (!first) first = rrui_history_describe_group(a, b, group);
+      if (!rrui_history_group_equal(a, b, group) &&
+          strcmp(group, "control") && strcmp(group, "audio-routing"))
+         detailed = TRUE;
    }
-   char *result = changed > 1 ?
-      g_strdup_printf("%u changes: %s", changed, first ? first : "Edit graph") :
-      changed == 1 ? g_strdup(first) : g_strdup("Edit graph");
+   for (guint i = 0; i < groups->len; ++i) {
+      const char *group = g_ptr_array_index(groups, i);
+      if (detailed && (!strcmp(group, "control") || !strcmp(group, "audio-routing")))
+         continue; /* count/serial/page-ID metadata is not a separate gesture */
+      if (!rrui_history_group_equal(a, b, group))
+         g_ptr_array_add(labels, rrui_history_describe_group(a, b, group));
+   }
+   char *result;
+   if (labels->len > 1)
+      result = g_strdup_printf("%u changes: %s; %s%s", labels->len,
+                               (char *)g_ptr_array_index(labels, 0),
+                               (char *)g_ptr_array_index(labels, 1),
+                               labels->len > 2 ? "; …" : "");
+   else if (labels->len == 1) result = g_strdup(g_ptr_array_index(labels, 0));
+   else result = g_strdup("Edit graph");
+   g_ptr_array_unref(labels);
    g_free(first);
    g_ptr_array_unref(groups);
    g_key_file_unref(a);
@@ -277,6 +297,11 @@ char *rrui_patch_history_exclude_keyfile_delta(const char *before, const char *s
    for (guint i = 0; i < groups->len && ok; ++i) {
       const char *group = g_ptr_array_index(groups, i);
       if (rrui_history_group_equal(a, b, group)) continue;
+      if (g_key_file_has_group(b, group) != g_key_file_has_group(c, group)) {
+         if (error && size) g_snprintf(error, size, "Later edit removed or replaced %s", group);
+         ok = FALSE;
+         break;
+      }
       if (g_key_file_has_group(a, group) != g_key_file_has_group(b, group)) {
          if (!rrui_history_group_equal(b, c, group)) {
             if (error && size) g_snprintf(error, size, "Later changes depend on %s", group);
