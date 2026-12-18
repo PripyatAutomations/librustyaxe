@@ -4,6 +4,7 @@
 #include <librustyui/gtk.schematic.h>
 #include <librustyui/gtk.patchbay.editor.h>
 #include <librustyui/gtk.patchbay.render.h>
+#include <librustyui/patchbay.arrange.h>
 #include <string.h>
 #include <cairo-svg.h>
 #include <pango/pangocairo.h>
@@ -362,6 +363,75 @@ static inline void rrui_schematic_layout_apply(rrui_schematic_viewer_t *v,const 
       v->drawing=NULL;
    }
    if (changed) rrui_gtk_patch_editor_redraw(rrui_gtk_patch_editor_get(v->canvas));
+}
+/* Schematic-only arrangement changes saved x/y, never topology, PCM or
+ * rotations. Reuse the same toolkit-neutral algorithm as Routing/Rackbay.
+ * Selection, history, hit coordinates and persistence stay synchronized. */
+static inline bool rrui_schematic_viewer_arrange(rrui_schematic_viewer_t *v,
+                                                  rrui_patch_arrange_action_t action) {
+   if (!v || !v->canvas || v->gesture_active || v->count < 2)
+      return false;
+   rrui_gtk_patch_editor_t *editor=rrui_gtk_patch_editor_get(v->canvas);
+   if (!editor) return false;
+   rrui_patch_arrange_box_t *boxes=g_new(rrui_patch_arrange_box_t,v->count);
+   size_t *indexes=g_new(size_t,v->count);
+   size_t selected=0;
+   for (size_t i=0;i<v->count;i++) {
+      if (!rrui_patch_selection_has(&editor->selection,v->blocks[i].id))
+         continue;
+      indexes[selected]=i;
+      boxes[selected++]=(rrui_patch_arrange_box_t){
+         v->blocks[i].x,v->blocks[i].y,v->blocks[i].width,v->blocks[i].height};
+   }
+   bool changed=false;
+   if (selected>=2 &&
+       rrui_patch_arrange(boxes,selected,action,20.)) {
+      double *positions=rrui_schematic_layout_capture(v);
+      for (size_t j=0;j<selected;j++) {
+         size_t i=indexes[j];
+         if (fabs(positions[3*i]-boxes[j].x)>.001 ||
+             fabs(positions[3*i+1]-boxes[j].y)>.001) {
+            positions[3*i]=MAX(0.,boxes[j].x);
+            positions[3*i+1]=MAX(0.,boxes[j].y);
+            changed=true;
+         }
+      }
+      if (changed) {
+         rrui_schematic_layout_apply(v,positions);
+         rrui_schematic_layout_commit(v);
+      }
+      g_free(positions);
+   }
+   g_free(boxes);
+   g_free(indexes);
+   return changed;
+}
+static inline void rrui_schematic_viewer_arrange_activate(GtkMenuItem *item,gpointer user) {
+   rrui_schematic_viewer_t *v=user;
+   rrui_schematic_viewer_arrange(v,(rrui_patch_arrange_action_t)
+      GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item),"rrui-arrange-action")));
+}
+/* Separate constructor so embedded and detached schematic toolbars can
+ * share one menu while resolving the live viewer from their own callbacks. */
+static inline GtkWidget *rrui_schematic_viewer_arrange_menu(GCallback on_action,
+                                                            gpointer user) {
+   static const char *labels[]={"Align Left","Align Right","Align Top","Align Bottom",
+      "Align Horizontal Centers","Align Vertical Centers",
+      "Distribute Horizontally","Distribute Vertically",
+      "Pack Horizontally","Pack Vertically"};
+   GtkWidget *button=gtk_menu_button_new();
+   gtk_button_set_label(GTK_BUTTON(button),"Align / Distribute");
+   gtk_widget_set_tooltip_text(button,"Align or distribute selected schematic symbols (layout only)");
+   GtkWidget *menu=gtk_menu_new();
+   for (guint i=0;i<G_N_ELEMENTS(labels);i++) {
+      GtkWidget *item=gtk_menu_item_new_with_label(labels[i]);
+      g_object_set_data(G_OBJECT(item),"rrui-arrange-action",GINT_TO_POINTER(i));
+      g_signal_connect(item,"activate",on_action,user);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+   }
+   gtk_widget_show_all(menu);
+   gtk_menu_button_set_popup(GTK_MENU_BUTTON(button),menu);
+   return button;
 }
 static inline bool rrui_schematic_viewer_history_step(rrui_schematic_viewer_t *v,bool undo) {
    if (!v->history || v->gesture_active) return false;
@@ -966,6 +1036,9 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_widget_from_snapshot(
    g_signal_connect(v->redo_button,"clicked",G_CALLBACK(rrui_schematic_viewer_history_action),v);
    gtk_box_pack_start(GTK_BOX(bar),v->undo_button,FALSE,FALSE,2);
    gtk_box_pack_start(GTK_BOX(bar),v->redo_button,FALSE,FALSE,2);
+   GtkWidget *arrange=rrui_schematic_viewer_arrange_menu(
+      G_CALLBACK(rrui_schematic_viewer_arrange_activate),v);
+   gtk_box_pack_start(GTK_BOX(bar),arrange,FALSE,FALSE,2);
    GtkWidget *history=gtk_button_new_with_label("History");
    g_signal_connect(history,"clicked",G_CALLBACK(rrui_schematic_viewer_history_show),v);
    gtk_box_pack_start(GTK_BOX(bar),history,FALSE,FALSE,2);
