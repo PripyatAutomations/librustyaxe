@@ -207,6 +207,28 @@ int main(void) {
       GList *children=gtk_container_get_children(GTK_CONTAINER(embedded));
       assert(g_list_length(children)==1); /* canvas only */
       g_list_free(children);
+      /* Align acts on selected schematic symbols only and can be undone.
+       * It must never alter signal topology or block rotation. */
+      rrui_schematic_viewer_t *arranged=g_object_get_data(
+         G_OBJECT(embedded),"rrui-schematic-viewer");
+      assert(arranged && arranged->count==2 && arranged->edge_count==0);
+      rrui_gtk_patch_editor_t *editor=rrui_gtk_patch_editor_get(arranged->canvas);
+      assert(editor);
+      assert(rrui_patch_selection_set(&editor->selection,"source",true));
+      assert(rrui_patch_selection_set(&editor->selection,"sink",true));
+      const double old_y0=arranged->blocks[0].y;
+      const double old_y1=arranged->blocks[1].y;
+      assert(!near(old_y0,old_y1) || near(old_y0,30.)); /* valid initial geometry */
+      arranged->blocks[1].y=arranged->nodes[1].bounds.y=old_y1+77.;
+      rrui_schematic_layout_commit(arranged);
+      const guint prior_history=arranged->history->len;
+      assert(rrui_schematic_viewer_arrange(arranged,RRUI_PATCH_ALIGN_TOP));
+      assert(near(arranged->blocks[0].y,arranged->blocks[1].y));
+      assert(arranged->history->len==prior_history+1);
+      assert(rrui_schematic_viewer_history_step(arranged,true));
+      assert(near(arranged->blocks[0].y,old_y0));
+      assert(near(arranged->blocks[1].y,old_y1+77.));
+      assert(arranged->edge_count==0);
       gtk_widget_destroy(embedded);
       GtkWidget *standalone=rrui_gtk_schematic_viewer_widget_new(
          "test/standalone",ui_nodes,ui_ids,2,NULL,0,false,
