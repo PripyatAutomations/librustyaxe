@@ -31,7 +31,11 @@ void rrui_gtk_history_selection(GtkTreeSelection *selection, gpointer user) {
       guint index;
       if (rrui_gtk_history_selected(w, &index)) {
          const char *reason = rrui_patch_history_rejection(w->history, index);
-         gtk_label_set_text(GTK_LABEL(w->status), reason ? reason : "");
+         if (reason) {
+            char *message = g_strdup_printf("APPLY rejected for this graph state: %s", reason);
+            gtk_label_set_text(GTK_LABEL(w->status), message);
+            g_free(message);
+         } else gtk_label_set_text(GTK_LABEL(w->status), "");
       }
    }
 }
@@ -55,22 +59,26 @@ void rrui_gtk_history_refresh(rrui_gtk_history_window_t *w, gboolean editable) {
          const char *operation = rrui_patch_history_label(h, i);
          const char *rejection = rrui_patch_history_rejection(h, i);
          char *state = g_strdup_printf("%u — %s", i + 1, operation ? operation : "Graph change");
+         char *tooltip = rejection ? g_strdup_printf("%s\nAPPLY rejected: %s", state, rejection) : g_strdup(state);
          gtk_list_store_append(w->store, &iter);
          gtk_list_store_set(w->store, &iter, RRUI_HISTORY_INDEX, i,
             RRUI_HISTORY_STATE, state, RRUI_HISTORY_TIME, time,
             RRUI_HISTORY_STATUS, rejection ? "Apply rejected" :
-               i == h->current ? "Current" : i < h->current ? "Earlier" : "Redo", -1);
+               i == h->current ? "Current" : i < h->current ? "Earlier" : "Redo",
+            RRUI_HISTORY_TOOLTIP, tooltip, -1);
          if (i == h->current) {
             GtkTreeSelection *selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(w->view));
             gtk_tree_selection_select_iter(selection, &iter);
          }
          g_free(state);
+         g_free(tooltip);
          g_free(time);
          if (date) {
             g_date_time_unref(date);
          }
       }
       w->filling = FALSE;
+      rrui_gtk_history_selection(NULL, w);
    }
    rrui_gtk_history_sensitivity(w);
 }
@@ -170,7 +178,7 @@ void rrui_gtk_history_show(GtkWidget *parent, rrui_gtk_history_window_t **slot,
       gtk_window_set_destroy_with_parent(GTK_WINDOW(w->window), TRUE);
    }
    gtk_window_set_title(GTK_WINDOW(w->window), title);
-   gtk_window_set_default_size(GTK_WINDOW(w->window), 540, 390);
+   gtk_window_set_default_size(GTK_WINDOW(w->window), 760, 420);
    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
    gtk_container_set_border_width(GTK_CONTAINER(box), 10);
    gtk_container_add(GTK_CONTAINER(w->window), box);
@@ -178,15 +186,17 @@ void rrui_gtk_history_show(GtkWidget *parent, rrui_gtk_history_window_t **slot,
    gtk_label_set_xalign(GTK_LABEL(description), 0);
    gtk_label_set_line_wrap(GTK_LABEL(description), TRUE);
    gtk_box_pack_start(GTK_BOX(box), description, FALSE, FALSE, 0);
-   w->store = gtk_list_store_new(RRUI_HISTORY_COLS, G_TYPE_UINT, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
+   w->store = gtk_list_store_new(RRUI_HISTORY_COLS, G_TYPE_UINT, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
    w->view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(w->store));
    g_object_unref(w->store);
+   gtk_tree_view_set_tooltip_column(GTK_TREE_VIEW(w->view), RRUI_HISTORY_TOOLTIP);
    const char *titles[] = {"Operation", "Captured", "Status"};
    const int columns[] = {RRUI_HISTORY_STATE, RRUI_HISTORY_TIME, RRUI_HISTORY_STATUS};
    for (guint i = 0; i < G_N_ELEMENTS(columns); ++i) {
       GtkCellRenderer *cell = gtk_cell_renderer_text_new();
       GtkTreeViewColumn *column = gtk_tree_view_column_new_with_attributes(titles[i], cell, "text", columns[i], NULL);
       gtk_tree_view_append_column(GTK_TREE_VIEW(w->view), column);
+      if (!i) gtk_tree_view_column_set_expand(column, TRUE);
    }
    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
    gtk_container_add(GTK_CONTAINER(scroll), w->view);
