@@ -10,11 +10,11 @@
  * by this widget itself. Host closes the window before freeing its model. */
 typedef gboolean (*rrui_gtk_history_restore_fn)(guint index, guint64 revision, gpointer user);
 typedef struct rrui_gtk_history_window {
-   GtkWidget *window, *view, *undo, *redo, *restore, *status;
+   GtkWidget *window, *view, *undo, *redo, *restore, *exclude, *status;
    GtkListStore *store;
    rrui_patch_history_t *history;
    struct rrui_gtk_history_window **slot;
-   rrui_gtk_history_restore_fn restore_fn;
+   rrui_gtk_history_restore_fn restore_fn, exclude_fn;
    gpointer user;
    guint64 displayed_revision;
    gboolean editable, initialized, filling;
@@ -35,6 +35,10 @@ void rrui_gtk_history_refresh(rrui_gtk_history_window_t *w, gboolean editable);
 void rrui_gtk_history_clicked(GtkButton *button, gpointer user);
 void rrui_gtk_history_destroy(GtkWidget *window, gpointer user);
 void rrui_gtk_history_close(rrui_gtk_history_window_t **slot);
+/* Enable selective staged-delta exclusion only for hosts which can validate
+ * and stage the resulting graph. Never sends a server Apply itself. */
+void rrui_gtk_history_set_exclude(rrui_gtk_history_window_t *window,
+                                   rrui_gtk_history_restore_fn exclude);
 void rrui_gtk_history_show(GtkWidget *parent, rrui_gtk_history_window_t **slot,
       rrui_patch_history_t *history, const char *title, const char *scope,
       rrui_gtk_history_restore_fn restore, gpointer user, gboolean editable);
