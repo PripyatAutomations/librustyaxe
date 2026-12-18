@@ -457,9 +457,9 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
       rrui_schematic_spec_path(n->spec,body,true,schematic_path,cr);
       cairo_stroke(cr);
       cairo_restore(cr);
-      /* Names are document annotations, not symbol-path markings. They
-       * wrap inside the block and have a white backing so custom schematic
-       * artwork cannot strike through their glyphs. */
+      /* Names are document annotations. Leave their backgrounds transparent
+       * so the editor's grid remains visible through the label, matching the
+       * paper-schematic treatment of terminal captions. */
       PangoLayout *name=pango_cairo_create_layout(cr);
       PangoFontDescription *title_font=pango_font_description_from_string("Sans Bold 9");
       pango_layout_set_font_description(name,title_font);
@@ -471,9 +471,6 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
       pango_layout_get_pixel_size(name,&title_w,&title_h);
       double title_y=body.y+7.;
       cairo_save(cr);
-      cairo_set_source_rgb(cr,.998,.998,.998);
-      cairo_rectangle(cr,body.x+11.,title_y-2.,body.w-22.,title_h+5.);
-      cairo_fill(cr);
       cairo_set_source_rgb(cr,.12,.12,.12);
       cairo_move_to(cr,body.x+12.,title_y);
       pango_cairo_show_layout(cr,name);
