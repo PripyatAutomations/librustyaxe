@@ -12,8 +12,11 @@ int main(int argc, char **argv) {
    rrui_patch_history_t history = {0};
    rrui_patch_history_init(&history, 4);
    rrui_patch_history_reset(&history, "one");
+   rrui_patch_history_set_delivery(&history, 0, RRUI_HISTORY_DELIVERY_APPLIED);
    assert(rrui_patch_history_capture(&history, "two"));
+   rrui_patch_history_set_delivery(&history, 1, RRUI_HISTORY_DELIVERY_SENDING);
    assert(rrui_patch_history_capture(&history, "three"));
+   rrui_patch_history_set_delivery(&history, 2, RRUI_HISTORY_DELIVERY_PENDING);
    rrui_patch_history_set_rejection(&history, 1, "Invalid PCM graph");
    rrui_patch_history_set_warning(&history, 2, "Saved but not activated");
    rrui_gtk_history_window_t *window = NULL;
@@ -32,7 +35,7 @@ int main(int argc, char **argv) {
                       &colored, RRUI_HISTORY_BG, &background,
                       RRUI_HISTORY_TOOLTIP, &tooltip, RRUI_HISTORY_STATUS, &state, -1);
    assert(colored && background && strstr(tooltip, "Invalid PCM graph"));
-   assert(!strcmp(state, "Apply rejected"));
+   assert(!strcmp(state, "Rejected"));
    g_free(background); g_free(tooltip); g_free(state);
    assert(gtk_tree_model_iter_nth_child(GTK_TREE_MODEL(window->store), &row, NULL, 2));
    gtk_tree_model_get(GTK_TREE_MODEL(window->store), &row, RRUI_HISTORY_COLORED,
@@ -41,6 +44,21 @@ int main(int argc, char **argv) {
    assert(colored && background && strstr(tooltip, "Saved but not activated"));
    assert(!strcmp(state, "Warning"));
    g_free(background); g_free(tooltip); g_free(state);
+   rrui_patch_history_set_warning(&history, 2, NULL);
+   rrui_gtk_history_refresh(window, TRUE);
+   assert(gtk_tree_model_iter_nth_child(GTK_TREE_MODEL(window->store), &row, NULL, 2));
+   gtk_tree_model_get(GTK_TREE_MODEL(window->store), &row, RRUI_HISTORY_COLORED,
+                      &colored, RRUI_HISTORY_TOOLTIP, &tooltip,
+                      RRUI_HISTORY_STATUS, &state, -1);
+   assert(colored && !strcmp(state, "Pending") && strstr(tooltip, "Pending"));
+   g_free(tooltip); g_free(state);
+   rrui_patch_history_set_delivery(&history, 2, RRUI_HISTORY_DELIVERY_PARTIAL);
+   rrui_gtk_history_refresh(window, TRUE);
+   assert(gtk_tree_model_iter_nth_child(GTK_TREE_MODEL(window->store), &row, NULL, 2));
+   gtk_tree_model_get(GTK_TREE_MODEL(window->store), &row, RRUI_HISTORY_COLORED,
+                      &colored, RRUI_HISTORY_STATUS, &state, -1);
+   assert(colored && !strcmp(state, "Device pending"));
+   g_free(state);
    assert(gtk_widget_get_sensitive(window->undo));
    assert(!gtk_widget_get_sensitive(window->redo));
    GtkTreePath *path = gtk_tree_path_new_from_indices(0, -1);
