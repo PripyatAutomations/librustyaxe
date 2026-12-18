@@ -44,11 +44,22 @@ void rrui_gtk_history_refresh(rrui_gtk_history_window_t *w, gboolean editable) {
          gint64 stamp = rrui_patch_history_timestamp(h, i);
          GDateTime *date = stamp ? g_date_time_new_from_unix_local(stamp / G_USEC_PER_SEC) : NULL;
          char *time = date ? g_date_time_format(date, "%H:%M:%S") : g_strdup("—");
-         char *state = g_strdup_printf("%u — %s", i + 1, i ? "Graph snapshot" : "Oldest retained state");
+         const char *operation = rrui_patch_history_label(h, i);
+         const char *rejection = rrui_patch_history_rejection(h, i);
+         char *state = g_strdup_printf("%u — %s", i + 1, operation ? operation : "Graph change");
          gtk_list_store_append(w->store, &iter);
          gtk_list_store_set(w->store, &iter, RRUI_HISTORY_INDEX, i,
             RRUI_HISTORY_STATE, state, RRUI_HISTORY_TIME, time,
-            RRUI_HISTORY_STATUS, i == h->current ? "Current" : i < h->current ? "Applied" : "Redo", -1);
+            RRUI_HISTORY_STATUS, rejection ? "Apply rejected" :
+               i == h->current ? "Current" : i < h->current ? "Earlier" : "Redo", -1);
+         if (rejection) {
+            GtkTreePath *path = gtk_tree_model_get_path(GTK_TREE_MODEL(w->store), &iter);
+            /* The row keeps the server's full error; no claim that this
+             * particular operation caused a document-level rejection. */
+            (void)path;
+            gtk_widget_set_tooltip_text(w->view, rejection);
+            gtk_tree_path_free(path);
+         }
          if (i == h->current) {
             GtkTreeSelection *selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(w->view));
             gtk_tree_selection_select_iter(selection, &iter);
@@ -146,7 +157,7 @@ void rrui_gtk_history_show(GtkWidget *parent, rrui_gtk_history_window_t **slot,
    w->store = gtk_list_store_new(RRUI_HISTORY_COLS, G_TYPE_UINT, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
    w->view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(w->store));
    g_object_unref(w->store);
-   const char *titles[] = {"State", "Captured", "Status"};
+   const char *titles[] = {"Operation", "Captured", "Status"};
    const int columns[] = {RRUI_HISTORY_STATE, RRUI_HISTORY_TIME, RRUI_HISTORY_STATUS};
    for (guint i = 0; i < G_N_ELEMENTS(columns); ++i) {
       GtkCellRenderer *cell = gtk_cell_renderer_text_new();
