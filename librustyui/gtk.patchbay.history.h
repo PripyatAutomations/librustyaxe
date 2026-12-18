@@ -17,7 +17,7 @@ typedef struct rrui_gtk_history_window {
    rrui_gtk_history_restore_fn restore_fn, exclude_fn;
    gpointer user;
    guint64 displayed_revision;
-   gboolean editable, initialized, filling;
+   gboolean editable, initialized, filling, error_reported;
 } rrui_gtk_history_window_t;
 
 enum {
@@ -38,6 +38,8 @@ void rrui_gtk_history_destroy(GtkWidget *window, gpointer user);
 void rrui_gtk_history_close(rrui_gtk_history_window_t **slot);
 /* Enable selective staged-delta exclusion only for hosts which can validate
  * and stage the resulting graph. Never sends a server Apply itself. */
+/* Error from a host validation callback, visible in this history window. */
+void rrui_gtk_history_report_error(rrui_gtk_history_window_t *window, const char *reason);
 void rrui_gtk_history_set_exclude(rrui_gtk_history_window_t *window,
                                    rrui_gtk_history_restore_fn exclude);
 void rrui_gtk_history_show(GtkWidget *parent, rrui_gtk_history_window_t **slot,
