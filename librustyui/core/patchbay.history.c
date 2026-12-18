@@ -215,21 +215,50 @@ static gchar *rrui_history_describe_group(GKeyFile *a, GKeyFile *b, const char *
    gchar *label;
    if (wire) {
       GKeyFile *src = removed ? a : b;
-      gchar *from = g_key_file_get_string(src, group, "source", NULL);
-      gchar *to = g_key_file_get_string(src, group, "destination", NULL);
-      gchar *type = g_key_file_get_string(src, group, "type", NULL);
-      if (!from) from = g_key_file_get_string(src, group, "from", NULL);
-      if (!to) to = g_key_file_get_string(src, group, "to", NULL);
-      if (from && *from && to && *to) {
-         gchar *from_port = g_key_file_get_string(src, group, "from_port", NULL);
-         gchar *to_port = g_key_file_get_string(src, group, "to_port", NULL);
-         gchar *source = from_port ? g_strdup_printf("%s.%s", from, from_port) : g_strdup(from);
-         gchar *destination = to_port ? g_strdup_printf("%s.%s", to, to_port) : g_strdup(to);
-         label = g_strdup_printf("%s wire: %s > %s (%s)", removed ? "Remove" : added ? "Add" : "Edit",
-                                 source, destination, type && *type ? type : "control");
-         g_free(source); g_free(destination); g_free(from_port); g_free(to_port);
-      } else label = g_strdup_printf("%s wiring: %s", removed ? "Remove" : added ? "Add" : "Edit", id);
-      g_free(from); g_free(to); g_free(type);
+      const char *verb = removed ? "Remove" : added ? "Add" : "Edit";
+      if (g_str_has_prefix(group, "sink-edge.")) {
+         char *rig = g_key_file_get_string(src, group, "rig_uuid", NULL);
+         gint sink_index = g_key_file_get_integer(src, group, "sink_index", NULL);
+         gint input = g_key_file_get_integer(src, group, "source_channel", NULL);
+         gint output = g_key_file_get_integer(src, group, "sink_channel", NULL);
+         char *sink_group = g_strdup_printf("sink.%d", sink_index);
+         char *sink = g_key_file_get_string(src, sink_group, "name", NULL);
+         label = g_strdup_printf("%s wire: rig.%s.mix.tx.hq[%d] > %s[%d] (PCM)",
+                                 verb, rig ? rig : "?", input,
+                                 sink ? sink : sink_group, output);
+         g_free(rig); g_free(sink); g_free(sink_group);
+      } else if (g_str_has_prefix(group, "capture-edge.")) {
+         char *rig = g_key_file_get_string(src, group, "rig_uuid", NULL);
+         gint capture_index = g_key_file_get_integer(src, group, "capture_index", NULL);
+         gint input = g_key_file_get_integer(src, group, "source_channel", NULL);
+         gint output = g_key_file_get_integer(src, group, "target_channel", NULL);
+         char *capture_group = g_strdup_printf("capture.%d", capture_index);
+         char *capture = g_key_file_get_string(src, capture_group, "name", NULL);
+         label = g_strdup_printf("%s wire: %s[%d] > rig.%s.mix.rx.hq[%d] (PCM)",
+                                 verb, capture ? capture : capture_group, input,
+                                 rig ? rig : "?", output);
+         g_free(rig); g_free(capture); g_free(capture_group);
+      } else {
+         gchar *from = g_key_file_get_string(src, group, "source", NULL);
+         gchar *to = g_key_file_get_string(src, group, "destination", NULL);
+         gchar *type = g_key_file_get_string(src, group, "type", NULL);
+         if (!from) from = g_key_file_get_string(src, group, "from", NULL);
+         if (!to) to = g_key_file_get_string(src, group, "to", NULL);
+         if (from && *from && to && *to) {
+            gchar *from_port = g_key_file_get_string(src, group, "from_port", NULL);
+            gchar *to_port = g_key_file_get_string(src, group, "to_port", NULL);
+            if (!from_port && g_key_file_has_key(src, group, "source_pin", NULL))
+               from_port = g_key_file_get_string(src, group, "source_pin", NULL);
+            if (!to_port && g_key_file_has_key(src, group, "destination_pin", NULL))
+               to_port = g_key_file_get_string(src, group, "destination_pin", NULL);
+            gchar *source = from_port ? g_strdup_printf("%s[%s]", from, from_port) : g_strdup(from);
+            gchar *destination = to_port ? g_strdup_printf("%s[%s]", to, to_port) : g_strdup(to);
+            label = g_strdup_printf("%s wire: %s > %s (%s)", verb,
+                                    source, destination, type && *type ? type : "control");
+            g_free(source); g_free(destination); g_free(from_port); g_free(to_port);
+         } else label = g_strdup_printf("%s wiring: %s", verb, id);
+         g_free(from); g_free(to); g_free(type);
+      }
    } else if (page) label = g_strdup_printf("%s page: %s", added ? "Add" : removed ? "Delete" : "Edit", id);
    else if (placement) label = g_strdup_printf("%s block page: %s", removed ? "Remove" : "Move", id);
    else if (moved) label = g_strdup_printf("Move block: %s", id);
