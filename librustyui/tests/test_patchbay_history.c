@@ -9,6 +9,13 @@ int main(void) {
    assert(!rrui_patch_history_can_step(&h, FALSE));
    assert(rrui_patch_history_capture_labeled(&h, "two", "Move block: local.mix.rx.hq"));
    assert(!strcmp(rrui_patch_history_label(&h, 1), "Move block: local.mix.rx.hq"));
+   assert(rrui_patch_history_delivery(&h, 1) == RRUI_HISTORY_DELIVERY_NONE);
+   rrui_patch_history_set_delivery(&h, 1, RRUI_HISTORY_DELIVERY_PENDING);
+   assert(rrui_patch_history_delivery(&h, 1) == RRUI_HISTORY_DELIVERY_PENDING);
+   rrui_patch_history_set_delivery(&h, 1, RRUI_HISTORY_DELIVERY_SENDING);
+   assert(rrui_patch_history_delivery(&h, 1) == RRUI_HISTORY_DELIVERY_SENDING);
+   rrui_patch_history_set_delivery(&h, 1, RRUI_HISTORY_DELIVERY_PARTIAL);
+   assert(rrui_patch_history_delivery(&h, 1) == RRUI_HISTORY_DELIVERY_PARTIAL);
    rrui_patch_history_set_rejection(&h, 1, "Invalid PCM graph");
    assert(!strcmp(rrui_patch_history_rejection(&h, 1), "Invalid PCM graph"));
    guint64 warning_rev = h.revision;
@@ -35,6 +42,8 @@ int main(void) {
    assert(h.labels->len == h.states->len);
    assert(h.rejections->len == h.states->len);
    assert(h.warnings->len == h.states->len);
+   assert(h.delivery->len == h.states->len);
+   assert(rrui_patch_history_delivery(&h, 0) == RRUI_HISTORY_DELIVERY_NONE);
    assert(rrui_patch_history_warning(&h, 0) == NULL);
    assert(!strcmp(rrui_patch_history_label(&h, 0), "Graph change"));
    assert(rrui_patch_history_timestamp(&h, 0) > 0);
@@ -49,6 +58,8 @@ int main(void) {
    assert(rrui_patch_history_capture(&h, "new"));
    assert(h.timestamps->len == 2 && h.states->len == 2);
    assert(h.warnings->len == h.states->len);
+   assert(h.delivery->len == h.states->len);
+   assert(rrui_patch_history_delivery(&h, 1) == RRUI_HISTORY_DELIVERY_NONE);
    assert(!rrui_patch_history_can_step(&h, TRUE));
    rrui_patch_history_clear(&h);
 
