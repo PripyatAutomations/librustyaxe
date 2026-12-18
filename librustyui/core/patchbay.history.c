@@ -123,7 +123,7 @@ gboolean rrui_patch_history_commit_index(rrui_patch_history_t *h, guint index) {
  * of requiring every editor gesture to supply its own special-case label. */
 static GPtrArray *rrui_history_names(GKeyFile *a, GKeyFile *b, const char *group) {
    GPtrArray *names = g_ptr_array_new_with_free_func(g_free);
-   GHashTable *seen = g_hash_table_new(g_str_hash, g_str_equal);
+   GHashTable *seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
    for (unsigned side = 0; side < 2; ++side) {
       GKeyFile *file = side ? b : a;
       gsize len = 0;
@@ -131,7 +131,7 @@ static GPtrArray *rrui_history_names(GKeyFile *a, GKeyFile *b, const char *group
                              g_key_file_get_groups(file, &len);
       for (gsize i = 0; items && i < len; ++i) {
          if (!g_hash_table_contains(seen, items[i])) {
-            g_hash_table_add(seen, items[i]);
+            g_hash_table_add(seen, g_strdup(items[i]));
             g_ptr_array_add(names, g_strdup(items[i]));
          }
       }
