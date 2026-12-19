@@ -181,6 +181,8 @@ typedef struct {
     * not transport ACKs. Only display when the host measured the count. */
    gboolean network_frames_sent_known;
    guint64 network_frames_sent;
+   gboolean network_frames_received_known;
+   guint64 network_frames_received;
    guint32 pcm_queue_ms;
    guint64 pcm_dropped_frames, pcm_underruns;
    /* Host-observed queue envelope, measured over snapshot updates. No
