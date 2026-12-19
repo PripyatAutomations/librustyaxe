@@ -1301,10 +1301,13 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                                          : .34);
       rr_gtk_graph_shape_path(cr, n->shape, n->x, n->y, RR_GTK_GRAPH_NODE_W, RR_GTK_GRAPH_NODE_H);
       cairo_fill_preserve(cr);
-      cairo_set_source_rgb(cr, n->selected ? .27 : (n->stale || n->failed ? .95 : .53),
-                                  n->selected ? .74 : (n->stale || n->failed ? .23 : .65),
-                                  n->selected ? 1.  : (n->stale || n->failed ? .27 : .75));
-      cairo_set_line_width(cr, n->selected ? 3.2 : (n->stale || n->failed ? 2.5 : 1.3));
+      /* Gold denotes a network boundary. Selection and real fault colors
+       * outrank the resource kind; the existing socket palette is unchanged. */
+      gboolean gold = n->network_transport && !n->selected && !n->stale && !n->failed;
+      cairo_set_source_rgb(cr, n->selected ? .27 : (n->stale || n->failed ? .95 : gold ? .97 : .53),
+                                  n->selected ? .74 : (n->stale || n->failed ? .23 : gold ? .67 : .65),
+                                  n->selected ? 1.  : (n->stale || n->failed ? .27 : gold ? .19 : .75));
+      cairo_set_line_width(cr, n->selected ? 3.2 : (n->stale || n->failed ? 2.5 : gold ? 2.5 : 1.3));
       cairo_stroke(cr);
       if (n->shape != RR_GTK_GRAPH_SHAPE_RECT) {
          cairo_set_source_rgb(cr, .53, .65, .75);
@@ -2494,11 +2497,25 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             /* An offline/stale resource stays in the patchbay for wiring,
              * repositioning and removal. Red is a status outline, not a
              * hit-test/port-disable flag. Selection remains visible. */
-            cairo_set_source_rgb(cr, n->selected ? .27 : (n->stale || n->failed ? .95 : .53),
-                                        n->selected ? .74 : (n->stale || n->failed ? .23 : .65),
-                                        n->selected ? 1.  : (n->stale || n->failed ? .27 : .75));
-            cairo_set_line_width(cr, n->selected ? 3.2 : (n->stale || n->failed ? 2.5 : 1.3));
+            /* Network transports have a warm gold frame, never the red
+             * fault or blue selection outline. The inset gold stroke makes
+             * their role apparent even without the icon. */
+            gboolean gold = n->network_transport && !n->selected && !n->stale && !n->failed;
+            cairo_set_source_rgb(cr, n->selected ? .27 : (n->stale || n->failed ? .95 : gold ? .97 : .53),
+                                        n->selected ? .74 : (n->stale || n->failed ? .23 : gold ? .67 : .65),
+                                        n->selected ? 1.  : (n->stale || n->failed ? .27 : gold ? .19 : .75));
+            cairo_set_line_width(cr, n->selected ? 3.2 : (n->stale || n->failed ? 2.5 : gold ? 2.7 : 1.3));
             cairo_stroke(cr);
+            if (gold) {
+               cairo_save(cr);
+               graph_node_body_path(cr, n);
+               cairo_clip(cr);
+               cairo_set_source_rgba(cr, 1., .72, .24, .60);
+               cairo_set_line_width(cr, 7.);
+               graph_node_body_path(cr, n);
+               cairo_stroke(cr);
+               cairo_restore(cr);
+            }
             if (!graph_rackbay_enabled && !n->ports_only) {
                /* Keep all illumination INSIDE the original silhouette. */
                cairo_save(cr);
@@ -2637,6 +2654,25 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                graph_node_caption(cr, title, caption_x, caption_y, n->x);
             }
             graph_health_icon(cr, n);
+            if (n->network_transport && !n->stale && !n->failed &&
+                !n->deleted && n->runtime_led != 4) {
+               /* Compact three-node network emblem, independent of font and
+                * user color theme. Positioned opposite the health LED. */
+               cairo_save(cr);
+               const double nx = n->x + RR_GTK_GRAPH_NODE_W - 18., ny = n->y + 18.;
+               cairo_set_source_rgba(cr, 1., .77, .30, .95);
+               cairo_set_line_width(cr, 1.5);
+               cairo_move_to(cr, nx - 5., ny - 4.);
+               cairo_line_to(cr, nx + 5., ny);
+               cairo_line_to(cr, nx - 5., ny + 5.);
+               cairo_stroke(cr);
+               const double dx[] = {-5., 5., -5.}, dy[] = {-4., 0., 5.};
+               for (guint k = 0; k < 3; k++) {
+                  cairo_arc(cr, nx + dx[k], ny + dy[k], 2.2, 0., 2. * G_PI);
+                  cairo_fill(cr);
+               }
+               cairo_restore(cr);
+            }
             if (n->deleted || n->stale || n->runtime_led == 4) {
                /* Absent saved topology is DELETED, while an existing
                 * stopped/idle runtime block is merely INACTIVE. */
