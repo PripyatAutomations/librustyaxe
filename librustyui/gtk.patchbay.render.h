@@ -177,6 +177,10 @@ typedef struct {
    /* Optional host-provided PCM observation. Shared UI footer is reserved
     * even for processors/sinks without gain sliders or generic PCM sockets. */
    gboolean pcm_stats, pcm_stats_known; /* Unknown counters display dashes, not zero. */
+   /* Encoded media frames accepted by the network TX path; not PCM samples,
+    * not transport ACKs. Only display when the host measured the count. */
+   gboolean network_frames_sent_known;
+   guint64 network_frames_sent;
    guint32 pcm_queue_ms;
    guint64 pcm_dropped_frames, pcm_underruns;
    /* Host-observed queue envelope, measured over snapshot updates. No
