@@ -131,6 +131,74 @@ static bool schematic_lead_clear(rrui_wire_point_t a,rrui_wire_point_t b,
    }
    return true;
 }
+/* Editorial wire cleanup for paper/SVG. The maze search optimizes a
+ * coordinate grid; after reconstruction that can leave rectangular ears
+ * or a trip out-and-back in otherwise open space. Keep the terminal
+ * lead points (indices 0/1 and count-2/count-1) fixed so printed socket
+ * captions never get wires crossing their symbols. */
+static void schematic_route_simplify(rrui_wire_route_t *route,
+                                     const rrui_wire_obstacle_t *boxes,
+                                     size_t box_count) {
+   if (!route || route->count < 4) return;
+   bool changed;
+   do {
+      changed=false;
+      for (unsigned i=1;i+2<route->count;i++) {
+         /* Protect both labeled terminal leads, but remove any internal
+          * orthogonal detour whose straight replacement is clear. */
+         for (unsigned j=route->count-2;j>i+1;j--) {
+            rrui_wire_point_t a=route->p[i],b=route->p[j];
+            if (fabs(a.x-b.x)>.01 && fabs(a.y-b.y)>.01) continue;
+            if (!rrui_wire_segment_clear(a,b,boxes,(unsigned)box_count)) continue;
+            /* Skip only interior points; preserve the intended output
+             * and input lead orientation and graph topology. */
+            memmove(&route->p[i+1],&route->p[j],
+                    (route->count-j)*sizeof(route->p[0]));
+            route->count-=j-i-1;
+            changed=true;
+            break;
+         }
+         if (changed) break;
+      }
+   } while (changed);
+}
+/* Prefer simple diagrammatic corridors before expanding A* to hundreds
+ * of grid intersections. For a direct L- or Z-shaped connection this
+ * avoids route loops and makes minor block movements visually stable. */
+static rrui_wire_route_t schematic_simple_route(rrui_wire_point_t a,
+         rrui_wire_point_t b,const rrui_wire_obstacle_t *boxes,size_t count) {
+   rrui_wire_route_t best={0};
+   double best_cost=HUGE_VAL;
+   rrui_wire_point_t bends[4]={{a.x,b.y},{b.x,a.y},
+      {(a.x+b.x)*.5,a.y},{(a.x+b.x)*.5,b.y}};
+   for (unsigned option=0;option<3;option++) {
+      rrui_wire_route_t candidate={0};
+      candidate.p[candidate.count++]=a;
+      if (option<2) candidate.p[candidate.count++]=bends[option];
+      else {
+         /* A balanced three-segment elbow avoids a pin-side U-turn. */
+         candidate.p[candidate.count++]=bends[2];
+         candidate.p[candidate.count++]=bends[3];
+      }
+      candidate.p[candidate.count++]=b;
+      bool clear=true;
+      for (unsigned j=1;j<candidate.count;j++) {
+         rrui_wire_point_t x=candidate.p[j-1],y=candidate.p[j];
+         if ((fabs(x.x-y.x)>.01 && fabs(x.y-y.y)>.01) ||
+             !rrui_wire_segment_clear(x,y,boxes,(unsigned)count)) {
+            clear=false;break;
+         }
+      }
+      if (!clear) continue;
+      double len=0.;
+      for (unsigned j=1;j<candidate.count;j++)
+         len+=fabs(candidate.p[j].x-candidate.p[j-1].x)+
+              fabs(candidate.p[j].y-candidate.p[j-1].y);
+      double score=len+20.*(candidate.count-2);
+      if (score<best_cost) {best=candidate;best_cost=score;}
+   }
+   return best;
+}
 static double schematic_wire_length(const rrui_wire_route_t *route) {
    double total=0.;
    for (unsigned i=1;i<route->count;i++)
@@ -313,8 +381,10 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
          text_at(cr,label,b.x+12.*dx[td],b.y+12.*dy[td],true);
          continue;
       }
-      rrui_wire_route_t middle=rrui_wire_maze(start,sd,end,td,
-         boxes,count,6.,20.,-100000.,-100000.,12000);
+      rrui_wire_route_t middle=schematic_simple_route(start,end,boxes,count);
+      if (!middle.count)
+         middle=rrui_wire_maze(start,sd,end,td,
+            boxes,count,6.,20.,-100000.,-100000.,12000);
       if (!middle.count) {
          char label[32];g_snprintf(label,sizeof(label),"W%zu",i+1);
          cairo_set_source_rgb(cr,.12,.12,.12);
@@ -332,6 +402,7 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
          text_at(cr,label,b.x+10.*dx[td],b.y+10.*dy[td],true);
          continue;
       }
+      schematic_route_simplify(&original,boxes,count);
       routes[i]=original;
       if (i && schematic_crossing_count(&original,routes,edges,i)) {
          /* Previously used wires are soft obstacles, not mandatory walls.
@@ -370,12 +441,19 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
             if (candidate.count) {
                rrui_wire_route_t cleaned=schematic_full_route(a,candidate,b);
                double oldlen=schematic_wire_length(&original);
-               if (cleaned.count && cleaned.count<=RRUI_WIRE_MAX_POINTS &&
-                   schematic_wire_length(&cleaned)<=oldlen*3.0+60. &&
-                   schematic_wire_length(&cleaned)<=oldlen+480. &&
-                   schematic_crossing_count(&cleaned,routes,edges,i)<
-                   schematic_crossing_count(&original,routes,edges,i))
-                  routes[i]=cleaned;
+               if (cleaned.count && cleaned.count<=RRUI_WIRE_MAX_POINTS) {
+                  schematic_route_simplify(&cleaned,boxes,count);
+                  const double cleanlen=schematic_wire_length(&cleaned);
+                  const unsigned old_cross=schematic_crossing_count(&original,routes,edges,i);
+                  const unsigned new_cross=schematic_crossing_count(&cleaned,routes,edges,i);
+                  /* No huge loops merely to dodge a wire. A clean jump
+                   * at an unrelated crossing is preferable to a detour
+                   * longer than one modest symbol width. */
+                  if (new_cross<old_cross &&
+                      cleanlen<=oldlen*1.35+18. &&
+                      cleanlen<=oldlen+96.)
+                     routes[i]=cleaned;
+               }
             }
          }
          g_free(avoids);
