@@ -34,6 +34,11 @@ rrui_wire_route_t rrui_schematic_simple_route(rrui_wire_point_t start,
    rrui_wire_point_t end,const rrui_wire_obstacle_t *boxes,size_t count);
 void rrui_schematic_route_simplify(rrui_wire_route_t *route,
    const rrui_wire_obstacle_t *boxes,size_t count);
+/* Schematic crossover stroke: drawn above a different net; never
+ * changes graph connectivity or creates an electrical junction. */
+void rrui_schematic_wire_with_bridges(cairo_t *cr,
+   const rrui_wire_route_t *route,const rrui_wire_route_t *prior,
+   const rrui_schematic_edge_t *edges,unsigned index);
 /* Caller owns topology and layout. This API never mutates either. */
 bool rrui_schematic_terminal(const rrui_schematic_node_t *node, unsigned socket_id,
    rrui_wire_point_t *point, rrui_wire_direction_t *direction);
