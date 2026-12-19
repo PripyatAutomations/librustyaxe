@@ -2807,6 +2807,9 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                if (n->network_transport && n->network_frames_sent_known)
                   g_snprintf(range, sizeof(range), "TX encoded frames: %" G_GUINT64_FORMAT,
                              n->network_frames_sent);
+               else if (n->network_transport && n->network_frames_received_known)
+                  g_snprintf(range, sizeof(range), "RX encoded frames: %" G_GUINT64_FORMAT,
+                             n->network_frames_received);
                else if(n->pcm_stats_known && n->pcm_queue_range_known)
                   g_snprintf(range,sizeof(range),"Q low/high: %u / %u ms (observed)",
                              n->pcm_queue_min_ms,n->pcm_queue_max_ms);
