@@ -136,7 +136,7 @@ static bool schematic_lead_clear(rrui_wire_point_t a,rrui_wire_point_t b,
  * or a trip out-and-back in otherwise open space. Keep the terminal
  * lead points (indices 0/1 and count-2/count-1) fixed so printed socket
  * captions never get wires crossing their symbols. */
-static void schematic_route_simplify(rrui_wire_route_t *route,
+void rrui_schematic_route_simplify(rrui_wire_route_t *route,
                                      const rrui_wire_obstacle_t *boxes,
                                      size_t box_count) {
    if (!route || route->count < 4) return;
@@ -165,7 +165,7 @@ static void schematic_route_simplify(rrui_wire_route_t *route,
 /* Prefer simple diagrammatic corridors before expanding A* to hundreds
  * of grid intersections. For a direct L- or Z-shaped connection this
  * avoids route loops and makes minor block movements visually stable. */
-static rrui_wire_route_t schematic_simple_route(rrui_wire_point_t a,
+rrui_wire_route_t rrui_schematic_simple_route(rrui_wire_point_t a,
          rrui_wire_point_t b,const rrui_wire_obstacle_t *boxes,size_t count) {
    rrui_wire_route_t best={0};
    double best_cost=HUGE_VAL;
@@ -381,7 +381,7 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
          text_at(cr,label,b.x+12.*dx[td],b.y+12.*dy[td],true);
          continue;
       }
-      rrui_wire_route_t middle=schematic_simple_route(start,end,boxes,count);
+      rrui_wire_route_t middle=rrui_schematic_simple_route(start,end,boxes,count);
       if (!middle.count)
          middle=rrui_wire_maze(start,sd,end,td,
             boxes,count,6.,20.,-100000.,-100000.,12000);
@@ -402,7 +402,7 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
          text_at(cr,label,b.x+10.*dx[td],b.y+10.*dy[td],true);
          continue;
       }
-      schematic_route_simplify(&original,boxes,count);
+      rrui_schematic_route_simplify(&original,boxes,count);
       routes[i]=original;
       if (i && schematic_crossing_count(&original,routes,edges,i)) {
          /* Previously used wires are soft obstacles, not mandatory walls.
@@ -442,7 +442,7 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
                rrui_wire_route_t cleaned=schematic_full_route(a,candidate,b);
                double oldlen=schematic_wire_length(&original);
                if (cleaned.count && cleaned.count<=RRUI_WIRE_MAX_POINTS) {
-                  schematic_route_simplify(&cleaned,boxes,count);
+                  rrui_schematic_route_simplify(&cleaned,boxes,count);
                   const double cleanlen=schematic_wire_length(&cleaned);
                   const unsigned old_cross=schematic_crossing_count(&original,routes,edges,i);
                   const unsigned new_cross=schematic_crossing_count(&cleaned,routes,edges,i);
