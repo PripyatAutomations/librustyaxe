@@ -24,7 +24,53 @@ static void storage_set(const char *key,const char *value,void *user) {
 static int near(double a,double b) {
    return fabs(a-b)<.001;
 }
+/* A paper-schematic bridge clears the unrelated crossing, instead of
+ * hiding connectivity with opaque white masks. Same-net wires remain
+ * continuous, and both directions work in the SVG/GTK Cairo path. */
+static bool ink_at(cairo_surface_t *surface,unsigned x,unsigned y) {
+   cairo_surface_flush(surface);
+   const unsigned char *data=cairo_image_surface_get_data(surface);
+   const int stride=cairo_image_surface_get_stride(surface);
+   return data[y*stride+x*4+3]>100;
+}
+static void crossing_symbol_test(void) {
+   const rrui_wire_route_t horizontal={.count=2,.p={{10.,50.},{90.,50.}}};
+   const rrui_wire_route_t vertical={.count=2,.p={{50.,10.},{50.,90.}}};
+   rrui_schematic_edge_t edges[2]={
+      {.net_id="rig.rx.left"}, {.net_id="rig.rx.right"}
+   };
+   cairo_surface_t *surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,100,100);
+   cairo_t *cr=cairo_create(surface);
+   cairo_set_source_rgb(cr,0,0,0);
+   cairo_set_line_width(cr,1.6);
+   rrui_schematic_wire_with_bridges(cr,&horizontal,&vertical,edges,1);
+   assert(cairo_status(cr)==CAIRO_STATUS_SUCCESS);
+   assert(ink_at(surface,10,50) && ink_at(surface,90,50));
+   assert(!ink_at(surface,50,50)); /* Independent net is not connected. */
+   assert(ink_at(surface,50,45)); /* Raised semicircular jump. */
+   cairo_destroy(cr);cairo_surface_destroy(surface);
+   /* Two segments on the same electrical net must not get a bridge. */
+   edges[1].net_id="rig.rx.left";
+   surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,100,100);
+   cr=cairo_create(surface);
+   cairo_set_source_rgb(cr,0,0,0);
+   cairo_set_line_width(cr,1.6);
+   rrui_schematic_wire_with_bridges(cr,&horizontal,&vertical,edges,1);
+   assert(ink_at(surface,50,50));
+   cairo_destroy(cr);cairo_surface_destroy(surface);
+   /* A vertical crossover bends rightwards, not back into itself. */
+   edges[1].net_id="rig.rx.right";
+   surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,100,100);
+   cr=cairo_create(surface);
+   cairo_set_source_rgb(cr,0,0,0);
+   cairo_set_line_width(cr,1.6);
+   rrui_schematic_wire_with_bridges(cr,&vertical,&horizontal,edges,1);
+   assert(!ink_at(surface,50,50));
+   assert(ink_at(surface,55,50));
+   cairo_destroy(cr);cairo_surface_destroy(surface);
+}
 int main(void) {
+   crossing_symbol_test();
    const rrui_schematic_socket_t sockets[] = {
       {.socket_id=7,.label="IN",.direction=RRUI_PIN_INPUT,.signal_type=3},
       {.socket_id=11,.label="OUT",.direction=RRUI_PIN_OUTPUT,.signal_type=3}
