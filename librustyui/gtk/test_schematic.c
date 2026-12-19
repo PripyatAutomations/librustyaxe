@@ -39,6 +39,34 @@ int main(void) {
       .bounds={100.,200.,160.,120.},.spec=&spec,
       .sockets=sockets,.socket_count=2
    };
+   /* Print routing must never replace a simple elbow with a page-scale
+    * loop. Obstacles force deterministic rerouting rather than diagonals. */
+   {
+      const rrui_wire_point_t a={10.,20.},b={180.,95.};
+      const rrui_wire_obstacle_t no_obstacles[]={{1000.,1000.,1100.,1100.}};
+      rrui_wire_route_t direct=rrui_schematic_simple_route(a,b,no_obstacles,1);
+      assert(direct.count>=2 && direct.count<=4);
+      assert(near(direct.p[0].x,a.x) && near(direct.p[0].y,a.y));
+      assert(near(direct.p[direct.count-1].x,b.x) &&
+             near(direct.p[direct.count-1].y,b.y));
+      assert(rrui_wire_route_clear(&direct,no_obstacles,1));
+      rrui_wire_route_t loop={.count=6,.p={
+         {0.,0.},{20.,0.},{20.,-150.},{90.,-150.},{90.,0.},{110.,0.}
+      }};
+      rrui_schematic_route_simplify(&loop,no_obstacles,1);
+      assert(loop.count==4);
+      assert(near(loop.p[1].x,20.) && near(loop.p[2].x,90.));
+      assert(near(loop.p[1].y,0.) && near(loop.p[2].y,0.));
+      const rrui_wire_obstacle_t block[]={{60.,-20.,80.,20.}};
+      rrui_wire_route_t blocked={.count=6,.p={
+         {0.,0.},{20.,0.},{20.,-150.},{90.,-150.},{90.,0.},{110.,0.}
+      }};
+      rrui_schematic_route_simplify(&blocked,block,1);
+      assert(blocked.count==6); /* The bypass protects the symbol. */
+      rrui_wire_route_t corridor=rrui_schematic_simple_route(
+         (rrui_wire_point_t){20.,0.},(rrui_wire_point_t){120.,0.},block,1);
+      assert(!corridor.count);
+   }
    rrui_wire_point_t p;
    rrui_wire_direction_t d;
    assert(rrui_schematic_terminal(&n,7,&p,&d));
