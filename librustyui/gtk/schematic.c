@@ -288,52 +288,80 @@ static double schematic_stub_length(cairo_t *cr,const rrui_schematic_node_t *nod
    }
    return 24.;
 }
-/* Gap the newer wire around each perpendicular crossing of a different
- * net. Existing wires are drawn continuously; no dot means no junction. */
-static void schematic_wire_with_gaps(cairo_t *cr,const rrui_wire_route_t *route,
+/* Conventional paper-schematic wire jump: the newer DIFFERENT net
+ * hops over a continuous earlier wire. Same-net crossings are never
+ * bridged, and only explicit electrical junctions receive a filled dot.
+ * One Cairo path is used for the on-screen view and SVG export. */
+void rrui_schematic_wire_with_bridges(cairo_t *cr,const rrui_wire_route_t *route,
       const rrui_wire_route_t *prior,const rrui_schematic_edge_t *edges,unsigned index) {
+   if (!cr || !route || (index && (!prior || !edges))) return;
+   const double radius=5., clearance=7.;
    for (unsigned i=1;i<route->count;i++) {
-      rrui_wire_point_t a=route->p[i-1],b=route->p[i];
-      bool horizontal=fabs(a.y-b.y)<.01,vertical=fabs(a.x-b.x)<.01;
-      double length=hypot(b.x-a.x,b.y-a.y);
+      const rrui_wire_point_t a=route->p[i-1],b=route->p[i];
+      const bool horizontal=fabs(a.y-b.y)<.01;
+      const bool vertical=fabs(a.x-b.x)<.01;
+      if (!horizontal && !vertical) continue;
+      const double length=hypot(b.x-a.x,b.y-a.y);
       if (length<.01) continue;
-      double gaps[64];unsigned ngaps=0;
-      for (unsigned j=0;j<index && ngaps<64;j++) {
+      double crossings[64];unsigned crossing_count=0;
+      for (unsigned j=0;j<index && crossing_count<G_N_ELEMENTS(crossings);j++) {
          if (schematic_same_net(&edges[index],&edges[j])) continue;
-         for (unsigned k=1;k<prior[j].count && ngaps<64;k++) {
-            rrui_wire_point_t c=prior[j].p[k-1],d=prior[j].p[k];
+         for (unsigned k=1;k<prior[j].count && crossing_count<G_N_ELEMENTS(crossings);k++) {
+            const rrui_wire_point_t c=prior[j].p[k-1],d=prior[j].p[k];
             double at=-1.;
             if (horizontal && fabs(c.x-d.x)<.01 &&
-                c.x>fmin(a.x,b.x)+7. && c.x<fmax(a.x,b.x)-7. &&
+                c.x>fmin(a.x,b.x)+clearance && c.x<fmax(a.x,b.x)-clearance &&
                 a.y>fmin(c.y,d.y)+3. && a.y<fmax(c.y,d.y)-3.)
                at=fabs(c.x-a.x);
             else if (vertical && fabs(c.y-d.y)<.01 &&
-                     c.y>fmin(a.y,b.y)+7. && c.y<fmax(a.y,b.y)-7. &&
+                     c.y>fmin(a.y,b.y)+clearance && c.y<fmax(a.y,b.y)-clearance &&
                      a.x>fmin(c.x,d.x)+3. && a.x<fmax(c.x,d.x)-3.)
                at=fabs(c.y-a.y);
-            if (at>=7. && at<length-7.) gaps[ngaps++]=at;
+            if (at>=clearance && at<=length-clearance)
+               crossings[crossing_count++]=at;
          }
       }
-      for (unsigned x=1;x<ngaps;x++) {
-         double key=gaps[x];unsigned y=x;
-         while (y && gaps[y-1]>key) { gaps[y]=gaps[y-1];y--; }
-         gaps[y]=key;
+      /* Sort and coalesce nearby crossings: two adjacent wires must not
+       * create tangled or overlapping hops. One longer bridge is clearer. */
+      for (unsigned x=1;x<crossing_count;x++) {
+         const double key=crossings[x];unsigned y=x;
+         while(y && crossings[y-1]>key) {crossings[y]=crossings[y-1];y--;}
+         crossings[y]=key;
       }
+      const double ux=(b.x-a.x)/length,uy=(b.y-a.y)/length;
+      /* Always hop UP for a horizontal wire and RIGHT for a vertical
+       * wire, independently of its travel direction. */
+      const double nx=horizontal?0.:1.,ny=horizontal?-1.:0.;
       double cursor=0.;
-      for (unsigned k=0;k<ngaps;k++) {
-         if (gaps[k]-5.<=cursor) {
-            cursor=MAX(cursor,gaps[k]+5.);
-            continue;
-         }
-         cairo_move_to(cr,a.x+(b.x-a.x)*cursor/length,a.y+(b.y-a.y)*cursor/length);
-         cairo_line_to(cr,a.x+(b.x-a.x)*(gaps[k]-5.)/length,
-                          a.y+(b.y-a.y)*(gaps[k]-5.)/length);
-         cursor=gaps[k]+5.;
+      cairo_move_to(cr,a.x,a.y);
+      for (unsigned k=0;k<crossing_count;) {
+         const double first=crossings[k];
+         double last=first;
+         while (++k<crossing_count && crossings[k]-last<=2.*radius+2.)
+            last=crossings[k];
+         const double left=first-radius,right=last+radius;
+         if (left<cursor+.01 || right>=length-.01) continue;
+         cairo_line_to(cr,a.x+ux*left,a.y+uy*left);
+         /* Two symmetric cubics form an open semicircular bridge.
+          * Stays within the actual vector stroke, not a white mask
+          * that might erase another net or a symbol during export. */
+         const double mid=(left+right)*.5;
+         const double lift=fmin(7.,5.+(last-first)*.10);
+         cairo_curve_to(cr,
+            a.x+ux*(left+(mid-left)*.45)+nx*lift,
+            a.y+uy*(left+(mid-left)*.45)+ny*lift,
+            a.x+ux*(mid-(mid-left)*.30)+nx*lift,
+            a.y+uy*(mid-(mid-left)*.30)+ny*lift,
+            a.x+ux*mid+nx*lift,a.y+uy*mid+ny*lift);
+         cairo_curve_to(cr,
+            a.x+ux*(mid+(right-mid)*.30)+nx*lift,
+            a.y+uy*(mid+(right-mid)*.30)+ny*lift,
+            a.x+ux*(right-(right-mid)*.45)+nx*lift,
+            a.y+uy*(right-(right-mid)*.45)+ny*lift,
+            a.x+ux*right,a.y+uy*right);
+         cursor=right;
       }
-      if (cursor<length) {
-         cairo_move_to(cr,a.x+(b.x-a.x)*cursor/length,a.y+(b.y-a.y)*cursor/length);
-         cairo_line_to(cr,b.x,b.y);
-      }
+      cairo_line_to(cr,b.x,b.y);
    }
    cairo_stroke(cr);
 }
@@ -461,7 +489,7 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
       cairo_set_source_rgb(cr,monochrome?.12:.13,monochrome?.12:.42,monochrome?.12:.30);
       const double dashed[]={5.,4.};
       cairo_set_dash(cr,e->inactive?dashed:NULL,e->inactive?2:0,0.);
-      schematic_wire_with_gaps(cr,&routes[i],routes,edges,i);
+      rrui_schematic_wire_with_bridges(cr,&routes[i],routes,edges,i);
    }
    g_free(routes);
    g_free(boxes);
