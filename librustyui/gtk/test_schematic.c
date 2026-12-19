@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include <librustyui/gtk.schematic.storage.h>
 #include <assert.h>
+#include <stdint.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -31,7 +32,9 @@ static bool ink_at(cairo_surface_t *surface,unsigned x,unsigned y) {
    cairo_surface_flush(surface);
    const unsigned char *data=cairo_image_surface_get_data(surface);
    const int stride=cairo_image_surface_get_stride(surface);
-   return data[y*stride+x*4+3]>100;
+   uint32_t pixel=0;
+   memcpy(&pixel,data+y*stride+x*4,sizeof(pixel));
+   return (pixel>>24)>100;
 }
 static void crossing_symbol_test(void) {
    const rrui_wire_route_t horizontal={.count=2,.p={{10.,50.},{90.,50.}}};
