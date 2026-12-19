@@ -146,6 +146,7 @@ typedef struct {
    double x, y;
    const char *title, *subtitle, *detail;
    gboolean selected, failed, stale, deleted, bypass_pins, hidden; /* View-only filtering. */
+   gboolean network_transport; /* Host-classified remote/network boundary; visual only. */
    gboolean notch_status;  /* Draw the Auto-notch LED/measurement face, not a generic LED. */
    gboolean notch_active;
    double notch_center_hz, notch_width_hz;
