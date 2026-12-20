@@ -26,6 +26,16 @@ void rrui_gtk_patch_menu_item(GtkWidget *menu,const char *name,
 void rrui_gtk_patch_view_menu(GtkWidget *menu,
                                             GCallback zoom,GCallback select,
                                             GCallback page,gpointer user);
+/* A host may supply an in-window MDI runner; the reusable GTK library
+ * never depends on the embedding application's notebook or window manager.
+ * NULL resets to ordinary GtkDialog behavior. */
+typedef gint (*rrui_gtk_patch_dialog_runner_t)(GtkDialog *dialog,
+                                                 GtkWidget *owner,
+                                                 gpointer user);
+void rrui_gtk_patch_dialog_runner_set(rrui_gtk_patch_dialog_runner_t runner,
+                                      gpointer user);
+gint rrui_gtk_patch_dialog_run(GtkDialog *dialog, GtkWidget *owner);
+
 /* Same modal page-properties UI regardless of local/server authority. The
  * host owns the page model, permission checks, persistence and navigation. */
 typedef struct {
