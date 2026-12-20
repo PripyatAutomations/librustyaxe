@@ -9,6 +9,7 @@
 #ifndef RRUI_GTK_PATCHBAY_RENDER_IMPL_H
 #define RRUI_GTK_PATCHBAY_RENDER_IMPL_H
 #include <librustyui/gtk.patchbay.render.h>
+#include <librustyui/gtk.patchbay.page.h>
 #include <librustyui/patchbay.wire.h>
 #include <librustyui/patchbay.style.h>
 #include <librustyui/shape.h>
@@ -705,7 +706,7 @@ gboolean rr_gtk_graph_trunk_label_edit(GtkWindow *parent, const char *label,
    gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
    gtk_widget_show_all(dialog);
    gboolean changed = FALSE;
-   while (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
+   while (rrui_gtk_patch_dialog_run(GTK_DIALOG(dialog), GTK_WIDGET(parent)) == GTK_RESPONSE_ACCEPT) {
       const char *value = gtk_entry_get_text(GTK_ENTRY(entry));
       /* Keep the standalone GTK painter linkable without the patchbay
        * core library: this dialog only validates text, while each host's
