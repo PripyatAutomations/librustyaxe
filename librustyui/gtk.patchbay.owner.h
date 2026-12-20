@@ -4,6 +4,7 @@
 /* Visual-only ownership group. No graph edges, device ownership, movement
  * constraints, authorization or persistence are implied by the frame. */
 #include <librustyui/gtk.patchbay.render.h>
+#include <librustyui/gtk.patchbay.page.h>
 #include <pango/pangocairo.h>
 #include <math.h>
 typedef struct {
@@ -153,8 +154,8 @@ static inline gboolean rrui_gtk_patch_owner_properties_dialog(
    gtk_container_add(GTK_CONTAINER(scroll),memo);
    gtk_box_pack_start(GTK_BOX(box),scroll,FALSE,FALSE,0);
    gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))),box);
-   gtk_widget_show_all(dialog);
-   gboolean saved=gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT;
+   gtk_widget_show_all(gtk_dialog_get_content_area(GTK_DIALOG(dialog)));
+   gboolean saved=rrui_gtk_patch_dialog_run(GTK_DIALOG(dialog),owner)==GTK_RESPONSE_ACCEPT;
    if (saved) {
       out->name=g_strdup(gtk_entry_get_text(GTK_ENTRY(entry)));
       out->label=g_strdup(gtk_entry_get_text(GTK_ENTRY(title)));
