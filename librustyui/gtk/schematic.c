@@ -266,6 +266,96 @@ static rrui_wire_route_t schematic_full_route(rrui_wire_point_t a,
    result.p[result.count++]=b;
    return result;
 }
+/* Penalize visually stacked corridors even when they do not technically
+ * intersect. This is visual routing only: stereo L/R and unrelated nets
+ * remain separate electrical connections with their own socket IDs. */
+static double schematic_parallel_overlap(const rrui_wire_route_t *route,
+      const rrui_wire_route_t *prior,const rrui_schematic_edge_t *edges,unsigned index) {
+   double cost=0.;
+   for(unsigned j=0;j<index;j++) {
+      /* Same net may intentionally fan out from a common terminal. */
+      if(schematic_same_net(&edges[index],&edges[j])) continue;
+      for(unsigned i=1;i<route->count;i++) {
+         rrui_wire_point_t a=route->p[i-1],b=route->p[i];
+         const bool ah=fabs(a.y-b.y)<.01,av=fabs(a.x-b.x)<.01;
+         for(unsigned k=1;k<prior[j].count;k++) {
+            rrui_wire_point_t c=prior[j].p[k-1],d=prior[j].p[k];
+            const bool bh=fabs(c.y-d.y)<.01,bv=fabs(c.x-d.x)<.01;
+            double distance=HUGE_VAL,overlap=0.;
+            if(ah && bh) {
+               distance=fabs(a.y-c.y);
+               overlap=fmin(fmax(a.x,b.x),fmax(c.x,d.x))-
+                       fmax(fmin(a.x,b.x),fmin(c.x,d.x));
+            } else if(av && bv) {
+               distance=fabs(a.x-c.x);
+               overlap=fmin(fmax(a.y,b.y),fmax(c.y,d.y))-
+                       fmax(fmin(a.y,b.y),fmin(c.y,d.y));
+            }
+            if(overlap>4. && distance<13.)
+               cost+=overlap*(13.-distance)/13.;
+         }
+      }
+   }
+   return cost;
+}
+/* Fan long coincident wire runs into bounded 12/24/36px corridors.
+ * Preserve both terminal leads and reject any candidate crossing a block.
+ * Use the same returned route for GTK, SVG and print rendering. */
+static rrui_wire_route_t schematic_spaced_route(rrui_wire_point_t a,
+      rrui_wire_point_t start,rrui_wire_point_t end,rrui_wire_point_t b,
+      rrui_wire_route_t original,const rrui_wire_obstacle_t *boxes,size_t count,
+      const rrui_wire_route_t *prior,const rrui_schematic_edge_t *edges,unsigned index) {
+   if(!index || !original.count) return original;
+   const double original_length=schematic_wire_length(&original);
+   const unsigned crossings=schematic_crossing_count(&original,prior,edges,index);
+   const double overlap=schematic_parallel_overlap(&original,prior,edges,index);
+   if(overlap<6.) return original;
+   rrui_wire_route_t best=original;
+   double best_score=overlap*2.5+crossings*35.;
+   const double offsets[]={-36.,-24.,-12.,12.,24.,36.};
+   for(unsigned axis=0;axis<2;axis++) {
+      for(unsigned choice=0;choice<G_N_ELEMENTS(offsets);choice++) {
+         rrui_wire_route_t middle={0};
+         double delta=offsets[choice];
+         /* The shared corridor is never the terminal stub itself. */
+         if(axis==0) {
+            if(fabs(end.x-start.x)<48.) continue;
+            double left=start.x+(end.x-start.x)*.20;
+            double right=end.x-(end.x-start.x)*.20;
+            middle=(rrui_wire_route_t){.count=6,.p={
+               start,{left,start.y},{left,start.y+delta},
+               {right,start.y+delta},{right,end.y},end}};
+         } else {
+            if(fabs(end.y-start.y)<48.) continue;
+            double top=start.y+(end.y-start.y)*.20;
+            double bottom=end.y-(end.y-start.y)*.20;
+            middle=(rrui_wire_route_t){.count=6,.p={
+               start,{start.x,top},{start.x+delta,top},
+               {start.x+delta,bottom},{end.x,bottom},end}};
+         }
+         bool clear=true;
+         for(unsigned k=1;k<middle.count;k++) {
+            rrui_wire_point_t u=middle.p[k-1],v=middle.p[k];
+            if((fabs(u.x-v.x)>.01 && fabs(u.y-v.y)>.01) ||
+               !rrui_wire_segment_clear(u,v,boxes,(unsigned)count)) {
+               clear=false;break;
+            }
+         }
+         if(!clear) continue;
+         rrui_wire_route_t candidate=schematic_full_route(a,middle,b);
+         if(!candidate.count) continue;
+         const double length=schematic_wire_length(&candidate);
+         if(length>original_length*1.35+18. || length>original_length+96.)
+            continue;
+         const unsigned cross=schematic_crossing_count(&candidate,prior,edges,index);
+         if(cross>crossings) continue;
+         const double parallel=schematic_parallel_overlap(&candidate,prior,edges,index);
+         const double score=parallel*2.5+cross*35.+(length-original_length)*.35;
+         if(score+2.<best_score) {best=candidate;best_score=score;}
+      }
+   }
+   return best;
+}
 static double schematic_caption_width(cairo_t *cr,const char *caption) {
    if (!caption || !*caption) return 0.;
    PangoLayout *layout=pango_cairo_create_layout(cr);
@@ -486,6 +576,8 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
          }
          g_free(avoids);
       }
+      routes[i]=schematic_spaced_route(a,start,end,b,routes[i],boxes,count,
+                                       routes,edges,(unsigned)i);
       cairo_set_source_rgb(cr,monochrome?.12:.13,monochrome?.12:.42,monochrome?.12:.30);
       const double dashed[]={5.,4.};
       cairo_set_dash(cr,e->inactive?dashed:NULL,e->inactive?2:0,0.);
