@@ -179,7 +179,7 @@ static bool rr_diag_security_name(const char *name) {
          end++;
       size_t n = (size_t)(end - p);
       for (unsigned i = 0; protected[i]; ++i)
-         if (strlen(protected[i]) == n && !strncasecmp(p, protected[i], n))
+         if (strlen(protected[i]) == n && !g_ascii_strncasecmp(p, protected[i], n))
             return true;
       p = *end ? end + 1 : end;
    }
