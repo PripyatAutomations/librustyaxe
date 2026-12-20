@@ -187,9 +187,11 @@ unsigned rrui_gtk_patch_pages_fill(GtkComboBoxText *combo,
       if (!first) first = pages[i].id;
       char id[24];
       g_snprintf(id, sizeof(id), "%u", pages[i].id);
+      /* The visible page number follows the current order, not the stable
+       * page ID. Keep the combo row ID unchanged for routing/trunk references. */
       char *name = pages[i].name && *pages[i].name ?
-         g_strdup_printf("Page %u: %s", pages[i].id, pages[i].name) :
-         g_strdup_printf("Page %u", pages[i].id);
+         g_strdup_printf("Page %zu: %s", i + 1, pages[i].name) :
+         g_strdup_printf("Page %zu", i + 1);
       char *label = pages[i].description && *pages[i].description ?
          g_strdup_printf("%s — %.60s", name, pages[i].description) :
          g_strdup(name);
