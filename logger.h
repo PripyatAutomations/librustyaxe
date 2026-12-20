@@ -83,5 +83,13 @@ extern bool log_remove_callback(struct log_callback *log_callback);
 extern bool log_add_filter(const char *pattern, logpriority_t level);
 extern void log_clear_filters(void);
 extern bool debug_filter(const char *subsys, logpriority_t msg_level);
+/* Server-owned temporary diagnostic verbosity. Raises selected INFO/DEBUG
+ * visibility only; never changes persistent filters or AUDIT delivery.
+ * Patterns are restricted to non-security diagnostic namespaces and expire
+ * against a monotonic clock even without a client connection. Zero duration
+ * and empty spec clear the override. */
+bool logger_diagnostic_override_set(const char *spec, unsigned seconds);
+unsigned logger_diagnostic_override_remaining(void);
+
 
 #endif // !defined(__rr_common_logger_h)
