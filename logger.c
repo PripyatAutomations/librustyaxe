@@ -157,6 +157,81 @@ struct log_filter {
 static struct log_filter *log_filters = NULL;
 /* Producers inspect severity filters; rehash/configuration may replace them. */
 static pthread_rwlock_t log_filters_lock = PTHREAD_RWLOCK_INITIALIZER;
+/* Temporary, nonpersistent diagnostics are independent from administrator
+ * configured filters. They can only RAISE visibility for vetted namespaces. */
+#define RR_DIAG_MAX_RULES 24
+struct rr_diag_rule { char pattern[64]; logpriority_t level; };
+static struct rr_diag_rule rr_diag_rules[RR_DIAG_MAX_RULES];
+static unsigned rr_diag_count;
+static gint64 rr_diag_deadline_us;
+static bool rr_diag_name_allowed(const char *name) {
+   static const char *const prefixes[] = {
+      "audio", "routing", "media", "fwdsp", "backend", "rig",
+      "pcm", "receiver", "sdr", "profiling", "profile",
+      "local.bridge", "core.scheduler", "core.thread", "core.event",
+      "ws.media", "rrproto.admin", NULL
+   };
+   if (!name || !*name || strlen(name) >= sizeof(rr_diag_rules[0].pattern))
+      return false;
+   for (const unsigned char *p = (const unsigned char *)name; *p; p++)
+      if (!isalnum(*p) && *p != '.' && *p != '_' && *p != '-' && *p != '*')
+         return false;
+   /* Wildcards are permitted only as a terminal .* on vetted subtrees. */
+   const char *star = strchr(name, '*');
+   if (star && (star == name || strcmp(star - 1, ".*"))) return false;
+   for (unsigned i = 0; prefixes[i]; ++i) {
+      size_t n = strlen(prefixes[i]);
+      if (!strncmp(name, prefixes[i], n) &&
+          (!name[n] || name[n] == '.')) return true;
+   }
+   return false;
+}
+bool logger_diagnostic_override_set(const char *spec, unsigned seconds) {
+   if (!spec || !*spec || !seconds) {
+      pthread_rwlock_wrlock(&log_filters_lock);
+      rr_diag_count = 0;
+      rr_diag_deadline_us = 0;
+      pthread_rwlock_unlock(&log_filters_lock);
+      return true;
+   }
+   if (seconds != 300 && seconds != 900 && seconds != 3600 ||
+       strlen(spec) > 2048) return false;
+   struct rr_diag_rule proposed[RR_DIAG_MAX_RULES] = {{0}};
+   unsigned count = 0;
+   gchar **rules = g_strsplit(spec, ",", -1);
+   bool valid = true;
+   for (unsigned i = 0; rules && rules[i]; ++i) {
+      char *entry = g_strstrip(rules[i]);
+      char *colon = strchr(entry, ':');
+      if (!colon || count == RR_DIAG_MAX_RULES) { valid = false; break; }
+      *colon++ = 0;
+      char *name = g_strstrip(entry), *level = g_strstrip(colon);
+      if (!rr_diag_name_allowed(name) ||
+          (strcmp(level, "debug") && strcmp(level, "info"))) {
+         valid = false; break;
+      }
+      g_strlcpy(proposed[count].pattern, name, sizeof(proposed[count].pattern));
+      proposed[count].level = !strcmp(level, "debug") ? LOG_DEBUG : LOG_INFO;
+      count++;
+   }
+   g_strfreev(rules);
+   if (!valid || !count) return false;
+   pthread_rwlock_wrlock(&log_filters_lock);
+   memcpy(rr_diag_rules, proposed, sizeof(proposed));
+   rr_diag_count = count;
+   rr_diag_deadline_us = g_get_monotonic_time() + (gint64)seconds * G_USEC_PER_SEC;
+   pthread_rwlock_unlock(&log_filters_lock);
+   return true;
+}
+unsigned logger_diagnostic_override_remaining(void) {
+   pthread_rwlock_rdlock(&log_filters_lock);
+   gint64 remaining = rr_diag_deadline_us - g_get_monotonic_time();
+   unsigned seconds = rr_diag_count && remaining > 0 ?
+      (unsigned)((remaining + G_USEC_PER_SEC - 1) / G_USEC_PER_SEC) : 0;
+   pthread_rwlock_unlock(&log_filters_lock);
+   return seconds;
+}
+
 static _Atomic unsigned log_raw_subscribers;
 #define LOG_RATE_SLOTS 256
 struct log_rate_slot {
@@ -392,11 +467,24 @@ static const struct log_filter *log_matching_filter(const char *subsys) {
 }
 
 bool debug_filter(const char *subsys, logpriority_t msg_level) {
+   /* AUDIT and CRIT must survive even an accidentally restrictive local
+    * wildcard filter; diagnostics must never alter their delivery. */
+   if (msg_level <= LOG_AUDIT) return false;
    pthread_rwlock_rdlock(&log_filters_lock);
-   const struct log_filter *best = log_matching_filter(subsys ? subsys : "");
-   bool filtered = msg_level > (best ? best->level : DEFAULT_LOG_LEVEL);
+   const char *name = subsys ? subsys : "";
+   const struct log_filter *best = log_matching_filter(name);
+   logpriority_t threshold = best ? best->level : DEFAULT_LOG_LEVEL;
+   if (rr_diag_count && rr_diag_deadline_us > g_get_monotonic_time()) {
+      const struct rr_diag_rule *override = NULL;
+      for (unsigned i = 0; i < rr_diag_count; ++i)
+         if (rr_logger_pattern_match(rr_diag_rules[i].pattern, name) &&
+             (!override || strlen(rr_diag_rules[i].pattern) >= strlen(override->pattern)))
+            override = &rr_diag_rules[i];
+      if (override && override->level > threshold)
+         threshold = override->level;
+   }
+   bool filtered = msg_level > threshold;
    pthread_rwlock_unlock(&log_filters_lock);
-
    return filtered;
 }
 
