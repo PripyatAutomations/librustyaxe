@@ -93,8 +93,8 @@ GtkWidget *rrui_gtk_patch_send_to_page_menu(
    for (size_t i = 0; pages && i < count; i++) {
       if (!pages[i].id) continue;
       char *label = pages[i].name && *pages[i].name ?
-         g_strdup_printf("Page %u: %s",pages[i].id,pages[i].name) :
-         g_strdup_printf("Page %u",pages[i].id);
+         g_strdup_printf("Page %zu: %s",i + 1,pages[i].name) :
+         g_strdup_printf("Page %zu",i + 1);
       GtkWidget *option = gtk_menu_item_new_with_label(label);
       g_free(label);
       gtk_widget_set_sensitive(option,has_target && pages[i].id != current_page);
