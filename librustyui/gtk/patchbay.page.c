@@ -1,6 +1,19 @@
 /* SPDX-License-Identifier: MIT */
 #include <librustyui/gtk.patchbay.page.h>
 
+static rrui_gtk_patch_dialog_runner_t patch_dialog_runner;
+static gpointer patch_dialog_runner_user;
+void rrui_gtk_patch_dialog_runner_set(rrui_gtk_patch_dialog_runner_t runner,
+                                      gpointer user) {
+   patch_dialog_runner = runner;
+   patch_dialog_runner_user = user;
+}
+gint rrui_gtk_patch_dialog_run(GtkDialog *dialog, GtkWidget *owner) {
+   return patch_dialog_runner ?
+      patch_dialog_runner(dialog, owner, patch_dialog_runner_user) :
+      gtk_dialog_run(dialog);
+}
+
 rrui_gtk_page_background_t
 rrui_gtk_page_background_add(GtkWidget *box, const char *saved) {
    rrui_gtk_page_background_t b = {
@@ -112,8 +125,8 @@ gboolean rrui_gtk_patch_page_edit_dialog(
    gtk_widget_set_size_request(box,420,-1);
    gtk_container_add(GTK_CONTAINER(
       gtk_dialog_get_content_area(GTK_DIALOG(dialog))),box);
-   gtk_widget_show_all(dialog);
-   const gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+   gtk_widget_show_all(gtk_dialog_get_content_area(GTK_DIALOG(dialog)));
+   const gint response = rrui_gtk_patch_dialog_run(GTK_DIALOG(dialog), owner);
    gboolean accepted = response == GTK_RESPONSE_ACCEPT;
    if (response == GTK_RESPONSE_REJECT && !create && allow_delete) {
       GtkWidget *confirm = gtk_message_dialog_new(
@@ -134,8 +147,8 @@ gboolean rrui_gtk_patch_page_edit_dialog(
                          delete_blocks, FALSE, FALSE, 8);
       gtk_dialog_add_buttons(GTK_DIALOG(confirm), "_Cancel", GTK_RESPONSE_CANCEL,
                              "_Delete Page", GTK_RESPONSE_ACCEPT, NULL);
-      gtk_widget_show_all(confirm);
-      accepted = gtk_dialog_run(GTK_DIALOG(confirm)) == GTK_RESPONSE_ACCEPT;
+      gtk_widget_show_all(gtk_dialog_get_content_area(GTK_DIALOG(confirm)));
+      accepted = rrui_gtk_patch_dialog_run(GTK_DIALOG(confirm), owner) == GTK_RESPONSE_ACCEPT;
       result->delete_requested = accepted;
       result->delete_blocks = accepted &&
          gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(delete_blocks));
@@ -293,8 +306,8 @@ gboolean rrui_gtk_patch_pages_manage(GtkWidget *owner,
    gtk_box_pack_start(GTK_BOX(buttons), up, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(buttons), down, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(box), buttons, FALSE, FALSE, 6);
-   gtk_widget_show_all(dialog);
-   gboolean accepted = gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT;
+   gtk_widget_show_all(gtk_dialog_get_content_area(GTK_DIALOG(dialog)));
+   gboolean accepted = rrui_gtk_patch_dialog_run(GTK_DIALOG(dialog), owner) == GTK_RESPONSE_ACCEPT;
    if (accepted) {
       GtkTreeIter iter;
       gboolean valid = gtk_tree_model_get_iter_first(GTK_TREE_MODEL(store), &iter);
