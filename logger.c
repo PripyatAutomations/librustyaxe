@@ -164,6 +164,27 @@ struct rr_diag_rule { char pattern[64]; logpriority_t level; };
 static struct rr_diag_rule rr_diag_rules[RR_DIAG_MAX_RULES];
 static unsigned rr_diag_count;
 static gint64 rr_diag_deadline_us;
+/* A broad diagnostic namespace (e.g. media.*) must not accidentally
+ * expose nested authentication or security events at DEBUG. This guard
+ * applies to the *emitted* subsystem, not just the requested glob. */
+static bool rr_diag_security_name(const char *name) {
+   static const char *const protected[] = {
+      "auth", "audit", "security", "tls", "cert", "crypto", "key",
+      "secret", "token", "credential", "password", "login", "trust",
+      "enroll", "revocation", "identity", "permission", "access", NULL
+   };
+   for (const char *p = name; p && *p;) {
+      const char *end = p;
+      while (*end && *end != '.' && *end != '_' && *end != '-')
+         end++;
+      size_t n = (size_t)(end - p);
+      for (unsigned i = 0; protected[i]; ++i)
+         if (strlen(protected[i]) == n && !strncasecmp(p, protected[i], n))
+            return true;
+      p = *end ? end + 1 : end;
+   }
+   return false;
+}
 static bool rr_diag_name_allowed(const char *name) {
    static const char *const prefixes[] = {
       "audio", "routing", "media", "fwdsp", "backend", "rig",
@@ -171,7 +192,8 @@ static bool rr_diag_name_allowed(const char *name) {
       "local.bridge", "core.scheduler", "core.thread", "core.event",
       "ws.media", "rrproto.admin", NULL
    };
-   if (!name || !*name || strlen(name) >= sizeof(rr_diag_rules[0].pattern))
+   if (!name || !*name || strlen(name) >= sizeof(rr_diag_rules[0].pattern) ||
+       rr_diag_security_name(name))
       return false;
    for (const unsigned char *p = (const unsigned char *)name; *p; p++)
       if (!isalnum(*p) && *p != '.' && *p != '_' && *p != '-' && *p != '*')
@@ -194,7 +216,7 @@ bool logger_diagnostic_override_set(const char *spec, unsigned seconds) {
       pthread_rwlock_unlock(&log_filters_lock);
       return true;
    }
-   if (seconds != 300 && seconds != 900 && seconds != 3600 ||
+   if ((seconds != 300 && seconds != 900 && seconds != 3600) ||
        strlen(spec) > 2048) return false;
    struct rr_diag_rule proposed[RR_DIAG_MAX_RULES] = {{0}};
    unsigned count = 0;
@@ -474,7 +496,8 @@ bool debug_filter(const char *subsys, logpriority_t msg_level) {
    const char *name = subsys ? subsys : "";
    const struct log_filter *best = log_matching_filter(name);
    logpriority_t threshold = best ? best->level : DEFAULT_LOG_LEVEL;
-   if (rr_diag_count && rr_diag_deadline_us > g_get_monotonic_time()) {
+   if (rr_diag_count && rr_diag_deadline_us > g_get_monotonic_time() &&
+       !rr_diag_security_name(name)) {
       const struct rr_diag_rule *override = NULL;
       for (unsigned i = 0; i < rr_diag_count; ++i)
          if (rr_logger_pattern_match(rr_diag_rules[i].pattern, name) &&
