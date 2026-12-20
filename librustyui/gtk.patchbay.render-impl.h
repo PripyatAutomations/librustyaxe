@@ -704,7 +704,7 @@ gboolean rr_gtk_graph_trunk_label_edit(GtkWindow *parent, const char *label,
    gtk_label_set_xalign(GTK_LABEL(error), 0.);
    gtk_box_pack_start(GTK_BOX(box), error, FALSE, FALSE, 0);
    gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
-   gtk_widget_show_all(dialog);
+   gtk_widget_show_all(gtk_dialog_get_content_area(GTK_DIALOG(dialog)));
    gboolean changed = FALSE;
    while (rrui_gtk_patch_dialog_run(GTK_DIALOG(dialog), GTK_WIDGET(parent)) == GTK_RESPONSE_ACCEPT) {
       const char *value = gtk_entry_get_text(GTK_ENTRY(entry));
