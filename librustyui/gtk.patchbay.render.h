@@ -127,7 +127,8 @@ static inline void rr_gtk_graph_ports_space_evenly(rr_gtk_graph_port_t *ports,
    if(!ports || !isfinite(first_y) || !isfinite(gap) || gap<=0.) return;
    guint inputs=0,outputs=0;
    for(guint i=0;i<count;i++) {
-      if(ports[i].disabled && !ports[i].allow_inactive_patch) continue;
+      /* Disabled sockets still occupy their stable row: a live health/
+       * codec transition must never move other pins or their cables. */
       ports[i].y=first_y+gap*(ports[i].output ? outputs++ : inputs++);
    }
 }
