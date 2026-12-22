@@ -233,7 +233,7 @@ else ifeq ($(DARWIN_HOST),Darwin)
 	$(CC) $(LDFLAGS) -dynamiclib -Wl,-install_name,@rpath/$(SONAME) -o $@ $^ $(AXE_LDLIBS)
 	ln -sfn $(notdir $@) $(BUILD_DIR)/librustyaxe.dylib
 else
-	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $^ $(AXE_LDLIBS)
+	$(CC) $(LDFLAGS) -shared -Wl,-z,defs -Wl,-soname,$(SONAME) -o $@ $^ $(AXE_LDLIBS)
 	ln -sfn $(notdir $@) $(BUILD_DIR)/$(SONAME)
 	ln -sfn $(SONAME) $(BUILD_DIR)/librustyaxe.so
 endif

@@ -971,6 +971,10 @@ int cfg_get_int(const char *key, int def) {
    return dict_get_int(cfg, key, def);
 }
 
+unsigned int cfg_get_uint(const char *key, unsigned int def) {
+   return dict_get_uint(cfg, key, def);
+}
+
 unsigned long cfg_get_ulong(const char *key, unsigned long def) {
    return dict_get_ulong(cfg, key, def);
 }
