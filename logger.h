@@ -66,6 +66,11 @@ void logger_set_tui_mode(bool tui_mode);
 void logger_set_drain_context(GMainContext *context);
 /* Override the configured timestamp policy for embedded/subprocess logs. */
 void logger_set_show_timestamp(bool enabled);
+/* Server policy: auth/audit namespaces at INFO or higher survive local filters. */
+void logger_set_security_floor(bool enabled);
+/* Mirror a directly persisted, attributed audit event without calling Log()
+ * or its raw audit callback again. No-op if syslog is disabled. */
+void logger_syslog_audit(const char *subsystem, const char *message);
 extern void hash_to_hex(char *dest, const uint8_t *hash, size_t len);
 extern char latest_timestamp[64];
 extern int update_timestamp(void);

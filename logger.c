@@ -31,6 +31,7 @@
 #include <stdatomic.h>
 #include <glib.h>
 #include <librustyaxe/log-queue.h>
+#include "log-syslog.h"
 #include <librustyaxe/time.compat.h>
 #include <librustyaxe/core.h>
 #ifndef LIBRUSTYAXE_STANDALONE
@@ -45,6 +46,32 @@ extern time_t now; // you must provide a >= 1hz refresh rate
 static time_t last_ts_update;
 bool log_stdout = true;
 static bool tui_mode_enabled = false;
+static _Atomic bool security_info_floor;
+
+void logger_set_security_floor(bool enabled) {
+   atomic_store(&security_info_floor, enabled);
+}
+
+/* Match complete namespace components, including rrproto.auth and auth itself. */
+static bool logger_security_info(const char *name, logpriority_t level) {
+   if (level > LOG_INFO || level < LOG_CRIT) {
+      return false;
+   }
+   for (const char *p = name; p && *p;) {
+      const char *end = p;
+      while (*end && *end != '.' && *end != '_' && *end != '-') {
+         end++;
+      }
+      size_t n = (size_t)(end - p);
+      if ((n == 4 && !g_ascii_strncasecmp(p, "auth", n)) ||
+          (n == 5 && !g_ascii_strncasecmp(p, "audit", n)) ||
+          (n == 14 && !g_ascii_strncasecmp(p, "authentication", n))) {
+         return true;
+      }
+      p = *end ? end + 1 : end;
+   }
+   return false;
+}
 
 // Do we need to show a timestamp in log messages?
 static bool cfg_log_show_ts = false;
@@ -491,7 +518,10 @@ static const struct log_filter *log_matching_filter(const char *subsys) {
 bool debug_filter(const char *subsys, logpriority_t msg_level) {
    /* AUDIT and CRIT must survive even an accidentally restrictive local
     * wildcard filter; diagnostics must never alter their delivery. */
-   if (msg_level <= LOG_AUDIT) return false;
+   if (msg_level <= LOG_AUDIT ||
+       (atomic_load(&security_info_floor) && logger_security_info(subsys, msg_level))) {
+      return false;
+   }
    pthread_rwlock_rdlock(&log_filters_lock);
    const char *name = subsys ? subsys : "";
    const struct log_filter *best = log_matching_filter(name);
@@ -516,6 +546,10 @@ bool debug_filter(const char *subsys, logpriority_t msg_level) {
  * default. Explicit configured rates take precedence. */
 static bool logger_worker_ingress_allowed(const char *subsys, logpriority_t level, unsigned *skipped) {
    *skipped = 0;
+   if (level <= LOG_AUDIT ||
+       ((atomic_load(&security_info_floor) || ra_syslog_enabled()) && logger_security_info(subsys, level))) {
+      return true;
+   }
    pthread_rwlock_wrlock(&log_filters_lock);
    const struct log_filter *f = log_matching_filter(subsys);
    unsigned count = f ? f->rate_count : 0;
@@ -592,6 +626,7 @@ void logger_init(const char *logfile, bool tui_mode) {
    }
    // Load fine-grained log_filters from config
    load_log_filters_from_config();
+   ra_syslog_start(cfg_get("log.syslog"), cfg_get("log.syslog.hostname"), cfg_get("log.syslog.app"));
    /* Log filters remain available for explicit diagnostics only. */
 #ifdef LOGGER_TRACE_FILTERS
    log_dump_log_filters();
@@ -641,6 +676,7 @@ void logger_end(void) {
       /* A late producer could have observed the enabled flag. Preserve the allocated queue until process exit, avoiding a use-after-free. */
    }
 
+   ra_syslog_stop();
    if (logfp && (logfp != stdout && logfp != stderr)) {
       fclose(logfp);
    }
@@ -704,7 +740,8 @@ void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
       bool visible = !debug_filter(subsys, priority);
       bool raw_delivery = priority != LOG_CRAZY && atomic_load_explicit(&log_raw_subscribers, memory_order_acquire) != 0;
 
-      if (atomic_load_explicit(&worker_logging_enabled, memory_order_acquire) && (visible || raw_delivery)) {
+      const bool security_forward = ra_syslog_enabled() && logger_security_info(subsys, priority);
+      if (atomic_load_explicit(&worker_logging_enabled, memory_order_acquire) && (visible || raw_delivery || security_forward)) {
          unsigned skipped = 0;
 
          if (logger_worker_ingress_allowed(subsys, priority, &skipped)) {
@@ -725,7 +762,9 @@ void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
    bool allowed = !debug_filter(subsys, priority);
    unsigned suppressed = 0;
 
-   if (allowed && !delivering) {
+   const bool security = logger_security_info(subsys, priority);
+   if (allowed && !delivering && priority > LOG_AUDIT &&
+       !(atomic_load(&security_info_floor) && security)) {
       pthread_rwlock_wrlock(&log_filters_lock);
       const struct log_filter *filter = log_matching_filter(subsys);
 
@@ -747,9 +786,12 @@ void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
       }
    }
 
-   if (!allowed) {
+   /* Syslog never exports CRAZY/BLITZ, even when locally selected. Its
+    * security floor is independent of local filters. */
+   const bool forward = ra_syslog_enabled() && priority >= LOG_CRIT && priority <= LOG_DEBUG &&
+      (allowed || security) && strcmp(subsys, "logger.syslog");
+   if (!allowed && !forward) {
       va_end(ap);
-
       return;
    }
 
@@ -788,6 +830,13 @@ void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
    }
    vsnprintf(message, (size_t)length + 1, fmt, ap);
    va_end(ap);
+   if (forward) {
+      ra_syslog_submit(priority, subsys, message, delivering ? &submitted_time : NULL, security || priority <= LOG_AUDIT);
+   }
+   if (!allowed) {
+      free(message);
+      return;
+   }
 
    /* Output the prefix, message and suppression summary separately. This avoids allocating another copy or truncating at the output stage. */
    const char *level = log_priority_to_str(priority);

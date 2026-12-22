@@ -21,6 +21,7 @@ librustyaxe_objs += json.o
 librustyaxe_objs += list.o
 librustyaxe_objs += logger.o
 librustyaxe_objs += log-queue.o
+librustyaxe_objs += log-syslog.o
 librustyaxe_objs += maidenhead.o
 librustyaxe_objs += module.o
 librustyaxe_objs += http.client.o http.async.o
