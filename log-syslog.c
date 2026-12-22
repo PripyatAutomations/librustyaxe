@@ -115,8 +115,8 @@ static unsigned severity(logpriority_t level) {
 static char *record_format(const syslog_record_t *r) {
    GDateTime *date = g_date_time_new_from_unix_utc(r->submitted.tv_sec);
    char *date_text = date ? g_date_time_format(date, "%Y-%m-%dT%H:%M:%S") : NULL;
-   char *timestamp = date_text ? g_strdup_printf("%s.%03ldZ", date_text,
-      (long)(r->submitted.tv_nsec / 1000000)) : g_strdup("-");
+   char *timestamp = date_text ? g_strdup_printf("%s.%06ldZ", date_text,
+      (long)(r->submitted.tv_nsec / 1000)) : g_strdup("-");
    /* local0 facility, original subsystem in MSGID, RFC5424 NILVALUE
     * for unconfigured PROCID/structured data. Preserve AUDIT distinction. */
    char *message = g_strdup_printf("<%u>1 %s %s %s - %s - [%s] %s",
