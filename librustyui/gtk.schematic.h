@@ -39,6 +39,9 @@ void rrui_schematic_route_simplify(rrui_wire_route_t *route,
 void rrui_schematic_wire_with_bridges(cairo_t *cr,
    const rrui_wire_route_t *route,const rrui_wire_route_t *prior,
    const rrui_schematic_edge_t *edges,unsigned index);
+/* True only at a real split of a shared lead; reverse finds a fan-in. */
+bool rrui_schematic_route_splice(const rrui_wire_route_t *a,
+   const rrui_wire_route_t *b,bool reverse,rrui_wire_point_t *out);
 /* Caller owns topology and layout. This API never mutates either. */
 bool rrui_schematic_terminal(const rrui_schematic_node_t *node, unsigned socket_id,
    rrui_wire_point_t *point, rrui_wire_direction_t *direction);

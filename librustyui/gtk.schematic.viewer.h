@@ -1068,6 +1068,9 @@ static inline GtkWidget *rrui_gtk_schematic_viewer_widget_from_snapshot(
    }
    rrui_gtk_patch_editor_resize(editor,w,h);
    gtk_box_pack_start(GTK_BOX(box),v->canvas,TRUE,TRUE,0);
+   /* Hosts can resolve the live drawing area through a GtkStack without
+    * depending on viewer internals or stale canvas pointers. */
+   g_object_set_data(G_OBJECT(box),"rr-focus-canvas",v->canvas);
    /* Embedded views inherit the host's status and zoom strip. */
    if (!embedded) {
    /* Status belongs in the same bottom strip as the shared zoom controls. */

@@ -238,6 +238,11 @@ void rrui_gtk_patch_editor_menu(rrui_gtk_patch_editor_t *e,double sx,double sy,
    }
    rrui_gtk_patch_menu_item(menu,"Refresh",RRUI_GTK_PATCH_REFRESH,
        G_CALLBACK(rrui_gtk_patch_editor_menu_action),e);
+   const rrui_gtk_patch_menu_extension_t *extension=g_object_get_data(
+      G_OBJECT(e->canvas),"rrui-patch-menu-extension");
+   if (extension && extension->append) {
+      extension->append(menu,extension->user);
+   }
    gtk_widget_show_all(menu);
    gtk_menu_popup_at_pointer(GTK_MENU(menu),event);
    g_signal_connect_swapped(menu,"selection-done",G_CALLBACK(gtk_widget_destroy),menu);

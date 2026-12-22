@@ -76,6 +76,12 @@ typedef struct {
    {prefix ".delete", title ": Delete selection", "Delete;BackSpace", GDK_KEY_Delete, 0}
 
 typedef struct rrui_gtk_patch_editor rrui_gtk_patch_editor_t;
+/* Optional host menu extension, owned by the canvas as GObject data
+ * under "rrui-patch-menu-extension". Does not change the backend ABI. */
+typedef struct {
+   void (*append)(GtkWidget *menu,gpointer user);
+   gpointer user;
+} rrui_gtk_patch_menu_extension_t;
 typedef enum {
    RRUI_GTK_PATCH_ADD = 1,
    RRUI_GTK_PATCH_PAGE_PROPERTIES,

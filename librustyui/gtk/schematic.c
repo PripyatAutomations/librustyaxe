@@ -455,6 +455,95 @@ void rrui_schematic_wire_with_bridges(cairo_t *cr,const rrui_wire_route_t *route
    }
    cairo_stroke(cr);
 }
+/* Find where two paths with a common terminal stop sharing a lead.
+ * Walk both orthogonal paths together: one may have extra collinear
+ * vertices. A crossing without a common prefix/suffix is not a splice. */
+bool rrui_schematic_route_splice(const rrui_wire_route_t *a,
+      const rrui_wire_route_t *b,bool reverse,rrui_wire_point_t *out) {
+   if (!a || !b || !out || a->count<2 || b->count<2 ||
+       a->count>RRUI_WIRE_MAX_POINTS || b->count>RRUI_WIRE_MAX_POINTS) {
+      return false;
+   }
+   unsigned i=0,j=0;
+   rrui_wire_point_t p=a->p[reverse?a->count-1:0];
+   rrui_wire_point_t q=b->p[reverse?b->count-1:0];
+   if (hypot(p.x-q.x,p.y-q.y)>.01) {
+      return false;
+   }
+   bool shared=false;
+   while (i+1<a->count && j+1<b->count) {
+      rrui_wire_point_t u=a->p[reverse?a->count-2-i:i+1];
+      rrui_wire_point_t v=b->p[reverse?b->count-2-j:j+1];
+      double ax=u.x-p.x,ay=u.y-p.y,bx=v.x-p.x,by=v.y-p.y;
+      double al=hypot(ax,ay),bl=hypot(bx,by);
+      if (al<.01) {
+         i++;
+         continue;
+      }
+      if (bl<.01) {
+         j++;
+         continue;
+      }
+      if (fabs(ax/al-bx/bl)>.01 || fabs(ay/al-by/bl)>.01) {
+         if (shared) {
+            *out=p;
+         }
+         return shared;
+      }
+      /* Advance to the first vertex encountered along the shared lead. */
+      p=al<=bl?u:v;
+      shared=true;
+      if (al<=bl+.01) {
+         i++;
+      }
+      if (bl<=al+.01) {
+         j++;
+      }
+   }
+   return false; /* Identical paths or no distinct outgoing branch. */
+}
+static void schematic_splice_dots(cairo_t *cr,const rrui_wire_route_t *routes,
+      const rrui_schematic_edge_t *edges,size_t count) {
+   GArray *dots=g_array_new(FALSE,FALSE,sizeof(rrui_wire_point_t));
+   for (size_t i=0;i<count;i++) {
+      for (size_t j=0;j<i;j++) {
+         const rrui_schematic_edge_t *a=&edges[i],*b=&edges[j];
+         const bool fanout=a->source==b->source &&
+            a->source_socket==b->source_socket && schematic_same_net(a,b);
+         /* A shared mixer input is an explicit graph fan-in, not a
+          * connection between otherwise unrelated source nets. */
+         const bool fanin=a->target==b->target &&
+            a->target_socket==b->target_socket && a->target_socket;
+         for (unsigned reverse=0;reverse<2;reverse++) {
+            rrui_wire_point_t p;
+            if (!(reverse?fanin:fanout) ||
+                !rrui_schematic_route_splice(&routes[i],&routes[j],reverse,&p)) {
+               continue;
+            }
+            bool seen=false;
+            for (guint k=0;k<dots->len;k++) {
+               rrui_wire_point_t q=g_array_index(dots,rrui_wire_point_t,k);
+               if (hypot(p.x-q.x,p.y-q.y)<.01) {
+                  seen=true;
+                  break;
+               }
+            }
+            if (!seen) {
+               g_array_append_val(dots,p);
+            }
+         }
+      }
+   }
+   cairo_set_dash(cr,NULL,0,0.);
+   cairo_set_source_rgb(cr,.12,.12,.12);
+   for (guint i=0;i<dots->len;i++) {
+      rrui_wire_point_t p=g_array_index(dots,rrui_wire_point_t,i);
+      cairo_new_sub_path(cr);
+      cairo_arc(cr,p.x,p.y,3.,0.,2.*G_PI);
+      cairo_fill(cr);
+   }
+   g_array_unref(dots);
+}
 void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
     size_t count,const rrui_schematic_edge_t *edges,size_t edge_count,bool monochrome) {
    if (!cr || !nodes || (edge_count && !edges) || count>512) return;
@@ -583,36 +672,28 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
       cairo_set_dash(cr,e->inactive?dashed:NULL,e->inactive?2:0,0.);
       rrui_schematic_wire_with_bridges(cr,&routes[i],routes,edges,i);
    }
+   schematic_splice_dots(cr,routes,edges,edge_count);
    g_free(routes);
    g_free(boxes);
    cairo_set_dash(cr,NULL,0,0.);
-   /* Fanout junctions are meaningful only for the SAME net and same
-    * physical terminal. Cable crossings never create connectivity.
-    * A host may omit net IDs: in that case no junction is inferred. */
+   /* Print each source's net label once. Junctions were drawn at the
+    * actual route branch points, never beside the terminal by default. */
    for (size_t i=0;i<edge_count;i++) {
       const rrui_schematic_edge_t *e=&edges[i];
       if (!e->net_id || !*e->net_id || e->source>=count) continue;
       bool seen=false;
-      size_t siblings=0;
       for (size_t j=0;j<edge_count;j++) {
          const rrui_schematic_edge_t *other=&edges[j];
          if (!other->net_id || strcmp(e->net_id,other->net_id)) continue;
          if (other->source!=e->source || other->source_socket!=e->source_socket)
             continue;
          if (j<i) seen=true;
-         siblings++;
       }
       if (seen) continue;
       rrui_wire_point_t p;
       rrui_wire_direction_t direction;
       if (!rrui_schematic_terminal(&nodes[e->source],e->source_socket,&p,&direction)) continue;
       const int dx[]={1,0,-1,0},dy[]={0,1,0,-1};
-      if (siblings>1) {
-         cairo_set_source_rgb(cr,.12,.12,.12);
-         cairo_new_sub_path(cr);
-         cairo_arc(cr,p.x+5.*dx[direction],p.y+5.*dy[direction],3.,0.,2.*G_PI);
-         cairo_fill(cr);
-      }
       if (e->net_label && *e->net_label) {
          /* Do not print the output socket's caption a second time beside
           * its own stub. Extra net names go beyond the label-bearing lead. */

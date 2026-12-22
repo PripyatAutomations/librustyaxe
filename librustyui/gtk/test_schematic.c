@@ -72,8 +72,23 @@ static void crossing_symbol_test(void) {
    assert(ink_at(surface,55,50));
    cairo_destroy(cr);cairo_surface_destroy(surface);
 }
+static void splice_geometry_test(void) {
+   const rrui_wire_route_t a={.count=3,.p={{10.,50.},{70.,50.},{90.,50.}}};
+   const rrui_wire_route_t b={.count=4,.p={{10.,50.},{30.,50.},{50.,50.},{50.,90.}}};
+   rrui_wire_point_t p;
+   assert(rrui_schematic_route_splice(&a,&b,false,&p));
+   assert(near(p.x,50.) && near(p.y,50.));
+   const rrui_wire_route_t c={.count=3,.p={{50.,10.},{50.,50.},{90.,50.}}};
+   assert(rrui_schematic_route_splice(&a,&c,true,&p));
+   assert(near(p.x,50.) && near(p.y,50.));
+   const rrui_wire_route_t cross={.count=2,.p={{50.,10.},{50.,90.}}};
+   assert(!rrui_schematic_route_splice(&a,&cross,false,&p));
+   assert(!rrui_schematic_route_splice(&a,&a,false,&p));
+   assert(!rrui_schematic_route_splice(&a,&a,true,&p));
+}
 int main(void) {
    crossing_symbol_test();
+   splice_geometry_test();
    const rrui_schematic_socket_t sockets[] = {
       {.socket_id=7,.label="IN",.direction=RRUI_PIN_INPUT,.signal_type=3},
       {.socket_id=11,.label="OUT",.direction=RRUI_PIN_OUTPUT,.signal_type=3}
