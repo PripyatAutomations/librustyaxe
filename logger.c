@@ -77,6 +77,7 @@ static bool logger_security_info(const char *name, logpriority_t level) {
 
 // Do we need to show a timestamp in log messages?
 static bool cfg_log_show_ts = false;
+static bool cfg_log_microseconds = false;
 char latest_timestamp[64]; // Current printed timestamp
 
 static struct log_callback *log_callbacks = NULL;
@@ -654,6 +655,7 @@ void logger_init(const char *logfile, bool tui_mode) {
 #endif
    ll = "crazy";
    cfg_log_show_ts = cfg_get_bool("log.show-ts", true);
+   cfg_log_microseconds = cfg_get_bool("log.timestamp.microseconds", false);
    log_stdout = cfg_get_bool("log.stdout", true);
 
    // Save terminal policy before selecting the output destination.
@@ -881,15 +883,22 @@ void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
 
    char queued_timestamp[64] = "";
 
-   if (cfg_log_show_ts) {
-      if (delivering) {
+   if (cfg_log_show_ts || forward) {
+      if (!delivering) {
+         const gint64 us = g_get_real_time();
+         submitted_time.tv_sec = (time_t)(us / G_USEC_PER_SEC);
+         submitted_time.tv_nsec = (long)((us % G_USEC_PER_SEC) * 1000);
+      }
+      if (cfg_log_show_ts) {
          struct tm tm;
-
          if (rr_localtime_r(&submitted_time.tv_sec, &tm)) {
-            strftime(queued_timestamp, sizeof(queued_timestamp), "%Y/%m/%d %H:%M:%S", &tm);
+            size_t used = strftime(queued_timestamp, sizeof(queued_timestamp),
+                                   "%Y/%m/%d %H:%M:%S", &tm);
+            if (used && cfg_log_microseconds) {
+               snprintf(queued_timestamp + used, sizeof(queued_timestamp) - used,
+                        ".%06ld", submitted_time.tv_nsec / 1000L);
+            }
          }
-      } else {
-         update_timestamp();
       }
    }
 
@@ -915,7 +924,7 @@ void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
    vsnprintf(message, (size_t)length + 1, fmt, ap);
    va_end(ap);
    if (forward) {
-      ra_syslog_submit(priority, subsys, message, delivering ? &submitted_time : NULL, security || priority <= LOG_AUDIT);
+      ra_syslog_submit(priority, subsys, message, &submitted_time, security || priority <= LOG_AUDIT);
    }
    if (!allowed) {
       free(message);
@@ -968,7 +977,7 @@ void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
       }
 
       if (cfg_log_show_ts) {
-         fprintf(stream, "[%s] ", delivering ? queued_timestamp : latest_timestamp);
+         fprintf(stream, "[%s] ", queued_timestamp);
       }
       fprintf(stream, "<%s@%s> ", subsys, level);
       if (i == 0 && log_file_limit && file_message_length < (guint64)length) {
