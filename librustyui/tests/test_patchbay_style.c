@@ -57,7 +57,9 @@ int main(void) {
    rrui_patch_port_layout_t face = rrui_patch_face_port_layout(10., 50., 40., RRUI_PATCH_NUMBER, false, true, false);
    assert(face.bounds.x == 10. && face.bounds.w == 102.);
    face = rrui_patch_face_port_layout(170., 50., 40., RRUI_PATCH_NUMBER, true, false, true);
-   assert(face.bounds.x == 76. && face.bounds.w == 94.);
+   /* The 108px external tab keeps MONO OUT on one line and mates at the socket. */
+   assert(face.bounds.x == 62. && face.bounds.w == 108.);
+   assert(face.bounds.x + face.bounds.w == 170.);
    assert(face.bounds.h == 34. && face.bounds.y == 33.);
    /* Left input and right output both follow the usual left-to-right
     * flow. Reversed port placement must reverse the glyph. */
