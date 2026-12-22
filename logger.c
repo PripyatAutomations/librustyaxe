@@ -30,6 +30,8 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <glib.h>
+#include <glib/gstdio.h>
+#include <sys/stat.h>
 #include <librustyaxe/log-queue.h>
 #include "log-syslog.h"
 #include <librustyaxe/time.compat.h>
@@ -148,6 +150,70 @@ static struct log_priority log_priorities[] = {
 };
 
 FILE *logfp = NULL;
+static GMutex log_file_lock;
+static char *log_file_path;
+static guint64 log_file_bytes, log_file_limit;
+static unsigned log_file_keep;
+static gint64 log_file_retry_us;
+
+/* Rotation is owner-thread work, serialized with the optional synchronous
+ * logging path. Do not rotate device files, pipes or symlinks. */
+static void logger_file_measure_locked(void) {
+   GStatBuf st;
+   log_file_bytes = 0;
+   if (log_file_path && g_lstat(log_file_path, &st) == 0 && S_ISREG(st.st_mode)) {
+      log_file_bytes = (guint64)st.st_size;
+   } else {
+      log_file_limit = 0;
+   }
+}
+static bool logger_file_rotate_locked(void) {
+   if (!log_file_path || !log_file_limit || !logfp ||
+       logfp == stdout || logfp == stderr) {
+      return false;
+   }
+   gint64 now_us = g_get_monotonic_time();
+   if (now_us < log_file_retry_us) {
+      return false;
+   }
+   fclose(logfp);
+   logfp = NULL;
+   bool ok = true;
+   if (log_file_keep) {
+      for (unsigned i = log_file_keep; i > 1; i--) {
+         char *from = g_strdup_printf("%s.%u", log_file_path, i - 1);
+         char *to = g_strdup_printf("%s.%u", log_file_path, i);
+         if (g_rename(from, to) != 0 && errno != ENOENT) {
+            ok = false;
+         }
+         g_free(from);
+         g_free(to);
+         if (!ok) {
+            break;
+         }
+      }
+      if (ok) {
+         char *archive = g_strdup_printf("%s.1", log_file_path);
+         ok = g_rename(log_file_path, archive) == 0;
+         g_free(archive);
+      }
+   }
+   logfp = g_fopen(log_file_path, ok && !log_file_keep ? "wb" : "ab");
+   if (!logfp) {
+      ok = false;
+   }
+   if (!ok) {
+      fprintf(stderr, "logger: cannot rotate/open %s: %s; bounded file output paused at limit\n",
+              log_file_path, strerror(errno));
+      log_file_retry_us = now_us + 30 * G_USEC_PER_SEC;
+   } else {
+      log_file_retry_us = 0;
+   }
+   if (logfp) {
+      logger_file_measure_locked();
+   }
+   return ok;
+}
 
 enum LogPriority log_priority_from_str(const char *priority) {
    int log_levels = (sizeof(log_priorities) / sizeof(struct log_priority));
@@ -588,6 +654,7 @@ void logger_init(const char *logfile, bool tui_mode) {
 #endif
    ll = "crazy";
    cfg_log_show_ts = cfg_get_bool("log.show-ts", true);
+   log_stdout = cfg_get_bool("log.stdout", true);
 
    // Save terminal policy before selecting the output destination.
    tui_mode_enabled = tui_mode;
@@ -596,11 +663,15 @@ void logger_init(const char *logfile, bool tui_mode) {
    }
 
    if (!logfile || !*logfile || (logfile[0] == '-' && logfile[1] == '\0')) {
+      g_mutex_lock(&log_file_lock);
       FILE *old = logfp;
       logfp = tui_mode_enabled ? NULL : stdout;
       if (old && old != stdout && old != stderr) {
          fclose(old);
       }
+      g_clear_pointer(&log_file_path, g_free);
+      log_file_limit = log_file_bytes = 0;
+      g_mutex_unlock(&log_file_lock);
    } else if (!logger_reopen(logfile)) {
       /* The previous file stays active when possible; never silently
        * discard a usable destination or write into a curses screen. */
@@ -640,15 +711,24 @@ bool logger_reopen(const char *path) {
    if (!path || !*path || (path[0] == '-' && !path[1])) {
       return false;
    }
-   FILE *next = fopen(path, "a");
+   FILE *next = g_fopen(path, "ab");
    if (!next) {
       return false;
    }
+   char *new_path = g_strdup(path);
+   g_mutex_lock(&log_file_lock);
    FILE *old = logfp;
    logfp = next;
    if (old && old != stdout && old != stderr) {
       fclose(old);
    }
+   g_free(log_file_path);
+   log_file_path = new_path;
+   log_file_limit = (guint64)cfg_get_uint("log.file.max-mib", 8) * 1024 * 1024;
+   log_file_keep = MIN(cfg_get_uint("log.file.keep", 2), 16u);
+   log_file_retry_us = 0;
+   logger_file_measure_locked();
+   g_mutex_unlock(&log_file_lock);
    return true;
 }
 
@@ -677,10 +757,14 @@ void logger_end(void) {
    }
 
    ra_syslog_stop();
+   g_mutex_lock(&log_file_lock);
    if (logfp && (logfp != stdout && logfp != stderr)) {
       fclose(logfp);
    }
    logfp = NULL;
+   g_clear_pointer(&log_file_path, g_free);
+   log_file_limit = log_file_bytes = 0;
+   g_mutex_unlock(&log_file_lock);
 
    // free all registered callbacks
    struct log_callback *lp = log_callbacks;
@@ -840,7 +924,37 @@ void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
 
    /* Output the prefix, message and suppression summary separately. This avoids allocating another copy or truncating at the output stage. */
    const char *level = log_priority_to_str(priority);
-   FILE *destinations[2] = {logfp, NULL};
+   g_mutex_lock(&log_file_lock);
+   /* A conservative per-line allowance covers timestamps, prefixes and
+    * the truncation/rate-limit markers. Binary append avoids CRLF expansion. */
+   guint64 overhead = (guint64)strlen(subsys) + strlen(level) + 128;
+   guint64 file_message_length = (guint64)length;
+   bool file_allowed = true;
+   if (log_file_path && log_file_limit) {
+      if (!logfp && g_get_monotonic_time() >= log_file_retry_us) {
+         logfp = g_fopen(log_file_path, "ab");
+         if (logfp) {
+            logger_file_measure_locked();
+         } else {
+            log_file_retry_us = g_get_monotonic_time() + 30 * G_USEC_PER_SEC;
+         }
+      }
+      if (log_file_limit) {
+         if (overhead >= log_file_limit) {
+            file_allowed = false;
+         } else {
+            file_message_length = MIN(file_message_length, log_file_limit - overhead);
+            const guint64 required = overhead + file_message_length;
+            if (logfp && log_file_bytes > log_file_limit - required) {
+               file_allowed = logger_file_rotate_locked();
+            }
+            if (!logfp || log_file_bytes > log_file_limit - required) {
+               file_allowed = false;
+            }
+         }
+      }
+   }
+   FILE *destinations[2] = {file_allowed ? logfp : NULL, NULL};
 
    if (!tui_mode_enabled && (!logfp || log_stdout) && logfp != stdout) {
       destinations[1] = stdout;
@@ -857,14 +971,29 @@ void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
          fprintf(stream, "[%s] ", delivering ? queued_timestamp : latest_timestamp);
       }
       fprintf(stream, "<%s@%s> ", subsys, level);
-      fputs(message, stream);
+      if (i == 0 && log_file_limit && file_message_length < (guint64)length) {
+         fwrite(message, 1, (size_t)file_message_length, stream);
+         fputs(" [truncated at file size limit]", stream);
+      } else {
+         fputs(message, stream);
+      }
 
       if (suppressed) {
          fprintf(stream, " [rate limit: %u earlier messages suppressed]", suppressed);
       }
       fputc('\n', stream);
-      fflush(stream);
+      if (fflush(stream) != 0 || ferror(stream)) {
+         if (g_get_monotonic_time() >= log_file_retry_us) {
+            fprintf(stderr, "logger: log write failed: %s\n", strerror(errno));
+            log_file_retry_us = g_get_monotonic_time() + 30 * G_USEC_PER_SEC;
+         }
+         clearerr(stream);
+      }
+      if (i == 0 && log_file_limit) {
+         log_file_bytes += overhead + file_message_length;
+      }
    }
+   g_mutex_unlock(&log_file_lock);
 
    free(message);
 }
