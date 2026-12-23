@@ -75,6 +75,13 @@ static void test_direction(rr_audio_host_direction_t direction) {
       g_usleep(10000);
    }
    assert(g_atomic_int_get(&entered));
+   if (direction == RR_AUDIO_HOST_CAPTURE) {
+      rr_audio_host_capture_stats_t stats = {0};
+      assert(rr_audio_host_endpoint_ready(ep));
+      assert(rr_audio_host_endpoint_capture_stats(ep, &stats));
+      assert(!stats.received_since_open);
+      assert(!stats.received_blocks && !stats.drained_blocks && !stats.queued_blocks);
+   }
    gint64 start = g_get_monotonic_time();
    rr_audio_host_endpoint_close(ep);
    assert(g_get_monotonic_time() - start < 2000000);
