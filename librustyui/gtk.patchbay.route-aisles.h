@@ -78,11 +78,14 @@ static double graph_wire_bundle_shift(const rr_gtk_graph_node_t *nodes, guint co
    for (guint j = 0; j < edge_count; j++) {
       const rr_gtk_graph_edge_t *peer = &edges[j];
       if (j == index || peer->from == edge->from ||
-          peer->from >= count || peer->to >= count) {
+          peer->from >= count || peer->to >= count ||
+          peer->pending || nodes[peer->from].stale ||
+          nodes[peer->from].failed || nodes[peer->to].stale ||
+          nodes[peer->to].failed) {
          continue;
       }
-      /* Scanning peers is linear in the edge count. Stereo pairs may
-       * contribute two votes, but the final visual offset is bounded. */
+      /* Inactive topology has separate dashed lanes and cannot displace
+       * live cables. Stereo pairs contribute two bounded votes. */
 
       double peer_mid = 0.;
       if (!graph_wire_forward_audio_midpoint(nodes, count, peer, &peer_mid) ||
