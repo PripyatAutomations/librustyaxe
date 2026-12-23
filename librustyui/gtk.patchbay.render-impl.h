@@ -599,6 +599,168 @@ gboolean rr_gtk_graph_ports_compatible(const rr_gtk_graph_port_t *source,
       return FALSE;
    return TRUE;
 }
+/* Legacy PCM blocks do not expose a named-port catalog, but still
+ * have real L/R or mono connectors. Synthesizing a view-only descriptor
+ * avoids hiding the very common mixer/speaker destinations. A non-NULL
+ * empty catalog, in contrast, deliberately means NO compatible sockets. */
+static gboolean graph_suggestion_port(const rr_gtk_graph_node_t *n,
+                                       gboolean output, guint ordinal,
+                                       rr_gtk_graph_port_t *resolved) {
+   if (!n || n->hidden || !resolved) {
+      return FALSE;
+   }
+   if (n->ports) {
+      for (guint i = 0; i < n->port_count; i++) {
+         if (n->ports[i].output != output) {
+            continue;
+         }
+         if (!ordinal--) {
+            *resolved = n->ports[i];
+            return !resolved->unbound &&
+                   (!resolved->disabled || resolved->allow_inactive_patch);
+         }
+      }
+      return FALSE;
+   }
+   if ((output && n->io == RR_GTK_GRAPH_IO_SINK) ||
+       (!output && n->io == RR_GTK_GRAPH_IO_SOURCE)) {
+      return FALSE;
+   }
+   const guint count = n->stereo_pins ? 2u : 1u;
+   if (ordinal >= count) {
+      return FALSE;
+   }
+   *resolved = (rr_gtk_graph_port_t){
+      .name = output ? "PCM OUT" : "PCM IN",
+      .signal = RR_GTK_GRAPH_SIGNAL_AUDIO,
+      .output = output,
+      .x = output ? RR_GTK_GRAPH_NODE_W : 0.,
+      .y = n->stereo_pins ?
+           (ordinal ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y) :
+           RR_GTK_GRAPH_PIN_MONO_Y
+   };
+   return TRUE;
+}
+
+void rr_gtk_graph_draw_pin_suggestions(cairo_t *cr,
+                                      const rr_gtk_graph_node_t *nodes,
+                                      guint node_count,
+                                      guint origin_index,
+                                      gboolean origin_output,
+                                      guint origin_ordinal,
+                                      guint mode) {
+   if (!cr || !nodes || !(mode & 3u) || origin_index >= node_count) {
+      return;
+   }
+   const rr_gtk_graph_node_t *origin = &nodes[origin_index];
+   rr_gtk_graph_port_t start = {0};
+   if (!graph_suggestion_port(origin, origin_output, origin_ordinal, &start)) {
+      return;
+   }
+   const double ax = origin->x + start.x, ay = origin->y + start.y;
+   if (!isfinite(ax) || !isfinite(ay)) {
+      return;
+   }
+
+   /* Ghosts use only four nearby plausible endpoints. The remaining
+    * type-compatible sockets receive a stationary ring if requested.
+    * This runs only during an active drag: no timers, graph mutations,
+    * allocation, route searches or decoder work. */
+   enum { GHOST_LIMIT = 4 };
+   struct {
+      double x, y, distance;
+   } ghosts[GHOST_LIMIT] = {{0}};
+   guint ghost_count = 0;
+   cairo_save(cr);
+   for (guint i = 0; i < node_count; i++) {
+      const rr_gtk_graph_node_t *node = &nodes[i];
+      if (i == origin_index || node->hidden || !isfinite(node->x) ||
+          !isfinite(node->y)) {
+         continue;
+      }
+      const gboolean other_output = !origin_output;
+      const guint count = node->ports ? MIN(node->port_count, 128u) :
+                           (node->stereo_pins ? 2u : 1u);
+      for (guint ordinal = 0; ordinal < count; ordinal++) {
+         rr_gtk_graph_port_t other = {0};
+         if (!graph_suggestion_port(node, other_output, ordinal, &other)) {
+            continue;
+         }
+         if (!(origin_output ?
+               rr_gtk_graph_ports_compatible(&start, &other) :
+               rr_gtk_graph_ports_compatible(&other, &start))) {
+            continue;
+         }
+         const double x = node->x + other.x, y = node->y + other.y;
+         if (!isfinite(x) || !isfinite(y)) {
+            continue;
+         }
+         if (mode & 1u) {
+            /* Pale dual ring is visible over either rackbay metal jacks
+             * or colored patchbay tabs, without covering pin labels. */
+            cairo_set_dash(cr, NULL, 0, 0.);
+            cairo_set_source_rgba(cr, .66, .89, 1., .34);
+            cairo_set_line_width(cr, 6.);
+            cairo_arc(cr, x, y, 11.5, 0., 2. * G_PI);
+            cairo_stroke(cr);
+            cairo_set_source_rgba(cr, .87, .96, 1., .90);
+            cairo_set_line_width(cr, 1.8);
+            cairo_arc(cr, x, y, 11.5, 0., 2. * G_PI);
+            cairo_stroke(cr);
+         }
+         if (!(mode & 2u)) {
+            continue;
+         }
+         const double distance = (x - ax) * (x - ax) +
+                                 (y - ay) * (y - ay);
+         /* Don't make long diagonals across an entire multi-page editor. */
+         if (distance > 700. * 700.) {
+            continue;
+         }
+         guint pos = 0;
+         while (pos < ghost_count && ghosts[pos].distance <= distance) {
+            pos++;
+         }
+         if (pos >= GHOST_LIMIT) {
+            continue;
+         }
+         if (ghost_count < GHOST_LIMIT) {
+            ghost_count++;
+         }
+         for (guint j = ghost_count - 1; j > pos; j--) {
+            ghosts[j] = ghosts[j - 1];
+         }
+         ghosts[pos].x = x;
+         ghosts[pos].y = y;
+         ghosts[pos].distance = distance;
+      }
+   }
+   if (mode & 2u) {
+      const double dash[] = {3.5, 7.};
+      cairo_set_dash(cr, dash, 2, 0.);
+      cairo_set_line_width(cr, 1.7);
+      for (guint i = 0; i < ghost_count; i++) {
+         const double bx = ghosts[i].x, by = ghosts[i].y;
+         const double dx = bx - ax;
+         const double bend = CLAMP(fabs(dx) * .28, 32., 100.);
+         /* Distinct from solid real cables: low-alpha dotted curve, no
+          * endpoint arrowhead or network/activity status implication. */
+         cairo_set_source_rgba(cr, .75, .88, 1., .31);
+         cairo_move_to(cr, ax, ay);
+         cairo_curve_to(cr, ax + (origin_output ? bend : -bend), ay,
+                        bx + (origin_output ? -bend : bend), by, bx, by);
+         cairo_stroke(cr);
+      }
+      cairo_set_dash(cr, NULL, 0, 0.);
+      for (guint i = 0; i < ghost_count; i++) {
+         cairo_set_source_rgba(cr, .83, .94, 1., .65);
+         cairo_set_line_width(cr, 1.4);
+         cairo_arc(cr, ghosts[i].x, ghosts[i].y, 5., 0., 2. * G_PI);
+         cairo_stroke(cr);
+      }
+   }
+   cairo_restore(cr);
+}
 const rr_gtk_graph_port_t *rr_gtk_graph_find_port(const rr_gtk_graph_port_t *ports, guint count, gboolean output, rr_gtk_graph_signal_t signal,
                                                   unsigned ordinal) {
    if (!ports) {
