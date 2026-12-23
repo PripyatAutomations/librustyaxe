@@ -1739,6 +1739,34 @@ static gboolean graph_highlight_paint;
 static const gboolean *graph_highlight_edge_mask;
 /* Wire-end markers are drawn in a separate foreground pass. */
 /* Single cable painter shared by the local and remote render order. */
+/* Audio wire identity follows the producer, not the receiving ear.
+ * Named sockets also cover exact-port server and plugin edges. */
+static gboolean graph_audio_source_right(const rr_gtk_graph_edge_t *edge,
+                                          const rr_gtk_graph_port_t *source) {
+   if (source && source->signal == RR_GTK_GRAPH_SIGNAL_AUDIO && source->name) {
+      const char *n = source->name;
+      if (!strcmp(n, "R") || !strcmp(n, "FR") || !strcmp(n, "SR") ||
+          !strcmp(n, "BR") || !strcmp(n, "RIGHT") ||
+          !strcmp(n, "R OUT") || !strcmp(n, "OUT R") ||
+          !strcmp(n, "OUT_R") || !strcmp(n, "R_OUT") ||
+          !strcmp(n, "RIGHT OUT") || !strcmp(n, "OUT_RIGHT")) {
+         return TRUE;
+      }
+      if (!strcmp(n, "MONO OUT") || !strcmp(n, "MONO") ||
+          !strcmp(n, "AUDIO") || !strcmp(n, "AUDIO OUT")) {
+         return FALSE;
+      }
+   }
+   return edge->src_pin == RR_GTK_GRAPH_PIN_RIGHT;
+}
+static void graph_audio_wire_color(cairo_t *cr, const rr_gtk_graph_edge_t *edge,
+                                    const rr_gtk_graph_port_t *source) {
+   if (graph_audio_source_right(edge, source)) {
+      cairo_set_source_rgb(cr, .73, .48, 1.);
+   } else {
+      cairo_set_source_rgb(cr, .34, .78, .93);
+   }
+}
 static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
    cairo_set_line_width(cr, graph_highlight_paint ? 8. : 2.);
    for (guint i = 0; i < n_edges; i++) {
@@ -1806,12 +1834,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          const double dash[] = {6, 5};
          cairo_set_dash(cr, dash, 2, 0);
       } else {
-         /* Use distinct colors even where the two paths run in parallel. */
-         if (e->src_pin == RR_GTK_GRAPH_PIN_RIGHT || e->dst_pin == RR_GTK_GRAPH_PIN_RIGHT) {
-            cairo_set_source_rgb(cr, .73, .48, 1.0);
-         } else {
-            cairo_set_source_rgb(cr, .34, .78, .93);
-         }
+         graph_audio_wire_color(cr, e, NULL);
          cairo_set_dash(cr, NULL, 0, 0);
       }
       rr_gtk_graph_signal_t signal = number ? RR_GTK_GRAPH_SIGNAL_NUMBER : (control || cos) ? RR_GTK_GRAPH_SIGNAL_BOOLEAN : RR_GTK_GRAPH_SIGNAL_AUDIO;
@@ -1854,6 +1877,9 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          /* Explicit CAT/IQ/PCM cables use their actual signal color,
           * independent of the legacy edge category. */
          switch (typed->signal) {
+            case RR_GTK_GRAPH_SIGNAL_AUDIO:
+               graph_audio_wire_color(cr, e, ap);
+               break;
             case RR_GTK_GRAPH_SIGNAL_NUMBER:
                cairo_set_source_rgb(cr, .29, .84, .46);
                break;
@@ -1891,6 +1917,10 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       }
       if (!bp && signal == RR_GTK_GRAPH_SIGNAL_AUDIO) {
          bp = rr_gtk_graph_find_port(b->ports, b->port_count, FALSE, signal, 0);
+      }
+      if (!number && !control && !cos && !bypass &&
+          (!ap || ap->signal == RR_GTK_GRAPH_SIGNAL_AUDIO)) {
+         graph_audio_wire_color(cr, e, ap);
       }
       /* Halo pass only: the normal signal-colored centerline is painted
        * immediately afterwards, restoring the original cable colors.
@@ -2071,21 +2101,13 @@ static void graph_draw_wire_markers(cairo_t *cr, const rr_gtk_graph_node_t *node
          cairo_set_source_rgb(cr, .96, .20, .20);
       } else if (bypass) {
          cairo_set_source_rgb(cr, .96, .65, .27);
-      } else if (ap && ap->signal == RR_GTK_GRAPH_SIGNAL_AUDIO &&
-                 ap->name && (!strcmp(ap->name, "MONO OUT") ||
-                              !strcmp(ap->name, "AUDIO") ||
-                              !strcmp(ap->name, "AUDIO OUT"))) {
-         /* Mono wires are LEFT/blue, even when patched into the right
-          * ear of a stereo destination. The destination doesn't recolor
-          * the source's single mono signal as a right-channel stream. */
-         cairo_set_source_rgb(cr, .34, .78, .93);
-      } else if (e->src_pin == RR_GTK_GRAPH_PIN_RIGHT || e->dst_pin == RR_GTK_GRAPH_PIN_RIGHT) {
-         cairo_set_source_rgb(cr, .73, .48, 1.);
       } else {
-         cairo_set_source_rgb(cr, .34, .78, .93);
+         graph_audio_wire_color(cr, e, ap);
       }
-      if (e->exact_ports && ap) {
-         if (ap->signal == RR_GTK_GRAPH_SIGNAL_NUMBER) {
+      if ((e->exact_ports || e->exact_from) && ap) {
+         if (ap->signal == RR_GTK_GRAPH_SIGNAL_AUDIO) {
+            graph_audio_wire_color(cr, e, ap);
+         } else if (ap->signal == RR_GTK_GRAPH_SIGNAL_NUMBER) {
             cairo_set_source_rgb(cr, .29, .84, .46);
          } else if (ap->signal == RR_GTK_GRAPH_SIGNAL_IQ) {
             cairo_set_source_rgb(cr, .80, .52, .98);
