@@ -25,6 +25,7 @@ struct rr_audio_host_endpoint {
    rr_audio_host_stream_t *active_stream;
    volatile gint stopping, ready, failed;
    unsigned open_failures;
+   volatile gint received_blocks, drained_blocks, dropped_blocks, received_since_open;
 };
 static void endpoint_clear_queue(rr_audio_host_endpoint_t *ep) {
    gpointer packet;
@@ -41,6 +42,9 @@ static void endpoint_enqueue(rr_audio_host_endpoint_t *ep, rr_endpoint_packet_t 
          break;
       }
       g_free(old);
+      if (ep->direction == RR_AUDIO_HOST_CAPTURE) {
+         g_atomic_int_inc(&ep->dropped_blocks);
+      }
    }
    g_async_queue_push(ep->queue, packet);
 }
@@ -68,6 +72,7 @@ static gpointer endpoint_worker(gpointer userdata) {
             rr_audio_host_interrupt(stream);
          }
          g_mutex_unlock(&ep->stream_lock);
+         g_atomic_int_set(&ep->received_since_open, 0);
          g_atomic_int_set(&ep->ready, 1);
          while (!g_atomic_int_get(&ep->stopping)) {
             if (ep->direction == RR_AUDIO_HOST_CAPTURE) {
@@ -89,7 +94,15 @@ static gpointer endpoint_worker(gpointer userdata) {
                   g_usleep(2000);
                   continue;
                }
+               if ((size_t)n > frames) {
+                  g_free(packet);
+                  g_atomic_int_set(&ep->failed, 1);
+                  Log(LOG_WARN, "audio.device", "Native capture '%s' returned invalid frame count; reopening", ep->device);
+                  break;
+               }
                packet->frames = (size_t)n;
+               g_atomic_int_inc(&ep->received_blocks);
+               g_atomic_int_set(&ep->received_since_open, 1);
                endpoint_enqueue(ep, packet);
             } else {
                rr_endpoint_packet_t *packet = g_async_queue_timeout_pop(ep->queue, 20000);
@@ -186,6 +199,19 @@ bool rr_audio_host_endpoint_ready(const rr_audio_host_endpoint_t *endpoint) {
 bool rr_audio_host_endpoint_failed(const rr_audio_host_endpoint_t *endpoint) {
    return endpoint && g_atomic_int_get(&endpoint->failed) != 0;
 }
+bool rr_audio_host_endpoint_capture_stats(rr_audio_host_endpoint_t *ep, rr_audio_host_capture_stats_t *out) {
+   if (!ep || !out || ep->direction != RR_AUDIO_HOST_CAPTURE) {
+      return false;
+   }
+   *out = (rr_audio_host_capture_stats_t){
+      .received_blocks = (unsigned)g_atomic_int_get(&ep->received_blocks),
+      .drained_blocks = (unsigned)g_atomic_int_get(&ep->drained_blocks),
+      .dropped_blocks = (unsigned)g_atomic_int_get(&ep->dropped_blocks),
+      .queued_blocks = (unsigned)MAX(0, g_async_queue_length(ep->queue)),
+      .received_since_open = g_atomic_int_get(&ep->received_since_open) != 0
+   };
+   return true;
+}
 bool rr_audio_host_endpoint_submit(rr_audio_host_endpoint_t *ep, const int16_t *pcm, size_t frames) {
    if (!ep || ep->direction != RR_AUDIO_HOST_PLAYBACK || !pcm || !frames || frames > 4096 || g_atomic_int_get(&ep->stopping)) {
       return false;
@@ -207,6 +233,7 @@ size_t rr_audio_host_endpoint_drain(rr_audio_host_endpoint_t *ep, rr_audio_host_
       if (!packet) {
          break;
       }
+      g_atomic_int_inc(&ep->drained_blocks);
       callback(packet->pcm, packet->frames, user);
       g_free(packet);
    }

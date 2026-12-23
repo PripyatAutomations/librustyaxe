@@ -669,10 +669,15 @@ static void *pulse_open(const char *device, rr_audio_host_direction_t direction,
       } else {
          pa_stream_set_write_callback(s->stream, pulse_pcm_signal_write, s);
       }
-      /* No large prebuffer, but allow the server to choose safe fragment
-       * sizes for its hardware/sample-rate conversion chain. */
+      /* Explicit low-latency record fragments; the server may negotiate
+       * a larger size. Do not leave capture at its bulk-recording default. */
+      const pa_buffer_attr record_attr = {
+         .maxlength = (uint32_t)-1, .tlength = (uint32_t)-1,
+         .prebuf = (uint32_t)-1, .minreq = (uint32_t)-1,
+         .fragsize = (uint32_t)pa_usec_to_bytes(20000, &spec)
+      };
       const int rc = direction == RR_AUDIO_HOST_CAPTURE
-                        ? pa_stream_connect_record(s->stream, device && *device ? device : NULL, NULL, PA_STREAM_NOFLAGS)
+                        ? pa_stream_connect_record(s->stream, device && *device ? device : NULL, &record_attr, PA_STREAM_ADJUST_LATENCY)
                         : pa_stream_connect_playback(s->stream, device && *device ? device : NULL, NULL, PA_STREAM_NOFLAGS, NULL, NULL);
       ok = rc >= 0;
    }
@@ -708,6 +713,7 @@ static long pulse_transfer(void *opaque, void *samples, size_t frames, bool capt
    const size_t requested = MIN(frames, (size_t)2048) * frame_bytes;
    pa_threaded_mainloop_lock(s->mainloop);
    long result = -1;
+   const long long capture_deadline = milliseconds() + 3000;
    while (!s->stopping && pulse_pcm_context_ready(s) && pa_stream_get_state(s->stream) == PA_STREAM_READY) {
       if (capture) {
          if (s->peek_offset >= s->peek_size && s->peek_size) {
@@ -760,7 +766,20 @@ static long pulse_transfer(void *opaque, void *samples, size_t frames, bool capt
             break;
          }
       }
-      pa_threaded_mainloop_wait(s->mainloop);
+      if (capture) {
+         /* READY can persist when the source supplies no fragments.
+          * Bound the wait so the endpoint can report failure and reopen.
+          * Release the PA lock while sleeping to permit read callbacks and
+          * interruption; never block the application's core thread. */
+         if (milliseconds() >= capture_deadline) {
+            break;
+         }
+         pa_threaded_mainloop_unlock(s->mainloop);
+         usleep(5000);
+         pa_threaded_mainloop_lock(s->mainloop);
+      } else {
+         pa_threaded_mainloop_wait(s->mainloop);
+      }
    }
    pa_threaded_mainloop_unlock(s->mainloop);
    return result;

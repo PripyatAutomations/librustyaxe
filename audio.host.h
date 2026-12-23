@@ -91,6 +91,13 @@ const char *rr_audio_host_stream_client_name_get(void);
 bool rr_audio_host_endpoint_ready(const rr_audio_host_endpoint_t *endpoint);
 /* True after a physical open or transfer failure, until the worker recovers. */
 bool rr_audio_host_endpoint_failed(const rr_audio_host_endpoint_t *endpoint);
+/* Capture counters are cumulative for the endpoint lifetime, modulo 2^32.
+ * Ready means the backend opened, not that PCM has been received. */
+typedef struct {
+   unsigned received_blocks, drained_blocks, dropped_blocks, queued_blocks;
+   bool received_since_open;
+} rr_audio_host_capture_stats_t;
+bool rr_audio_host_endpoint_capture_stats(rr_audio_host_endpoint_t *endpoint, rr_audio_host_capture_stats_t *out);
 bool rr_audio_host_endpoint_submit(rr_audio_host_endpoint_t *endpoint, const int16_t *pcm, size_t frames);
 size_t rr_audio_host_endpoint_drain(rr_audio_host_endpoint_t *endpoint, rr_audio_host_pcm_visit_fn callback, void *user, size_t max_blocks);
 void rr_audio_host_endpoint_close(rr_audio_host_endpoint_t *endpoint);
