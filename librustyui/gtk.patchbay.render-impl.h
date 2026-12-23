@@ -1923,10 +1923,11 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    if (inactive && live) lane += live + 2;
    double route_lane = 8. * lane;
    double midpoint = 0.;
-   if (graph_wire_forward_audio_midpoint(nodes, count, e, &midpoint)) {
+   if (!inactive && graph_wire_forward_audio_midpoint(nodes, count, e, &midpoint)) {
       const double gap = x1 - x0;
-      /* Keep every outgoing channel in its own lane and preserve at least
-       * 24px of straight cable at both socket ends when space permits. */
+      /* Keep remembered/inactive cables in their separate dashed lanes.
+       * For live audio, preserve at least 24px of straight cable at both
+       * socket ends when space permits. */
       const double group_center = 6. * (pair_count ? pair_count - 1 : 0);
       route_lane = 12. * lane - group_center +
           graph_wire_bundle_shift(nodes, count, edges, edge_count, index, midpoint);
