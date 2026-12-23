@@ -1782,22 +1782,11 @@ static double graph_wire_bundle_shift(const rr_gtk_graph_node_t *nodes, guint co
    for (guint j = 0; j < edge_count; j++) {
       const rr_gtk_graph_edge_t *peer = &edges[j];
       if (j == index || peer->from == edge->from ||
-          (peer->from == edge->from && peer->to == edge->to) ||
           peer->from >= count || peer->to >= count) {
          continue;
       }
-      /* Count a stereo pair as one competing bundle, not two wires. */
-      gboolean already_counted = FALSE;
-      for (guint k = 0; k < j; k++) {
-         if (edges[k].from == peer->from && edges[k].to == peer->to &&
-             edges[k].kind == peer->kind) {
-            already_counted = TRUE;
-            break;
-         }
-      }
-      if (already_counted) {
-         continue;
-      }
+      /* Scanning peers is linear in the edge count. Stereo pairs may
+       * contribute two votes, but the final visual offset is bounded. */
 
       double peer_mid = 0.;
       if (!graph_wire_forward_audio_midpoint(nodes, count, peer, &peer_mid) ||
@@ -1829,7 +1818,7 @@ static double graph_wire_bundle_shift(const rr_gtk_graph_node_t *nodes, guint co
    }
    /* Two competing bundles are enough for a clean two-sided aisle.
     * Bound the adjustment: short gaps still need their terminal leads. */
-   return (bias > 0 ? 1. : -1.) * (22. + 6. * MIN(2, ABS(bias) - 1));
+   return bias > 0 ? 22. : -22.;
 }
 rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guint count,
     const rr_gtk_graph_edge_t *edges, guint edge_count, guint index) {
