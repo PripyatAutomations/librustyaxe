@@ -1633,7 +1633,15 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
           unsigned et = (e->exact_ports || e->exact_to) ? e->to_port : e->dst_pin;
           prior = os < es || (os == es && (ot < et || (ot == et && j < index)));
        }
-       if (other_inactive == inactive && prior) lane++;
+       /* Fanout from the *same socket* is one electrical/audio net.
+        * It should share the initial corridor and branch near the targets,
+        * not spread across a ladder of offset curves. Conversely, separate
+        * L/R or CV pins and multiple incoming producers retain their own
+        * lanes: visual convergence must never imply a phantom connection. */
+       if (other_inactive == inactive && prior &&
+           (!source_match || target_match || parallel_match)) {
+          lane++;
+       }
    }
    /* Keep inactive red remembered topology apart from live PCM: a short
     * gap separates the bundles, not one giant offset for every wire. */
