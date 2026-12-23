@@ -336,6 +336,18 @@ const rr_gtk_graph_port_t *rr_gtk_graph_find_port(const rr_gtk_graph_port_t *por
  * This is a UI preflight, not an authorization or execution decision. */
 gboolean rr_gtk_graph_ports_compatible(const rr_gtk_graph_port_t *source,
                                        const rr_gtk_graph_port_t *target);
+/* Visual-only drag affordance, never a routing plan or an authorization
+ * decision. A local/remote editor supplies the node index, pin direction
+ * and direction-relative pin ordinal used by the normal hit tester.
+ * Modes: 0 off, 1 candidate socket halo, 2 dashed ghost cables, 3 both. */
+void rr_gtk_graph_draw_pin_suggestions(cairo_t *cr,
+                                      const rr_gtk_graph_node_t *nodes,
+                                      guint node_count,
+                                      guint origin_index,
+                                      gboolean origin_output,
+                                      guint origin_ordinal,
+                                      guint mode);
+
 
 void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y, rr_gtk_graph_signal_t signal, gboolean output);
 /* A named chevron socket whose logical terminal is exactly (x,y).
