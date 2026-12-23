@@ -1669,11 +1669,11 @@ static void graph_route_cache_append(GByteArray *key, const void *value, gsize s
 }
 static GBytes *graph_route_key(const rrui_wire_obstacle_t *boxes, guint count,
     double x0,double y0,double x1,double y1,int sd,int td,double bottom,
-    guint lane,rrui_wire_style_t style) {
+    double route_lane,rrui_wire_style_t style) {
    GByteArray *key = g_byte_array_sized_new(128 + count * 32u);
    /* Arrays contain only initialized scalar values, without padding. */
-   const double geometry[] = {x0,y0,x1,y1,bottom,graph_wire_sag};
-   const gint options[] = {sd,td,(gint)lane,(gint)style};
+   const double geometry[] = {x0,y0,x1,y1,bottom,graph_wire_sag,route_lane};
+   const gint options[] = {sd,td,(gint)style};
    graph_route_cache_append(key,geometry,sizeof(geometry));
    graph_route_cache_append(key,options,sizeof(options));
    for (guint i=0;i<count;i++) {
@@ -1709,6 +1709,127 @@ static void graph_route_cache_put(GBytes *key,const rrui_wire_route_t *route) {
    v->lru=g_queue_peek_tail_link(&graph_route_cache_order);
    g_hash_table_insert(graph_route_cache,owned,v);
    graph_route_cache_bytes+=bytes;
+}
+/*
+ * Reserve a little horizontal breathing room between unrelated audio bundles
+ * that happen to use the same gap between columns. The existing per-pin
+ * fanout lanes keep L/R separated within a bundle; this shifts the whole
+ * bundle toward its destination when it comes from above, or toward its
+ * source when it comes from below. It never modifies graph connections.
+ *
+ * Only compare right-facing audio outputs with left-facing audio inputs:
+ * reverse wires, control signals and other connector orientations retain
+ * their original route policy.
+ */
+static gboolean graph_wire_forward_audio_midpoint(const rr_gtk_graph_node_t *nodes,
+    guint count, const rr_gtk_graph_edge_t *edge, double *mid) {
+   if (!edge || edge->trunk_pair || edge->kind != RR_GTK_GRAPH_NORMAL ||
+       edge->from >= count || edge->to >= count) {
+      return FALSE;
+   }
+
+   const rr_gtk_graph_node_t *from = &nodes[edge->from];
+   const rr_gtk_graph_node_t *to = &nodes[edge->to];
+   if (from->hidden || to->hidden) {
+      return FALSE;
+   }
+
+   const rr_gtk_graph_port_t *out = NULL, *in = NULL;
+   if (edge->exact_ports || edge->exact_from) {
+      if (!from->ports || edge->from_port >= from->port_count) {
+         return FALSE;
+      }
+      out = &from->ports[edge->from_port];
+   } else {
+      out = rr_gtk_graph_find_port(from->ports, from->port_count, TRUE,
+          RR_GTK_GRAPH_SIGNAL_AUDIO, edge->src_pin == RR_GTK_GRAPH_PIN_RIGHT);
+   }
+   if (edge->exact_ports || edge->exact_to) {
+      if (!to->ports || edge->to_port >= to->port_count) {
+         return FALSE;
+      }
+      in = &to->ports[edge->to_port];
+   } else {
+      in = rr_gtk_graph_find_port(to->ports, to->port_count, FALSE,
+          RR_GTK_GRAPH_SIGNAL_AUDIO, edge->dst_pin == RR_GTK_GRAPH_PIN_RIGHT);
+   }
+   if (!out || !in || out->signal != RR_GTK_GRAPH_SIGNAL_AUDIO ||
+       in->signal != RR_GTK_GRAPH_SIGNAL_AUDIO ||
+       out->x < RR_GTK_GRAPH_NODE_W * .5 ||
+       in->x >= RR_GTK_GRAPH_NODE_W * .5) {
+      return FALSE;
+   }
+
+   const double x0 = from->x + out->x + 6.;
+   const double x1 = to->x + in->x - 6.;
+   if (x1 - x0 < 72.) {
+      return FALSE;
+   }
+   *mid = (x0 + x1) * .5;
+   return TRUE;
+}
+
+static double graph_wire_bundle_shift(const rr_gtk_graph_node_t *nodes, guint count,
+    const rr_gtk_graph_edge_t *edges, guint edge_count, guint index, double midpoint) {
+   const rr_gtk_graph_edge_t *edge = &edges[index];
+   const rr_gtk_graph_node_t *from = &nodes[edge->from];
+   const rr_gtk_graph_node_t *to = &nodes[edge->to];
+   const double top = MIN(from->y, to->y);
+   const double bottom = MAX(from->y + rr_gtk_graph_node_height(from),
+                             to->y + rr_gtk_graph_node_height(to));
+   int bias = 0;
+
+   for (guint j = 0; j < edge_count; j++) {
+      const rr_gtk_graph_edge_t *peer = &edges[j];
+      if (j == index || peer->from == edge->from ||
+          (peer->from == edge->from && peer->to == edge->to) ||
+          peer->from >= count || peer->to >= count) {
+         continue;
+      }
+      /* Count a stereo pair as one competing bundle, not two wires. */
+      gboolean already_counted = FALSE;
+      for (guint k = 0; k < j; k++) {
+         if (edges[k].from == peer->from && edges[k].to == peer->to &&
+             edges[k].kind == peer->kind) {
+            already_counted = TRUE;
+            break;
+         }
+      }
+      if (already_counted) {
+         continue;
+      }
+
+      double peer_mid = 0.;
+      if (!graph_wire_forward_audio_midpoint(nodes, count, peer, &peer_mid) ||
+          fabs(midpoint - peer_mid) > 38.) {
+         continue;
+      }
+      const rr_gtk_graph_node_t *peer_from = &nodes[peer->from];
+      const rr_gtk_graph_node_t *peer_to = &nodes[peer->to];
+      const double peer_top = MIN(peer_from->y, peer_to->y);
+      const double peer_bottom = MAX(
+          peer_from->y + rr_gtk_graph_node_height(peer_from),
+          peer_to->y + rr_gtk_graph_node_height(peer_to));
+      if (MIN(bottom, peer_bottom) - MAX(top, peer_top) < 24.) {
+         continue;
+      }
+      if (from->y < peer_from->y - 1.) {
+         bias++;
+      } else if (from->y > peer_from->y + 1.) {
+         bias--;
+      } else if (from->x < peer_from->x - 1.) {
+         bias++;
+      } else if (from->x > peer_from->x + 1.) {
+         bias--;
+      }
+   }
+
+   if (!bias) {
+      return 0.;
+   }
+   /* Two competing bundles are enough for a clean two-sided aisle.
+    * Bound the adjustment: short gaps still need their terminal leads. */
+   return (bias > 0 ? 1. : -1.) * (22. + 6. * MIN(2, ABS(bias) - 1));
 }
 rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guint count,
     const rr_gtk_graph_edge_t *edges, guint edge_count, guint index) {
@@ -1746,7 +1867,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
     * Stable geometric ordering prevents cables jumping lanes when the
     * snapshot enumerates links in a different order. */
    const gboolean inactive = e->pending || a->stale || a->failed || b->stale || b->failed;
-   unsigned lane = 0, live = 0;
+   unsigned lane = 0, live = 0, pair_count = 0;
    for (guint j=0; j<edge_count; j++) {
       const rr_gtk_graph_edge_t *other=&edges[j];
       if (other->trunk_pair || other->kind != e->kind ||
@@ -1764,6 +1885,9 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
         * reserve stable separate routes rather than overlapping stems. */
        const gboolean parallel_match = other->from == e->from &&
                                        other->to == e->to;
+       if (parallel_match && other->kind == e->kind) {
+          pair_count++;
+       }
        if (!source_match && !target_match && !parallel_match) continue;
       const gboolean other_inactive = other->pending ||
          nodes[other->from].stale || nodes[other->from].failed ||
@@ -1808,6 +1932,17 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    /* Keep inactive red remembered topology apart from live PCM: a short
     * gap separates the bundles, not one giant offset for every wire. */
    if (inactive && live) lane += live + 2;
+   double route_lane = 8. * lane;
+   double midpoint = 0.;
+   if (graph_wire_forward_audio_midpoint(nodes, count, e, &midpoint)) {
+      const double gap = x1 - x0;
+      /* Keep every outgoing channel in its own lane and preserve at least
+       * 24px of straight cable at both socket ends when space permits. */
+      const double group_center = 6. * (pair_count ? pair_count - 1 : 0);
+      route_lane = 12. * lane - group_center +
+          graph_wire_bundle_shift(nodes, count, edges, edge_count, index, midpoint);
+      route_lane = CLAMP(route_lane, 24. - gap * .5, gap * .5 - 24.);
+   }
    double bottom = MAX(a->y+rr_gtk_graph_node_height(a),b->y+rr_gtk_graph_node_height(b));
    rrui_wire_style_t style=rr_gtk_graph_wire_style(rr_gtk_graph_rackbay_style());
    /* Remembered inactive connections should use legible orthogonal
@@ -1832,7 +1967,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
             break;
          }
       }
-      if (clear && graph_wire_sag == 0.) return empty;
+      if (clear && graph_wire_sag == 0. && route_lane == 0.) return empty;
    }
    rrui_wire_obstacle_t *boxes=g_new(rrui_wire_obstacle_t,count);
    unsigned used=0;
@@ -1851,7 +1986,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    }
    /* Cache includes which rectangles belong to the endpoints: those
     * are appended after the ordinary obstacle list. */
-   GBytes *geometry=graph_route_key(boxes,used,x0,y0,x1,y1,sd,td,bottom,lane,style);
+   GBytes *geometry=graph_route_key(boxes,used,x0,y0,x1,y1,sd,td,bottom,route_lane,style);
    GByteArray *key_bytes=g_byte_array_new();
    gsize geometry_size;
    const guint8 *geometry_data=g_bytes_get_data(geometry,&geometry_size);
@@ -1865,11 +2000,11 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
       g_free(boxes);
       return cached;
    }
-   rrui_wire_route_t route=rrui_wire_route(style,x0,y0,x1,y1,sd,td,bottom,8.*lane);
+   rrui_wire_route_t route=rrui_wire_route(style,x0,y0,x1,y1,sd,td,bottom,route_lane);
    if (!route.count && !rrui_wire_curve_clear(x0,y0,x1,y1,graph_wire_sag,boxes,intervening))
-      route=rrui_wire_route(RRUI_WIRE_ROUTED,x0,y0,x1,y1,sd,td,bottom,8.*lane);
+      route=rrui_wire_route(RRUI_WIRE_ROUTED,x0,y0,x1,y1,sd,td,bottom,route_lane);
    if (route.count) {
-      route=rrui_wire_avoid(route,x0,y0,x1,y1,sd,td,8.*lane,boxes,intervening);
+      route=rrui_wire_avoid(route,x0,y0,x1,y1,sd,td,route_lane,boxes,intervening);
       /* Include the endpoint faceplates in the maze. They are inset
        * relative to the wire tips so terminal leads remain legal.
        * The simple corridor path is accepted only when it also clears
@@ -1878,7 +2013,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
          rrui_wire_route_t maze=rrui_wire_maze((rrui_wire_point_t){x0,y0},
             sd>0?RRUI_WIRE_EAST:RRUI_WIRE_WEST,
             (rrui_wire_point_t){x1,y1},td>0?RRUI_WIRE_EAST:RRUI_WIRE_WEST,
-            boxes,used,12.+MIN(24.,8.*lane),24.,0.,0.,12000);
+            boxes,used,12.+MIN(24.,fabs(route_lane)),24.,0.,0.,12000);
          if (maze.count) route=maze;
       }
    }
