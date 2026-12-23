@@ -29,6 +29,72 @@ int main(void) {
       return 8;
    number_in.disabled=TRUE;
    if (rr_gtk_graph_ports_compatible(&number_out,&number_in)) return 9;
+   /*
+    * Reproduce the crowded local.chat.mix + playback -> RX mixer layout.
+    * Stereo channels must leave on distinct, straight terminal runs;
+    * unrelated bundles get separate vertical aisles, independent of the
+    * incidental order in which the graph snapshot lists its links.
+    */
+   rr_gtk_graph_port_t outputs[] = {
+      {.name="L", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO, .output=TRUE,
+       .x=RR_GTK_GRAPH_NODE_W, .y=90.},
+      {.name="R", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO, .output=TRUE,
+       .x=RR_GTK_GRAPH_NODE_W, .y=130.}
+   };
+   rr_gtk_graph_port_t inputs[] = {
+      {.name="L", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO, .x=0., .y=90.},
+      {.name="R", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO, .x=0., .y=130.}
+   };
+   rr_gtk_graph_node_t crowded[] = {
+      {.x=174., .y=0., .title="local.chat.mix",
+       .ports=outputs, .port_count=G_N_ELEMENTS(outputs)},
+      {.x=151., .y=201., .title="local.playback.hq",
+       .ports=outputs, .port_count=G_N_ELEMENTS(outputs)},
+      {.x=532., .y=201., .title="local.mix.rx.hq",
+       .ports=inputs, .port_count=G_N_ELEMENTS(inputs)}
+   };
+   rr_gtk_graph_edge_t stereo_edges[] = {
+      {.from=0, .to=2, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=0, .to_port=0},
+      {.from=0, .to=2, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=1, .to_port=1},
+      {.from=1, .to=2, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=0, .to_port=0},
+      {.from=1, .to=2, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=1, .to_port=1}
+   };
+   rr_gtk_graph_set_wire_style(FALSE, RRUI_WIRE_ROUTED);
+   rrui_wire_route_t aisles[4];
+   for (guint i = 0; i < G_N_ELEMENTS(stereo_edges); i++) {
+      aisles[i] = rr_gtk_graph_wire_route(crowded, G_N_ELEMENTS(crowded),
+          stereo_edges, G_N_ELEMENTS(stereo_edges), i);
+      if (aisles[i].count < 4) {
+         return 16;
+      }
+      if (aisles[i].p[1].x - aisles[i].p[0].x < 24. ||
+          aisles[i].p[aisles[i].count - 1].x -
+          aisles[i].p[aisles[i].count - 2].x < 24.) {
+         return 17;
+      }
+   }
+   if (fabs(aisles[0].p[1].x - aisles[1].p[1].x) < 9. ||
+       fabs(aisles[2].p[1].x - aisles[3].p[1].x) < 9.) {
+      return 18;
+   }
+   if (MIN(aisles[0].p[1].x, aisles[1].p[1].x) -
+       MAX(aisles[2].p[1].x, aisles[3].p[1].x) < 16.) {
+      return 19;
+   }
+   rr_gtk_graph_edge_t reordered[] = {
+      stereo_edges[3], stereo_edges[1], stereo_edges[0], stereo_edges[2]
+   };
+   rrui_wire_route_t unchanged = rr_gtk_graph_wire_route(crowded,
+       G_N_ELEMENTS(crowded), reordered, G_N_ELEMENTS(reordered), 2);
+   if (unchanged.count != aisles[0].count ||
+       fabs(unchanged.p[1].x - aisles[0].p[1].x) > .01) {
+      return 20;
+   }
+   rr_gtk_graph_set_wire_style(FALSE, RRUI_WIRE_AUTO);
    rr_gtk_graph_set_appearance("hybrid", "subtle");
    rr_gtk_graph_set_wire_sag(25.);
    rr_gtk_graph_set_shadows(2., 12., 2.5, 10.);
