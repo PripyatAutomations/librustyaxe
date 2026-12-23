@@ -310,8 +310,13 @@ bool logger_diagnostic_override_set(const char *spec, unsigned seconds) {
       pthread_rwlock_unlock(&log_filters_lock);
       return true;
    }
-   if ((seconds != 300 && seconds != 900 && seconds != 3600) ||
-       strlen(spec) > 2048) return false;
+   /* G_MAXUINT is a session-only override: valid until this process
+    * shuts down, never persisted and never an expiry of zero seconds. */
+   if ((seconds != 300 && seconds != 900 && seconds != 1800 &&
+        seconds != 3600 && seconds != G_MAXUINT) ||
+       strlen(spec) > 2048) {
+      return false;
+   }
    struct rr_diag_rule proposed[RR_DIAG_MAX_RULES] = {{0}};
    unsigned count = 0;
    gchar **rules = g_strsplit(spec, ",", -1);
@@ -335,14 +340,17 @@ bool logger_diagnostic_override_set(const char *spec, unsigned seconds) {
    pthread_rwlock_wrlock(&log_filters_lock);
    memcpy(rr_diag_rules, proposed, sizeof(proposed));
    rr_diag_count = count;
-   rr_diag_deadline_us = g_get_monotonic_time() + (gint64)seconds * G_USEC_PER_SEC;
+   rr_diag_deadline_us = seconds == G_MAXUINT ? G_MAXINT64 :
+      g_get_monotonic_time() + (gint64)seconds * G_USEC_PER_SEC;
    pthread_rwlock_unlock(&log_filters_lock);
    return true;
 }
 unsigned logger_diagnostic_override_remaining(void) {
    pthread_rwlock_rdlock(&log_filters_lock);
-   gint64 remaining = rr_diag_deadline_us - g_get_monotonic_time();
-   unsigned seconds = rr_diag_count && remaining > 0 ?
+   const gint64 remaining = rr_diag_deadline_us == G_MAXINT64 ?
+      G_MAXINT64 : rr_diag_deadline_us - g_get_monotonic_time();
+   unsigned seconds = rr_diag_count && rr_diag_deadline_us == G_MAXINT64 ?
+      G_MAXUINT : rr_diag_count && remaining > 0 ?
       (unsigned)((remaining + G_USEC_PER_SEC - 1) / G_USEC_PER_SEC) : 0;
    pthread_rwlock_unlock(&log_filters_lock);
    return seconds;
