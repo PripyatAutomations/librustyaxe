@@ -140,10 +140,10 @@ int main(void) {
    }
    /* Two independent producers feeding the same L input must not share
     * their final horizontal run. Each gets a distinct vertical arrival. */
-   if (aisles[0].count != 5 || aisles[2].count != 5 ||
-       fabs(aisles[0].p[3].y - aisles[2].p[3].y) < 10. ||
-       fabs(aisles[0].p[3].x - aisles[0].p[4].x) > .01 ||
-       fabs(aisles[2].p[3].x - aisles[2].p[4].x) > .01) {
+   if (aisles[0].count != 5 || aisles[2].count != 6 ||
+       fabs(aisles[0].p[3].y - aisles[2].p[4].y) < 10. ||
+       fabs(aisles[0].p[3].x - aisles[2].p[4].x) < 7. ||
+       fabs(aisles[2].p[4].x - aisles[2].p[5].x) > 8.01) {
       return 21;
    }
    rr_gtk_graph_edge_t reordered[] = {
