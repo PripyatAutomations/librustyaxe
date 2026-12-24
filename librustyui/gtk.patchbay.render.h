@@ -18,7 +18,7 @@ rrui_wire_style_t rr_gtk_graph_wire_style(gboolean rackbay);
 /* Aesthetic cable droop in logical canvas units, not part of DSP routing. */
 void rr_gtk_graph_set_wire_sag(double sag);
 double rr_gtk_graph_wire_sag(void);
-/* Shadows are canvas-only. Size multiplies the node-derived halo / cable
+/* Shadows are canvas-only. Block size is the soft-edge radius; wire size scales the cable
  * stroke; offset translates BOTH x and y down/right in logical pixels.
  * Size 0 disables that shadow; neither setting changes hit testing. */
 void rr_gtk_graph_set_shadows(double block_size, double block_offset,
@@ -513,6 +513,8 @@ void rr_gtk_graph_draw_highlight(cairo_t *cr, const rr_gtk_graph_node_t *nodes, 
 void rr_gtk_graph_draw_highlight_indices(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes,
                                          const rr_gtk_graph_edge_t *edges, guint n_edges,
                                          const guint *indices, guint n_indices);
+/* Composite hosts paint all shadows once before any foreground modules. */
+void rr_gtk_graph_draw_shadow_layer(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges);
 void rr_gtk_graph_draw_foreground(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges);
 /* Paint only live cables atop an existing graph without repainting blocks.
  * Supports one exact named-port endpoint and one legacy PCM socket. */
