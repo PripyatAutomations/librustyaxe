@@ -221,8 +221,9 @@ static inline bool rrui_patch_block_visible(bool show_inactive, bool stale, bool
 static inline rrui_patch_port_layout_t rrui_patch_face_port_layout(double socket_x, double socket_y, double label_advance, rrui_patch_signal_t signal,
                                                                    bool output, bool inset, bool full_height) {
    rrui_patch_port_layout_t tab = rrui_patch_port_layout(socket_x, socket_y, label_advance, signal, output);
-   /* External output tabs need enough room for MONO OUT without wrapping. */
-   double width = inset ? (output ? 72. : 102.) : 108.;
+   /* Inset output captions need a wider lane without colliding with the
+    * opposing input label. The renderer uses a slightly smaller font there. */
+   double width = inset ? (output ? 82. : 102.) : 108.;
    if (inset || tab.bounds.w < width) {
       tab.bounds.x = output ? socket_x - width : socket_x;
       tab.bounds.w = width;

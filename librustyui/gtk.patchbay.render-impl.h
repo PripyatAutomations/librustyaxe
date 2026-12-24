@@ -474,22 +474,26 @@ const rr_gtk_graph_port_t *rr_gtk_graph_soundboard_ports(guint *count) {
  * Utility silhouettes have their vertical walls inset by 9 percent. */
 const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count) {
    static const rr_gtk_graph_port_t basic[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
-                                               {"CTRL", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 108., FALSE},
+                                               {"CTRL", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 104., FALSE},
                                                {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE}},
                                     speech[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
-                                                {"THRESHOLD", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 108., FALSE},
+                                                {"THRESHOLD", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 104., FALSE},
                                                 {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE},
-                                                {"COS", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 108., FALSE}},
+                                                {"COS", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 104., FALSE}},
                                     filter[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
-                                                {"FREQ", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 88., FALSE},
-                                                {"Q", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 116., FALSE},
+                                                {"FREQ", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 82., FALSE},
+                                                {"Q", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 104., FALSE},
                                                 {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE}},
-                                    tone[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 46., FALSE},
-                                              {"FREQ", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 70., FALSE},
-                                              {"THRESH", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 94., FALSE},
-                                              {"TOL", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 118., FALSE},
-                                              {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE},
-                                              {"DETECT", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 108., FALSE}},
+                                    /* Four compact rows stay within the utility's
+                                     * vertical side wall (y=35..117) and below the
+                                     * title. The final row used to be clipped by
+                                     * the lower chamfer at y=118. */
+                                    tone[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 48., FALSE},
+                                              {"FREQ", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 67., FALSE},
+                                              {"THRESH", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 86., FALSE},
+                                              {"TOL", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 105., FALSE},
+                                              {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 48., FALSE},
+                                              {"DETECT", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 105., FALSE}},
                                     /* Beep Buster has a rectangular face, unlike the
                                      * sloped utility modules. Its socket centers must
                                      * sit on the outer walls (also used by hit tests
@@ -502,24 +506,24 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count) {
                                                    {"NOTCH ACTIVE", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, RR_GTK_GRAPH_NODE_W, 110., FALSE}},
                                     simple[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
                                                 {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE}},
-                                    noise[] = {{"ENABLE", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 108., FALSE},
+                                    noise[] = {{"ENABLE", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 104., FALSE},
                                                {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE}},
-                                    mux[] = {{"A", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 52., FALSE},
-                                             {"B", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 80., FALSE},
-                                             {"SELECT", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 108., FALSE},
+                                    mux[] = {{"A", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 50., FALSE},
+                                             {"B", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 77., FALSE},
+                                             {"SELECT", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 104., FALSE},
                                              {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE}},
                                     mixer[] = {{"L", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
-                                               {"R", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 108., FALSE},
+                                               {"R", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 104., FALSE},
                                                {"L", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE},
-                                               {"R", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 108., FALSE}},
+                                               {"R", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 104., FALSE}},
                                     listener[] = {{"L", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
-                                                  {"R", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 108., FALSE},
+                                                  {"R", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 104., FALSE},
                                                   {"L", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE},
-                                                  {"R", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 108., FALSE}},
+                                                  {"R", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 104., FALSE}},
                                     demux[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
-                                               {"SELECT", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 108., FALSE},
+                                               {"SELECT", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 104., FALSE},
                                                {"A", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE},
-                                               {"B", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 108., FALSE}};
+                                               {"B", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 104., FALSE}};
    const rr_gtk_graph_port_t *p = basic;
    guint n = G_N_ELEMENTS(basic);
    switch (kind) {
@@ -952,6 +956,10 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
     * different jacks. Preserve their explicit human-facing labels while
     * keeping stable named socket IDs unchanged. */
    const char *caption = p->name;
+   if (!g_strcmp0(p->name, "CV / GATE")) {
+      /* Keep the familiar control name readable in its fixed-width tab. */
+      caption = "CV/GATE";
+   }
    if (p->signal == RR_GTK_GRAPH_SIGNAL_AUDIO) {
       /* A mono PCM cable uses the LEFT (blue) signal class. Never replace
        * named L/R, physical card, or other typed socket identities with
@@ -1139,7 +1147,8 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    const gboolean mono_caption = !g_strcmp0(caption, "MONO OUT") ||
                                  !g_strcmp0(caption, "MONO IN");
    const gboolean wrap = h >= 30. && !mono_caption;
-   PangoFontDescription *font = pango_font_description_from_string("Sans Bold 10");
+   PangoFontDescription *font = pango_font_description_from_string(
+      inset && p->output ? "Sans Bold 9" : "Sans Bold 10");
    pango_layout_set_font_description(layout, font);
    pango_layout_set_width(layout, (int)(tab.label_width * PANGO_SCALE));
    pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
@@ -2588,13 +2597,13 @@ static void graph_pin_backing(cairo_t *cr, double x, double y, rrui_patch_signal
    cairo_set_line_width(cr, 1.);
    cairo_stroke(cr);
    if (!compact) {
-      /* Inset caption below the rail. The gain readback is painted by the
-       * routing view alongside this caption; no text crosses the wirehead. */
+      /* Reserve separate vertical lanes for the gain rail, socket caption
+       * and live dB readback; they must never paint over one another. */
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
       cairo_set_font_size(cr, 9.);
       cairo_set_source_rgba(cr, .98, .99, 1., .94);
       const char *name = output ? "AUDIO OUT" : "AUDIO IN";
-      cairo_move_to(cr, output ? x - w + 9. : x + 23., y + 11.);
+      cairo_move_to(cr, output ? x - w + 9. : x + 23., y + 3.);
       cairo_show_text(cr, name);
    }
    cairo_restore(cr); /* colored surface and caption clipped to the block */
@@ -2633,6 +2642,46 @@ static void graph_draw_shadows(cairo_t *cr, const rr_gtk_graph_node_t *nodes, gu
    graph_shadow_paint = FALSE;
    graph_draw_block_shadows(cr, nodes, n_nodes);
    cairo_restore(cr);
+}
+static double graph_node_detail_baseline(const rr_gtk_graph_node_t *node,
+                                         double node_height, gboolean has_mute) {
+   if (!node || !node->ports || !node->port_count) {
+      return 52.;
+   }
+   double first_top = G_MAXDOUBLE;
+   double last_bottom = 0.;
+   for (guint i = 0; i < node->port_count && i < 64; i++) {
+      const rr_gtk_graph_port_t *port = &node->ports[i];
+      if (!port->name || !isfinite(port->y) || port->y < 0. ||
+          port->y > node_height) {
+         continue;
+      }
+      const double half_height = port->gain_slider ? 17. : 9.5;
+      first_top = MIN(first_top, port->y - half_height);
+      last_bottom = MAX(last_bottom, port->y + half_height);
+   }
+   if (first_top == G_MAXDOUBLE) {
+      return 52.;
+   }
+   /* Prefer the reserved header gap when the first port row leaves room. */
+   if (first_top >= 62.) {
+      return first_top - 10.;
+   }
+   /* Otherwise use the clear space after the final port and before the
+    * PCM footer. If neither lane exists, omit redundant detail text. */
+   const double below = last_bottom + 9.;
+   const double footer_limit = node->pcm_stats ? node_height - 27. :
+                                                node_height - 6.;
+   if (below <= footer_limit) {
+      return below;
+   }
+   if (has_mute) {
+      const double mute_detail = node_height - (node->pcm_stats ? 43. : 18.);
+      if (mute_detail >= last_bottom + 8.) {
+         return mute_detail;
+      }
+   }
+   return 0.;
 }
 static void graph_highlight_clip_outside_nodes(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes);
 static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges,
@@ -3000,9 +3049,11 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                 * strips, never behind the colored control faceplate. */
                /* Leave room for the two-line PCM Q/D/U + low/high footer.
                 * MUTE-bearing source metadata must not cover the new row. */
-               const double detail_y = has_mute ? node_h - (n->pcm_stats ? 43. : 18.) :
-                                       (n->ports && n->port_count) ? 88. : 52.;
-               graph_node_caption(cr, n->detail, n->x + 10., n->y + detail_y, n->x);
+               const double detail_y = graph_node_detail_baseline(n, node_h, has_mute);
+               if (detail_y > 0.) {
+                  graph_node_caption(cr, n->detail, n->x + 10.,
+                                     n->y + detail_y, n->x);
+               }
             }
 
             /* Standard PCM statistics are visible on every audio block,
