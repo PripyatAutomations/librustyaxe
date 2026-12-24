@@ -265,6 +265,16 @@ static inline gboolean rr_gtk_graph_wrap_captions(const rr_gtk_graph_node_t *nod
           !(node->title && g_str_has_prefix(node->title, "proc.lv2.")) &&
           rr_gtk_graph_caption_header_end(node) >= 56.;
 }
+/* Small PCM modules use one compact telemetry line. This includes
+ * both explicit typed-port blocks and legacy implicit L/R faceplates. */
+static inline gboolean rr_gtk_graph_compact_pcm_face(const rr_gtk_graph_node_t *node) {
+   return node && node->shape == RR_GTK_GRAPH_SHAPE_RECT &&
+      !node->fwdsp && !node->notch_status && !node->ptt_pin &&
+      !node->ptt_input && !node->trunk_rows &&
+      (node->gain_pins || (node->ports && node->port_count)) &&
+      !rr_gtk_graph_rackbay_style() &&
+      !(node->label_tape && *node->label_tape);
+}
 /* Height follows the equipment's actual face controls. LV2 processors
  * reserve a bottom parameter lane; PCM telemetry and additional ports
  * expand the body rather than squeezing labels into existing rows. */
@@ -285,10 +295,8 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
    /* Ordinary named-port faceplates do not need the legacy fixed-height
     * control envelope. Preserve specialized and shaped modules, and let
     * the actual socket rows and footer establish the minimum height. */
-   const gboolean compact_ports = node && node->shape == RR_GTK_GRAPH_SHAPE_RECT &&
-      !node->fwdsp && !node->notch_status && !node->ptt_pin && !node->ptt_input &&
-      node->ports && node->port_count && height == RR_GTK_GRAPH_COMPACT_H &&
-      !rr_gtk_graph_rackbay_style() && !(node->label_tape && *node->label_tape);
+   const gboolean compact_ports = rr_gtk_graph_compact_pcm_face(node) &&
+      height == RR_GTK_GRAPH_COMPACT_H;
    if (compact_ports) {
       height = 120.;
    }
@@ -322,12 +330,21 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
     * and any additional status panel. Geometry is common to painting, cable
     * endpoints, selection and placement. */
    if (node && node->pcm_stats) {
-      const double occupied = node->notch_status
+      double occupied = node->notch_status
          ? rr_gtk_graph_status_panel_y(node) + 86.
          : lowest_port + 23.;
-      /* Two non-overlapping footer lines: current Q/D/U and observed
-       * queue range. Grow all PCM faces consistently, including scripts. */
-      height = MAX(height, occupied + 31.);
+      if (compact_ports) {
+         if ((!node->ports || !node->port_count) && node->gain_pins) {
+            lowest_port = node->stereo_pins ? RR_GTK_GRAPH_PIN_R_Y :
+                                             RR_GTK_GRAPH_PIN_MONO_Y;
+         }
+         /* One compact telemetry line sits below the socket face. */
+         occupied = lowest_port + 35.;
+         height = MAX(height, occupied);
+      } else {
+         /* Larger modules retain the two-line diagnostic footer. */
+         height = MAX(height, occupied + 31.);
+      }
    }
    /* MUTE-bearing sources need a clear header, control row and bottom
     * metadata lane. The same height is used for hits, wires and drawing. */
