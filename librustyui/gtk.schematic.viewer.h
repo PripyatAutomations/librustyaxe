@@ -36,6 +36,7 @@ typedef struct {
    void *user;
    GtkWidget *canvas;
    cairo_surface_t *drawing; /* Immutable graph-space recording, no selection/grid. */
+   double prepared_text_scale; /* Invalidate cache and recalc bounds on preference change. */
    unsigned omitted;
    /* Each entry is a complete immutable layout snapshot. The cursor
     * permits undo/redo without touching the host signal graph. */
@@ -118,6 +119,8 @@ static inline void rrui_schematic_viewer_draw_references(cairo_t *cr,
       PangoLayout *layout=pango_cairo_create_layout(cr);
       pango_layout_set_text(layout,text,-1);
       PangoFontDescription *font=pango_font_description_from_string("Sans 9");
+      pango_font_description_set_size(font,
+         (int)round(pango_font_description_get_size(font) * rrui_gtk_schematic_text_scale()));
       pango_layout_set_font_description(layout,font);
       int width=0,height=0;
       pango_layout_get_pixel_size(layout,&width,&height);
@@ -142,6 +145,8 @@ static inline double rrui_schematic_viewer_block_height(const char *label,size_t
    cairo_t *cr=cairo_create(surface);
    PangoLayout *layout=pango_cairo_create_layout(cr);
    PangoFontDescription *font=pango_font_description_from_string("Sans Bold 9");
+   pango_font_description_set_size(font,
+      (int)round(pango_font_description_get_size(font) * rrui_gtk_schematic_text_scale()));
    pango_layout_set_font_description(layout,font);
    pango_layout_set_width(layout,96*PANGO_SCALE);
    pango_layout_set_wrap(layout,PANGO_WRAP_WORD_CHAR);
@@ -154,10 +159,31 @@ static inline double rrui_schematic_viewer_block_height(const char *label,size_t
    cairo_surface_destroy(surface);
    return MAX(96.,MAX(20.+10.*sockets,54.+height));
 }
+/* Adjust in-memory documentation bounds when font scale changes. Wire
+ * terminals resolve from the same rectangle, so this does not alter saved
+ * positions, graph routing, or undo history. */
+static inline void rrui_schematic_viewer_scale_sync(rrui_schematic_viewer_t *v) {
+   const double scale = rrui_gtk_schematic_text_scale();
+   if (fabs(v->prepared_text_scale - scale) < .001) {
+      return;
+   }
+   v->prepared_text_scale = scale;
+   for (size_t i = 0; i < v->count; i++) {
+      const double height = rrui_schematic_viewer_block_height(
+         v->nodes[i].label, v->nodes[i].socket_count);
+      v->nodes[i].bounds.h = height;
+      v->blocks[i].height = height;
+   }
+   if (v->drawing) {
+      cairo_surface_destroy(v->drawing);
+      v->drawing = NULL;
+   }
+}
 /* Cache the complete vector drawing, including computed routes. Zoom,
  * panning, grid toggles, selection and export reuse the same recording.
- * Only actual geometry changes discard it. */
+ * Geometry or typography changes discard it. */
 static inline cairo_surface_t *rrui_schematic_viewer_record(rrui_schematic_viewer_t *v) {
+   rrui_schematic_viewer_scale_sync(v);
    if (!v->drawing) {
       v->drawing=cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA,NULL);
       cairo_t *cr=cairo_create(v->drawing);
@@ -171,6 +197,7 @@ static inline cairo_surface_t *rrui_schematic_viewer_record(rrui_schematic_viewe
 }
 static inline void rrui_schematic_viewer_draw(cairo_t *cr,const rrui_patch_view_t *view,void *user) {
    rrui_schematic_viewer_t *v=user;
+   rrui_schematic_viewer_scale_sync(v);
    rrui_gtk_patch_editor_t *e=rrui_gtk_patch_editor_get(v->canvas);
    cairo_save(cr);
    /* Drawing the cached unbounded recording surface into a translated
