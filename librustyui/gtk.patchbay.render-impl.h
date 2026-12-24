@@ -2056,7 +2056,14 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    /* Keep inactive red remembered topology apart from live PCM: a short
     * gap separates the bundles, not one giant offset for every wire. */
    if (inactive && live) lane += live + 2;
+   /* For facing parallel cables the upper wire must turn later when
+    * descending, and earlier when ascending. Otherwise the lower wire's
+    * horizontal lead crosses the upper wire's vertical leg. Apply this
+    * to remembered topology as well as live connections. */
    double route_lane = 8. * lane;
+   if (pair_count && sd == 1 && td == -1 && y1 > y0) {
+      route_lane = -route_lane;
+   }
    double midpoint = 0.;
    if (!inactive && graph_wire_forward_audio_midpoint(nodes, count, e, &midpoint)) {
       const double gap = x1 - x0;
@@ -2064,7 +2071,8 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
        * For live audio, preserve at least 24px of straight cable at both
        * socket ends when space permits. */
       const double group_center = 6. * (pair_count ? pair_count - 1 : 0);
-      route_lane = 12. * lane - group_center +
+      const double ordered_lane = 12. * lane - group_center;
+      route_lane = (pair_count && y1 > y0 ? -ordered_lane : ordered_lane) +
           graph_wire_bundle_shift(nodes, count, edges, edge_count, index, midpoint);
       route_lane = CLAMP(route_lane, 24. - gap * .5, gap * .5 - 24.);
    }
