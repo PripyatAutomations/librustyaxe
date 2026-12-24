@@ -1880,6 +1880,53 @@ static void graph_route_cache_put(GBytes *key,const rrui_wire_route_t *route) {
    graph_route_cache_bytes+=bytes;
 }
 #include <librustyui/gtk.patchbay.route-aisles.h>
+/* Assign stable, distinct arrival lanes to separate producers feeding
+ * the same input socket. Sorting by source geometry keeps the lanes stable
+ * when the graph snapshot changes edge enumeration order. */
+static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
+      guint count, const rr_gtk_graph_edge_t *edges, guint edge_count,
+      guint index, double *offset) {
+   if (!nodes || !edges || index >= edge_count || !offset) return FALSE;
+   const rr_gtk_graph_edge_t *e = &edges[index];
+   if (e->to >= count) return FALSE;
+   const gboolean exact = e->exact_ports || e->exact_to;
+   unsigned rank = 0, total = 0;
+   for (guint j = 0; j < edge_count; j++) {
+      const rr_gtk_graph_edge_t *other = &edges[j];
+      if (other->trunk_pair || other->kind != e->kind ||
+          other->to != e->to || other->from >= count ||
+          other->to >= count || nodes[other->from].hidden ||
+          nodes[other->to].hidden ||
+          (other->exact_ports || other->exact_to) != exact) {
+         continue;
+      }
+      const unsigned other_port = exact ? other->to_port : other->dst_pin;
+      const unsigned this_port = exact ? e->to_port : e->dst_pin;
+      if (other_port != this_port) continue;
+      const gboolean other_inactive = other->pending ||
+         nodes[other->from].stale || nodes[other->from].failed ||
+         nodes[other->to].stale || nodes[other->to].failed;
+      const gboolean this_inactive = e->pending ||
+         nodes[e->from].stale || nodes[e->from].failed ||
+         nodes[e->to].stale || nodes[e->to].failed;
+      if (other_inactive != this_inactive) continue;
+      const rr_gtk_graph_node_t *oa = &nodes[other->from];
+      const rr_gtk_graph_node_t *ea = &nodes[e->from];
+      const unsigned other_source = (other->exact_ports || other->exact_from) ?
+         other->from_port : other->src_pin;
+      const unsigned this_source = (e->exact_ports || e->exact_from) ?
+         e->from_port : e->src_pin;
+      const gboolean prior = oa->y < ea->y ||
+         (oa->y == ea->y && (oa->x < ea->x ||
+         (oa->x == ea->x && (other_source < this_source ||
+         (other_source == this_source && j < index)))));
+      if (prior) rank++;
+      total++;
+   }
+   if (total < 2) return FALSE;
+   *offset = ((double)rank - ((double)total - 1.) * .5) * 14.;
+   return TRUE;
+}
 rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guint count,
     const rr_gtk_graph_edge_t *edges, guint edge_count, guint index) {
    rrui_wire_route_t empty = {0};
@@ -2054,7 +2101,29 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    if (!route.count && !rrui_wire_curve_clear(x0,y0,x1,y1,graph_wire_sag,boxes,intervening))
       route=rrui_wire_route(RRUI_WIRE_ROUTED,x0,y0,x1,y1,sd,td,bottom,route_lane);
    if (route.count) {
-      route=rrui_wire_avoid(route,x0,y0,x1,y1,sd,td,route_lane,boxes,intervening);
+      /* Multiple producers can feed one input socket. Keep their paths
+       * separate right up to the destination by giving each a short,
+       * vertically distinct final approach instead of overlapping
+       * collinear horizontal runs. */
+      double arrival_offset = 0.;
+      if (sd == 1 && td == -1 && x1 - x0 >= 48. &&
+          graph_wire_fanin_approach(nodes, count, edges, edge_count,
+                                    index, &arrival_offset)) {
+         const double gap = x1 - x0;
+         const double mid = x0 + CLAMP(gap * .5 + route_lane, 24., gap - 24.);
+         rrui_wire_route_t approach = {
+            .p = {{x0,y0}, {mid,y0}, {mid,y1 + arrival_offset},
+                  {x1,y1 + arrival_offset}, {x1,y1}},
+            .count = 5
+         };
+         if (rrui_wire_route_clear(&approach, boxes, used)) {
+            route = approach;
+         } else {
+            route=rrui_wire_avoid(route,x0,y0,x1,y1,sd,td,route_lane,boxes,intervening);
+         }
+      } else {
+         route=rrui_wire_avoid(route,x0,y0,x1,y1,sd,td,route_lane,boxes,intervening);
+      }
       /* Include the endpoint faceplates in the maze. They are inset
        * relative to the wire tips so terminal leads remain legal.
        * The simple corridor path is accepted only when it also clears
