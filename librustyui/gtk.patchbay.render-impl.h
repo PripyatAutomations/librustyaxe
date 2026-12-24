@@ -3118,15 +3118,25 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                   graph_node_caption(cr, state, center - ext.width / 2., n->y + 49., n->x);
                   second = third + 1;
                }
-               cairo_set_font_size(cr, 10.);
                cairo_text_extents(cr, second, &ext);
-               /* Detector state/frequency occupy dedicated header lines
-                * above every socket; never paint status across the pins. */
-               cairo_save(cr);
-               cairo_rectangle(cr, n->x + 23., n->y + 43., RR_GTK_GRAPH_NODE_W - 46., 34.);
-               cairo_clip(cr);
-               graph_node_caption(cr, second, center - ext.width / 2., n->y + 65., n->x);
-               cairo_restore(cr);
+               if (g_str_has_prefix(title, "Tone Detector")) {
+                  /* Detector state/frequency occupy dedicated header lines
+                   * above every socket; never paint status across the pins. */
+                  cairo_set_font_size(cr, 10.);
+                  cairo_save(cr);
+                  cairo_rectangle(cr, n->x + 23., n->y + 43., RR_GTK_GRAPH_NODE_W - 46., 34.);
+                  cairo_clip(cr);
+                  graph_node_caption(cr, second, center - ext.width / 2., n->y + 65., n->x);
+                  cairo_restore(cr);
+               } else {
+                  cairo_set_font_size(cr, 11.);
+                  /* Other shaped modules retain their center status lane. */
+                  cairo_save(cr);
+                  cairo_rectangle(cr, n->x + 23., n->y + 76., RR_GTK_GRAPH_NODE_W - 46., 17.);
+                  cairo_clip(cr);
+                  graph_node_caption(cr, second, center - ext.width / 2., n->y + 88., n->x);
+                  cairo_restore(cr);
+               }
                cairo_set_font_size(cr, 12.);
                g_free(state);
                g_free(first);
