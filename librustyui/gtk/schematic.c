@@ -5,6 +5,26 @@
 #include <math.h>
 #include <string.h>
 
+static double schematic_text_scale = 1.;
+void rrui_gtk_schematic_set_text_scale(double scale) {
+   if (isfinite(scale)) {
+      schematic_text_scale = CLAMP(round(scale * 20.) / 20., .75, 1.5);
+   }
+}
+double rrui_gtk_schematic_text_scale(void) {
+   return schematic_text_scale;
+}
+static PangoFontDescription *schematic_scaled_font(const char *name) {
+   PangoFontDescription *font = pango_font_description_from_string(name);
+   const int old_size = pango_font_description_get_size(font);
+   if (old_size > 0) {
+      pango_font_description_set_size(font,
+         (int)round(old_size * schematic_text_scale));
+   }
+   return font;
+}
+
+
 bool rrui_schematic_terminal(const rrui_schematic_node_t *n,unsigned id,
     rrui_wire_point_t *point,rrui_wire_direction_t *direction) {
    if (!n || !point || !direction || !n->sockets || !id ||
@@ -69,7 +89,7 @@ static void schematic_path(const rrui_path_command_t *p,void *user) {
 }
 static void text_at(cairo_t *cr,const char *text,double x,double y,bool center) {
    PangoLayout *l=pango_cairo_create_layout(cr);
-   PangoFontDescription *font=pango_font_description_from_string("Sans 9");
+   PangoFontDescription *font=schematic_scaled_font("Sans 9");
    pango_layout_set_font_description(l,font);
    pango_layout_set_text(l,text?text:"",-1);
    int w,h;
@@ -360,7 +380,7 @@ static double schematic_caption_width(cairo_t *cr,const char *caption) {
    if (!caption || !*caption) return 0.;
    PangoLayout *layout=pango_cairo_create_layout(cr);
    pango_layout_set_text(layout,caption,-1);
-   PangoFontDescription *font=pango_font_description_from_string("Sans 9");
+   PangoFontDescription *font=schematic_scaled_font("Sans 9");
    pango_layout_set_font_description(layout,font);
    int width=0;
    pango_layout_get_pixel_size(layout,&width,NULL);
@@ -740,7 +760,7 @@ void rrui_gtk_schematic_draw(cairo_t *cr,const rrui_schematic_node_t *nodes,
        * so the editor's grid remains visible through the label, matching the
        * paper-schematic treatment of terminal captions. */
       PangoLayout *name=pango_cairo_create_layout(cr);
-      PangoFontDescription *title_font=pango_font_description_from_string("Sans Bold 9");
+      PangoFontDescription *title_font=schematic_scaled_font("Sans Bold 9");
       pango_layout_set_font_description(name,title_font);
       pango_layout_set_width(name,(int)MAX(30.,body.w-24.)*PANGO_SCALE);
       pango_layout_set_wrap(name,PANGO_WRAP_WORD_CHAR);
