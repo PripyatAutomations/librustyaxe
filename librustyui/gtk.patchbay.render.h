@@ -344,8 +344,11 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
          ? lowest_port + 23. : 142.;
       /* A sufficiently deep header already has room for three short
        * caption rows. Do not reserve a second description lane by default. */
-      const gboolean reserve_detail = !compact_ports ||
-         rr_gtk_graph_caption_header_end(node) < 70.;
+      /* Compact named-port blocks keep their description in the header
+       * when that lane is available. Do not reserve another full detail
+       * panel below the sockets; it makes simple playback/decoder faces
+       * disproportionately tall. The painter omits detail if no lane fits. */
+      const gboolean reserve_detail = !compact_ports;
       if (reserve_detail) {
          height = MAX(height, content_bottom + 32. + (node->pcm_stats ? 40. : 8.));
       }
