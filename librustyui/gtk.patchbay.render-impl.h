@@ -1796,8 +1796,19 @@ static void graph_wrapped_node_captions(cairo_t *cr,
    if (!used && !(node->label_tape && *node->label_tape) &&
        ((node->ports && node->port_count) || node->pcm_stats)) {
       const double footer_end = height - (node->pcm_stats ? 40. : 8.);
-      graph_wrapped_caption(cr, node->detail, left, node->y + footer_end - 29.,
-                            width, 27., 9., FALSE, FALSE);
+      double occupied = node->ports && node->port_count ? 0. : 142.;
+      for (guint i = 0; node->ports && i < node->port_count && i < 64; i++) {
+         const double y = node->ports[i].y;
+         if (isfinite(y) && y > 0. && y < 2048.) {
+            occupied = MAX(occupied, y + 23.);
+         }
+      }
+      /* Compact faces may not have a separate description lane. Never
+       * paint a fallback caption over a socket or its gain control. */
+      if (footer_end - 29. >= occupied) {
+         graph_wrapped_caption(cr, node->detail, left, node->y + footer_end - 29.,
+                               width, 27., 9., FALSE, FALSE);
+      }
    }
 }
 /* Geometry shared by rendering and host wire selection. Explicit port
