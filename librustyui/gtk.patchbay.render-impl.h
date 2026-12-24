@@ -1368,9 +1368,36 @@ static void graph_health_icon(cairo_t *cr, const rr_gtk_graph_node_t *n) {
    if (!state || n->ports_only) return;
    /* Shaped utility blocks cut away the upper-left corner. Place the
     * indicator inside the actual silhouette instead of clipping it. */
-   const gboolean shaped = n->shape != RR_GTK_GRAPH_SHAPE_RECT;
-   const double cx = n->x + (shaped ? 35. : 16.);
-   const double cy = n->y + (shaped ? 25. : 16.);
+   const gboolean shaped = !graph_rackbay_enabled &&
+      (n->shape != RR_GTK_GRAPH_SHAPE_RECT || n->fwdsp);
+   double cx = n->x + 16., cy = n->y + 16.;
+   if (shaped) {
+      /* Find a complete 22px square inside the actual face, including
+       * clearance around the 18px indicator. Tall and curved faces
+       * need different insets from the ordinary utility outline. */
+      const double h = rr_gtk_graph_node_height(n);
+      cairo_save(cr);
+      graph_node_body_path(cr, n);
+      gboolean found = FALSE;
+      for (double y = 25.; y <= h * .5 && !found; y += 2.) {
+         for (double x = 35.; x <= RR_GTK_GRAPH_NODE_W * .5; x += 2.) {
+            if (cairo_in_fill(cr, n->x + x - 11., n->y + y - 11.) &&
+                cairo_in_fill(cr, n->x + x + 11., n->y + y - 11.) &&
+                cairo_in_fill(cr, n->x + x - 11., n->y + y + 11.) &&
+                cairo_in_fill(cr, n->x + x + 11., n->y + y + 11.)) {
+               cx = n->x + x;
+               cy = n->y + y;
+               found = TRUE;
+               break;
+            }
+         }
+      }
+      cairo_new_path(cr);
+      cairo_restore(cr);
+      if (!found) {
+         return;
+      }
+   }
    double red = .25, green = .86, blue = .45;
    if (state == 2) { red = .99; green = .76; blue = .16; }
    if (state == 3) { red = .98; green = .27; blue = .22; }
@@ -1655,6 +1682,43 @@ static void graph_node_caption(cairo_t *cr, const char *text, double text_x, dou
    pango_cairo_show_layout(cr, layout);
    pango_font_description_free(font);
    g_object_unref(layout);
+   cairo_restore(cr);
+}
+/* Fit PCM footer text to the silhouette, not the connection envelope.
+ * Sample the full text band with a small margin before Pango ellipsizes. */
+static void graph_pcm_footer_caption(cairo_t *cr, const rr_gtk_graph_node_t *n,
+                                     const char *value, double baseline) {
+   if (graph_rackbay_enabled ||
+       (n->shape == RR_GTK_GRAPH_SHAPE_RECT && !n->fwdsp)) {
+      graph_node_caption(cr, value, n->x + 9., baseline, n->x);
+      return;
+   }
+   cairo_save(cr);
+   graph_node_body_path(cr, n);
+   /* Inset shapes may end at 90% of the connection envelope. */
+   if (n->shape != RR_GTK_GRAPH_SHAPE_RECT &&
+       n->shape != RR_GTK_GRAPH_SHAPE_CAPSULE) {
+      baseline -= rr_gtk_graph_node_height(n) * .10;
+   }
+   double left = n->x + 9., right = n->x + RR_GTK_GRAPH_NODE_W - 9.;
+   while (left < right &&
+          (!cairo_in_fill(cr, left - 3., baseline - 10.) ||
+           !cairo_in_fill(cr, left - 3., baseline + 3.))) {
+      left += 1.;
+   }
+   while (right > left &&
+          (!cairo_in_fill(cr, right + 3., baseline - 10.) ||
+           !cairo_in_fill(cr, right + 3., baseline + 3.))) {
+      right -= 1.;
+   }
+   cairo_new_path(cr);
+   if (right > left) {
+      cairo_rectangle(cr, left, baseline - 12., right - left, 16.);
+      cairo_clip(cr);
+      /* Adjust the caption's logical right edge to match the safe band. */
+      graph_node_caption(cr, value, left, baseline,
+                         right - RR_GTK_GRAPH_NODE_W + 6.);
+   }
    cairo_restore(cr);
 }
 /* A measured, bounded UTF-8 caption. Word wrapping prefers spaces and
@@ -3144,7 +3208,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                   g_strlcpy(stats,"Q:-- D:-- U:--",sizeof(stats));
                cairo_set_source_rgb(cr,.72,.80,.84);
                cairo_set_font_size(cr,8.);
-               graph_node_caption(cr,stats,n->x+9.,n->y+node_h-19.,n->x);
+               graph_pcm_footer_caption(cr, n, stats, n->y + node_h - 19.);
                char range[104];
                if (n->network_transport && n->network_frames_sent_known)
                   g_snprintf(range, sizeof(range), "NET frames sent: %" G_GUINT64_FORMAT,
@@ -3157,7 +3221,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                              n->pcm_queue_min_ms,n->pcm_queue_max_ms);
                else
                   g_strlcpy(range,"Q low/high: -- / --",sizeof(range));
-               graph_node_caption(cr,range,n->x+9.,n->y+node_h-7.,n->x);
+               graph_pcm_footer_caption(cr, n, range, n->y + node_h - 7.);
             }
 
             /* Runtime health now uses the left-hand check/alert glyph.
