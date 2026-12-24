@@ -261,7 +261,7 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
                       ? RR_GTK_GRAPH_NODE_H : RR_GTK_GRAPH_COMPACT_H;
    /* A physical multichannel card may expose up to eight playback lanes.
     * Grow its face to fit the final socket row; the normal stereo blocks
-    * remain 152px high. Drawing, picking and wire endpoints share this. */
+    * remain 168px high. Drawing, picking and wire endpoints share this. */
    gboolean mute_input = FALSE;
    double lowest_input = 0., lowest_port = 0.;
    for (guint i = 0; node && node->ports && i < node->port_count && i < 64; i++) {
@@ -318,7 +318,7 @@ static inline double rr_gtk_graph_max_node_height(const rr_gtk_graph_node_t *nod
 /* Raised port rows for shaped/utility blocks. Leave a readable header
  * above the first socket even on a 5-input comparator. */
 /* Match the 23%-77% straight side of the Utility silhouette:
- * legacy rows 20..92 map to 38..116 within the 152px face. */
+ * legacy rows 20..92 map to 38..116 within the 168px face. */
 #define RR_GTK_GRAPH_PORT_Y(legacy_y) (38. + ((legacy_y) - 20.) * 1.08)
 /* Adapt the shared librustyui trunk snapshot to normal GTK graph nodes.
  * Caller retains both snapshot and ports through the draw/hit pass. */
