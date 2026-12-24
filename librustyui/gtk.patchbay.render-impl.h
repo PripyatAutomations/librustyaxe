@@ -2043,6 +2043,10 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
           graph_wire_bundle_shift(nodes, count, edges, edge_count, index, midpoint);
       route_lane = CLAMP(route_lane, 24. - gap * .5, gap * .5 - 24.);
    }
+   double arrival_offset = 0., arrival_x_offset = 0.;
+   const gboolean fanin_approach = sd == 1 && td == -1 && x1 - x0 >= 48. &&
+      graph_wire_fanin_approach(nodes, count, edges, edge_count, index,
+                                &arrival_offset, &arrival_x_offset);
    double bottom = MAX(a->y+rr_gtk_graph_node_height(a),b->y+rr_gtk_graph_node_height(b));
    rrui_wire_style_t style=rr_gtk_graph_wire_style(rr_gtk_graph_rackbay_style());
    /* Remembered inactive connections should use legible orthogonal
@@ -2092,6 +2096,8 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    const guint8 *geometry_data=g_bytes_get_data(geometry,&geometry_size);
    g_byte_array_append(key_bytes,geometry_data,geometry_size);
    graph_route_cache_append(key_bytes,&intervening,sizeof(intervening));
+   graph_route_cache_append(key_bytes,&arrival_offset,sizeof(arrival_offset));
+   graph_route_cache_append(key_bytes,&arrival_x_offset,sizeof(arrival_x_offset));
    GBytes *key=g_byte_array_free_to_bytes(key_bytes);
    g_bytes_unref(geometry);
    rrui_wire_route_t cached;
@@ -2108,10 +2114,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
        * separate right up to the destination by giving each a short,
        * vertically distinct final approach instead of overlapping
        * collinear horizontal runs. */
-      double arrival_offset = 0., arrival_x_offset = 0.;
-      if (sd == 1 && td == -1 && x1 - x0 >= 48. &&
-          graph_wire_fanin_approach(nodes, count, edges, edge_count,
-                                    index, &arrival_offset, &arrival_x_offset)) {
+      if (fanin_approach) {
          const double gap = x1 - x0;
          const double mid = x0 + CLAMP(gap * .5 + route_lane, 24., gap - 24.);
          const double arrival_x = x1 - arrival_x_offset;
