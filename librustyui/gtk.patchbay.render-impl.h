@@ -3388,28 +3388,47 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
              * independent of its gain controls or DSP-specific status. */
             if (n->pcm_stats) {
                char stats[104];
-               if(n->pcm_stats_known)
-                  g_snprintf(stats,sizeof(stats),
+               if (n->pcm_stats_known)
+                  g_snprintf(stats, sizeof(stats),
                              "Q:%ums D:%" G_GUINT64_FORMAT " U:%" G_GUINT64_FORMAT,
-                             n->pcm_queue_ms,n->pcm_dropped_frames,n->pcm_underruns);
+                             n->pcm_queue_ms, n->pcm_dropped_frames, n->pcm_underruns);
                else
-                  g_strlcpy(stats,"Q:-- D:-- U:--",sizeof(stats));
-               cairo_set_source_rgb(cr,.72,.80,.84);
-               cairo_set_font_size(cr,8.);
-               graph_pcm_footer_caption(cr, n, stats, n->y + node_h - 19.);
-               char range[104];
-               if (n->network_transport && n->network_frames_sent_known)
-                  g_snprintf(range, sizeof(range), "NET frames sent: %" G_GUINT64_FORMAT,
-                             n->network_frames_sent);
-               else if (n->network_transport && n->network_frames_received_known)
-                  g_snprintf(range, sizeof(range), "NET frames received: %" G_GUINT64_FORMAT,
-                             n->network_frames_received);
-               else if(n->pcm_stats_known && n->pcm_queue_range_known)
-                  g_snprintf(range,sizeof(range),"Q low/high: %u / %u ms (observed)",
-                             n->pcm_queue_min_ms,n->pcm_queue_max_ms);
-               else
-                  g_strlcpy(range,"Q low/high: -- / --",sizeof(range));
-               graph_pcm_footer_caption(cr, n, range, n->y + node_h - 7.);
+                  g_strlcpy(stats, "Q:-- D:-- U:--", sizeof(stats));
+               if (rr_gtk_graph_compact_pcm_face(n)) {
+                  char footer[192];
+                  if (n->network_transport && n->network_frames_sent_known) {
+                     g_snprintf(footer, sizeof(footer), "%s | NET TX:%" G_GUINT64_FORMAT,
+                                stats, n->network_frames_sent);
+                  } else if (n->network_transport && n->network_frames_received_known) {
+                     g_snprintf(footer, sizeof(footer), "%s | NET RX:%" G_GUINT64_FORMAT,
+                                stats, n->network_frames_received);
+                  } else if (n->pcm_stats_known && n->pcm_queue_range_known) {
+                     g_snprintf(footer, sizeof(footer), "%s | Q:%u/%u ms",
+                                stats, n->pcm_queue_min_ms, n->pcm_queue_max_ms);
+                  } else {
+                     g_snprintf(footer, sizeof(footer), "%s | Q low/high: --/--", stats);
+                  }
+                  cairo_set_source_rgb(cr, .72, .80, .84);
+                  cairo_set_font_size(cr, 8.);
+                  graph_pcm_footer_caption(cr, n, footer, n->y + node_h - 7.);
+               } else {
+                  cairo_set_source_rgb(cr, .72, .80, .84);
+                  cairo_set_font_size(cr, 8.);
+                  graph_pcm_footer_caption(cr, n, stats, n->y + node_h - 19.);
+                  char range[104];
+                  if (n->network_transport && n->network_frames_sent_known)
+                     g_snprintf(range, sizeof(range), "NET frames sent: %" G_GUINT64_FORMAT,
+                                n->network_frames_sent);
+                  else if (n->network_transport && n->network_frames_received_known)
+                     g_snprintf(range, sizeof(range), "NET frames received: %" G_GUINT64_FORMAT,
+                                n->network_frames_received);
+                  else if (n->pcm_stats_known && n->pcm_queue_range_known)
+                     g_snprintf(range, sizeof(range), "Q low/high: %u / %u ms (observed)",
+                                n->pcm_queue_min_ms, n->pcm_queue_max_ms);
+                  else
+                     g_strlcpy(range, "Q low/high: -- / --", sizeof(range));
+                  graph_pcm_footer_caption(cr, n, range, n->y + node_h - 7.);
+               }
             }
 
             /* Runtime health now uses the left-hand check/alert glyph.
