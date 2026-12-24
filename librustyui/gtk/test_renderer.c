@@ -23,6 +23,10 @@ int main(void) {
    if (rr_gtk_graph_node_height(&baseline) != RR_GTK_GRAPH_COMPACT_H) {
       return 22;
    }
+   rr_gtk_graph_node_t ptt_block = {.title = "Rig TX", .ptt_input = TRUE};
+   if (rr_gtk_graph_node_height(&ptt_block) != RR_GTK_GRAPH_NODE_H) {
+      return 24;
+   }
    rr_gtk_graph_port_t bottom_port = {.name = "EXTRA", .y = 260.};
    rr_gtk_graph_node_t sizing[] = {
       {.title = "Basic", .hidden = FALSE},

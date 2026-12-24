@@ -223,8 +223,8 @@ static inline double rrui_gtk_rack_snap_y(double y, double origin) {
    return origin + round((y - origin) / RRUI_GTK_RACK_UNIT_H) * RRUI_GTK_RACK_UNIT_H;
 }
 #define RR_GTK_GRAPH_NODE_W 240
-/* The standard faceplate has a little more vertical breathing room.
- * LV2, multi-port and telemetry-heavy blocks grow beyond this baseline. */
+/* The standard faceplate has more breathing room. LV2, PTT-bearing,
+ * multi-port and telemetry-heavy blocks grow beyond this baseline. */
 #define RR_GTK_GRAPH_NODE_H 184
 #define RR_GTK_GRAPH_COMPACT_H 168
 /* Panel layout follows the final typed socket, never a fixed location.
@@ -280,6 +280,11 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
     * height is consumed by paint, hit tests, layout and selection. */
    if (node && node->notch_status)
       height = MAX(height, rr_gtk_graph_status_panel_y(node) + 86.);
+   /* PTT sockets occupy the lower control lane. Keep the face tall enough
+    * that the renderer's bottom pin and the editor's hit geometry agree. */
+   if (node && (node->ptt_pin || node->ptt_input)) {
+      height = MAX(height, (double)RR_GTK_GRAPH_NODE_H);
+   }
    /* PCM diagnostics occupy their own footer row, below all typed sockets
     * and any additional status panel. Geometry is common to painting, cable
     * endpoints, selection and placement. */
