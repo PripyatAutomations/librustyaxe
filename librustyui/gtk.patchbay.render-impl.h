@@ -1930,6 +1930,31 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
    *x_offset = (double)rank * 8.;
    return TRUE;
 }
+/* Compare the actual output socket, not a legacy channel hint.
+ * A mono producer may feed both ears of a stereo mixer; those are two
+ * destination edges from ONE physical source pin and must share a stem. */
+static gboolean graph_edge_same_source_socket(const rr_gtk_graph_node_t *nodes,
+      const rr_gtk_graph_edge_t *a, const rr_gtk_graph_edge_t *b) {
+   if (!nodes || !a || !b || a->from != b->from) return FALSE;
+   const gboolean a_exact = a->exact_ports || a->exact_from;
+   const gboolean b_exact = b->exact_ports || b->exact_from;
+   if (a_exact != b_exact) return FALSE;
+   if (a_exact) return a->from_port == b->from_port;
+   const rr_gtk_graph_node_t *source = &nodes[a->from];
+   if (!source->stereo_pins) return TRUE;
+   const rr_gtk_graph_port_t *ap = rr_gtk_graph_find_port(source->ports,
+      source->port_count, TRUE, RR_GTK_GRAPH_SIGNAL_AUDIO,
+      a->src_pin == RR_GTK_GRAPH_PIN_RIGHT);
+   const rr_gtk_graph_port_t *bp = rr_gtk_graph_find_port(source->ports,
+      source->port_count, TRUE, RR_GTK_GRAPH_SIGNAL_AUDIO,
+      b->src_pin == RR_GTK_GRAPH_PIN_RIGHT);
+   if (!ap) ap = rr_gtk_graph_find_port(source->ports, source->port_count,
+      TRUE, RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE);
+   if (!bp) bp = rr_gtk_graph_find_port(source->ports, source->port_count,
+      TRUE, RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE);
+   if (ap || bp) return ap && ap == bp;
+   return a->src_pin == b->src_pin;
+}
 rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guint count,
     const rr_gtk_graph_edge_t *edges, guint edge_count, guint index) {
    rrui_wire_route_t empty = {0};
@@ -1972,10 +1997,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
       if (other->trunk_pair || other->kind != e->kind ||
           other->from >= count || other->to >= count ||
           nodes[other->from].hidden || nodes[other->to].hidden) continue;
-      const gboolean source_match = other->from == e->from &&
-         (other->exact_ports || other->exact_from) == (e->exact_ports || e->exact_from) &&
-         ((e->exact_ports || e->exact_from) ?
-           other->from_port == e->from_port : other->src_pin == e->src_pin);
+      const gboolean source_match = graph_edge_same_source_socket(nodes, e, other);
       const gboolean target_match = other->to == e->to &&
          (other->exact_ports || other->exact_to) == (e->exact_ports || e->exact_to) &&
          ((e->exact_ports || e->exact_to) ?
@@ -2456,10 +2478,9 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
                 (graph_highlight_edge_mask && !graph_highlight_edge_mask[j])) {
                continue;
             }
-            const gboolean exact = e->exact_ports || e->exact_from;
-            if (exact != (o->exact_ports || o->exact_from) ||
-                (exact ? e->from_port != o->from_port : e->src_pin != o->src_pin) ||
-                (!exact && number && e->control_pin != o->control_pin)) {
+            if (!graph_edge_same_source_socket(nodes, e, o) ||
+                (!(e->exact_ports || e->exact_from) && number &&
+                 e->control_pin != o->control_pin)) {
                continue;
             }
             const gboolean dormant = o->pending || a->stale || a->failed ||
