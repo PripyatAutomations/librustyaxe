@@ -42,6 +42,10 @@ void rrui_schematic_wire_with_bridges(cairo_t *cr,
 /* True only at a real split of a shared lead; reverse finds a fan-in. */
 bool rrui_schematic_route_splice(const rrui_wire_route_t *a,
    const rrui_wire_route_t *b,bool reverse,rrui_wire_point_t *out);
+/* Independent, purely visual typography scale for the schematic renderer.
+ * Keep in sync with the host patchbay preference; no graph serialization. */
+void rrui_gtk_schematic_set_text_scale(double scale);
+double rrui_gtk_schematic_text_scale(void);
 /* Caller owns topology and layout. This API never mutates either. */
 bool rrui_schematic_terminal(const rrui_schematic_node_t *node, unsigned socket_id,
    rrui_wire_point_t *point, rrui_wire_direction_t *direction);
