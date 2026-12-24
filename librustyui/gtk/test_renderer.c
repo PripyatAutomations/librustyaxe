@@ -203,6 +203,18 @@ int main(void) {
    if(spaced[0].y!=75. || spaced[1].y!=107. ||
       spaced[2].y!=75. || spaced[3].y!=139. ||
       spaced[4].y!=107.) return 15;
+   rr_gtk_graph_node_t compact_pcm = {
+      .shape = RR_GTK_GRAPH_SHAPE_RECT, .gain_pins = TRUE,
+      .stereo_pins = TRUE, .pcm_stats = TRUE
+   };
+   if (!rr_gtk_graph_compact_pcm_face(&compact_pcm) ||
+       rr_gtk_graph_node_height(&compact_pcm) != RR_GTK_GRAPH_PIN_R_Y + 35.) {
+      return 22;
+   }
+   compact_pcm.stereo_pins = FALSE;
+   if (rr_gtk_graph_node_height(&compact_pcm) != RR_GTK_GRAPH_PIN_MONO_Y + 35.) {
+      return 23;
+   }
    rr_gtk_graph_node_t compact = node;
    compact.pcm_stats = FALSE;
    if (rr_gtk_graph_node_height(&node) < rr_gtk_graph_node_height(&compact) + 30.)
