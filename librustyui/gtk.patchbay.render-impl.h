@@ -957,7 +957,7 @@ void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y, rr_gtk_graph_
          cairo_set_source_rgb(cr, .29, .84, .46);
          break;
       case RR_GTK_GRAPH_SIGNAL_IQ:
-         cairo_set_source_rgb(cr, .80, .52, .98);
+         cairo_set_source_rgb(cr, .48, .51, .55);
          break;
       case RR_GTK_GRAPH_SIGNAL_REAL:
          cairo_set_source_rgb(cr, .18, .76, .72);
@@ -1088,7 +1088,8 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    } else if (p->signal == RR_GTK_GRAPH_SIGNAL_IQ) {
       type = RRUI_PATCH_IQ;
    } else if (p->signal == RR_GTK_GRAPH_SIGNAL_REAL) {
-      type = RRUI_PATCH_REAL;
+      type = p->color_variant == RR_GTK_GRAPH_PORT_COLOR_I ? RRUI_PATCH_I :
+             p->color_variant == RR_GTK_GRAPH_PORT_COLOR_Q ? RRUI_PATCH_Q : RRUI_PATCH_REAL;
    } else if (p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN) {
       type = (p->role == RRUI_GTK_PORT_ROLE_COS || !strcmp(p->name, "COS")) ? RRUI_PATCH_COS : RRUI_PATCH_PTT;
    } else if (p->signal == RR_GTK_GRAPH_SIGNAL_SERIAL) {
@@ -2474,6 +2475,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          rr_gtk_graph_find_port(a->ports, a->port_count, TRUE, signal, !number && !control && !cos && e->src_pin == RR_GTK_GRAPH_PIN_RIGHT);
       const rr_gtk_graph_port_t *bp =
          rr_gtk_graph_find_port(b->ports, b->port_count, FALSE, signal, number ? e->control_pin : (!control && !cos && e->dst_pin == RR_GTK_GRAPH_PIN_RIGHT));
+      rr_gtk_graph_port_color_t wire_color_variant = RR_GTK_GRAPH_PORT_COLOR_DEFAULT;
       /* A Speech Detector COS is Boolean, while a Squelch/CNG CONTROL
        * input accepts numeric 0/1. The graph stores that legitimate
        * conversion as a NUMBER edge. Resolve each socket independently
@@ -2501,6 +2503,12 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             continue;
          }
       }
+      if (ap && ap->signal == RR_GTK_GRAPH_SIGNAL_REAL) {
+         wire_color_variant = ap->color_variant;
+      }
+      if (wire_color_variant == RR_GTK_GRAPH_PORT_COLOR_DEFAULT && bp && bp->signal == RR_GTK_GRAPH_SIGNAL_REAL) {
+         wire_color_variant = bp->color_variant;
+      }
       if (e->exact_ports || e->exact_from || e->exact_to) {
          const rr_gtk_graph_port_t *typed = e->exact_from ? ap : e->exact_to ? bp : ap;
          if (!typed) {
@@ -2516,11 +2524,16 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
                cairo_set_source_rgb(cr, .29, .84, .46);
                break;
             case RR_GTK_GRAPH_SIGNAL_IQ:
-               cairo_set_source_rgb(cr, .80, .52, .98);
+               cairo_set_source_rgb(cr, .48, .51, .55);
                break;
-            case RR_GTK_GRAPH_SIGNAL_REAL:
-               cairo_set_source_rgb(cr, .18, .76, .72);
+            case RR_GTK_GRAPH_SIGNAL_REAL: {
+               const rrui_patch_signal_t color_type =
+                  typed->color_variant == RR_GTK_GRAPH_PORT_COLOR_I ? RRUI_PATCH_I :
+                  typed->color_variant == RR_GTK_GRAPH_PORT_COLOR_Q ? RRUI_PATCH_Q : RRUI_PATCH_REAL;
+               const rrui_patch_rgb_t color = rrui_patch_signal_rgb(color_type);
+               cairo_set_source_rgb(cr, color.r, color.g, color.b);
                break;
+            }
             case RR_GTK_GRAPH_SIGNAL_BOOLEAN:
                if ((ap && ap->role == RRUI_GTK_PORT_ROLE_COS) || (bp && bp->role == RRUI_GTK_PORT_ROLE_COS)) {
                   cairo_set_source_rgb(cr, 1., .87, .13);
@@ -2664,7 +2677,25 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             cairo_new_path(cr);
          }
       } else {
-         cairo_stroke(cr);
+         if (!inactive && !graph_highlight_paint &&
+             (wire_color_variant == RR_GTK_GRAPH_PORT_COLOR_I || wire_color_variant == RR_GTK_GRAPH_PORT_COLOR_Q)) {
+            /* The neutral grey core keeps I/Q distinct from PCM; the
+             * alternating accent identifies each real component without
+             * changing its RR_SIGNAL_REAL compatibility contract. */
+            const rrui_patch_signal_t color_type = wire_color_variant == RR_GTK_GRAPH_PORT_COLOR_I ? RRUI_PATCH_I : RRUI_PATCH_Q;
+            const rrui_patch_rgb_t color = rrui_patch_signal_rgb(color_type);
+            const double accent_dash[] = {5., 4.};
+            cairo_set_dash(cr, NULL, 0, 0);
+            cairo_set_line_width(cr, 3.2);
+            cairo_set_source_rgb(cr, .43, .45, .48);
+            cairo_stroke_preserve(cr);
+            cairo_set_dash(cr, accent_dash, 2, wire_color_variant == RR_GTK_GRAPH_PORT_COLOR_Q ? 4.5 : 0.);
+            cairo_set_line_width(cr, 1.7);
+            cairo_set_source_rgb(cr, color.r, color.g, color.b);
+            cairo_stroke(cr);
+         } else {
+            cairo_stroke(cr);
+         }
          if (mixed_splice && !graph_highlight_paint) {
             cairo_save(cr);
             cairo_set_dash(cr, NULL, 0, 0);
@@ -2796,9 +2827,13 @@ static void graph_draw_wire_markers(cairo_t *cr, const rr_gtk_graph_node_t *node
          } else if (ap->signal == RR_GTK_GRAPH_SIGNAL_NUMBER) {
             cairo_set_source_rgb(cr, .29, .84, .46);
          } else if (ap->signal == RR_GTK_GRAPH_SIGNAL_IQ) {
-            cairo_set_source_rgb(cr, .80, .52, .98);
+            cairo_set_source_rgb(cr, .48, .51, .55);
          } else if (ap->signal == RR_GTK_GRAPH_SIGNAL_REAL) {
-            cairo_set_source_rgb(cr, .18, .76, .72);
+            const rrui_patch_signal_t color_type =
+               ap->color_variant == RR_GTK_GRAPH_PORT_COLOR_I ? RRUI_PATCH_I :
+               ap->color_variant == RR_GTK_GRAPH_PORT_COLOR_Q ? RRUI_PATCH_Q : RRUI_PATCH_REAL;
+            const rrui_patch_rgb_t color = rrui_patch_signal_rgb(color_type);
+            cairo_set_source_rgb(cr, color.r, color.g, color.b);
          } else if (ap->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN) {
             cairo_set_source_rgb(cr, .96, .20, .20);
          }
@@ -2842,6 +2877,12 @@ static void graph_redraw_sockets(cairo_t *cr, const rr_gtk_graph_node_t *nodes, 
                pin(cr, n->x + p->x, n->y + p->y, FALSE, !p->output);
             } else if (p->signal == RR_GTK_GRAPH_SIGNAL_AUDIO && (p->name && (p->name[0] == 'R' || !strcmp(p->name, "FR") || !strcmp(p->name, "SR")))) {
                cairo_set_source_rgb(cr, .73, .48, 1.);
+               pin(cr, n->x + p->x, n->y + p->y, FALSE, !p->output);
+            } else if (p->signal == RR_GTK_GRAPH_SIGNAL_REAL &&
+                       (p->color_variant == RR_GTK_GRAPH_PORT_COLOR_I || p->color_variant == RR_GTK_GRAPH_PORT_COLOR_Q)) {
+               const rrui_patch_signal_t color_type = p->color_variant == RR_GTK_GRAPH_PORT_COLOR_I ? RRUI_PATCH_I : RRUI_PATCH_Q;
+               const rrui_patch_rgb_t color = rrui_patch_signal_rgb(color_type);
+               cairo_set_source_rgb(cr, color.r, color.g, color.b);
                pin(cr, n->x + p->x, n->y + p->y, FALSE, !p->output);
             } else {
                rr_gtk_graph_typed_port_draw(cr, n->x + p->x, n->y + p->y, p->signal, p->output);
