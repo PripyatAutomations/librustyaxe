@@ -215,15 +215,15 @@ static inline const char *rrui_patch_audio_device_label(rrui_patch_audio_device_
 static inline bool rrui_patch_block_visible(bool show_inactive, bool stale, bool failed) {
    return show_inactive || (!stale && !failed);
 }
-/* Shared faceplate tab widths. Inset utility pins need shorter labels
- * and are clipped to their shaped node; standard ports stay at the
- * actual outer wall. Pango supplies text measurement, not placement. */
+/* Shared faceplate tab widths. Measure text but clamp to a single
+ * column so opposite socket strips never meet. The 240-unit face has
+ * 196.8 units between inset sockets and 240 between outer sockets. */
 static inline rrui_patch_port_layout_t rrui_patch_face_port_layout(double socket_x, double socket_y, double label_advance, rrui_patch_signal_t signal,
                                                                    bool output, bool inset, bool full_height) {
    rrui_patch_port_layout_t tab = rrui_patch_port_layout(socket_x, socket_y, label_advance, signal, output);
-   /* Inset output captions need a wider lane without colliding with the
-    * opposing input label. The renderer uses a slightly smaller font there. */
-   double width = inset ? (output ? 82. : 102.) : 108.;
+   const double advance = isfinite(label_advance) ? fmax(0., label_advance) : 0.;
+   const double width = inset ? fmax(88., fmin(94., advance + 30.)) :
+                                fmax(108., fmin(114., advance + 30.));
    if (inset || tab.bounds.w < width) {
       tab.bounds.x = output ? socket_x - width : socket_x;
       tab.bounds.w = width;

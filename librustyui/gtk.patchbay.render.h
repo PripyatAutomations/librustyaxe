@@ -330,7 +330,7 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
        ((node->ports && node->port_count) || node->pcm_stats)) {
       const double content_bottom = node->ports && node->port_count
          ? lowest_port + 23. : 142.;
-      height = MAX(height, content_bottom + 32. + (node->pcm_stats ? 31. : 8.));
+      height = MAX(height, content_bottom + 32. + (node->pcm_stats ? 40. : 8.));
    }
    /* Height must agree between drawing, hit testing and wire geometry. */
    if (rr_gtk_graph_rackbay_style())

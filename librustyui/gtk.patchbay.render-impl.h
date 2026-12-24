@@ -971,14 +971,8 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
       else if (!g_strcmp0(p->name, "MONO TAP")) caption = "TAP";
       else if (!g_strcmp0(p->name, "MONITOR")) caption = "MON";
    } else if (!strcmp(p->name, "NOTCH ACTIVE")) caption = "ACTIVE";
-   /* Output tabs on shaped utility blocks have a narrower label lane.
-    * Direction is already shown by the socket side and chevrons. */
-   if (p->output && !g_strcmp0(caption, "MONO OUT")) {
-      caption = "MONO";
-   }
-   if (!g_strcmp0(caption, "THRESHOLD")) {
-      caption = "THRESH";
-   }
+   /* Preserve full captions; the bounded socket lane uses the measured
+    * text width and wraps tall rows instead of shortening their names. */
    char state_caption[96];
    if (p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN && p->show_boolean_state) {
       g_snprintf(state_caption, sizeof(state_caption), "%s %c", caption,
@@ -1096,15 +1090,20 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
       return;
    }
    cairo_save(cr);
-   cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-   cairo_set_font_size(cr, 8.);
-   cairo_text_extents_t ext;
-   cairo_text_extents(cr, caption, &ext);
    /* Measure the exact visible caption so L/R/mono labels fit their tabs. */
    /* Width, text lane and socket mating geometry live in librustyui.
     * Both Client Routing and SrvRouting use this single implementation. */
    const gboolean inset = p->x > 1. && p->x < RR_GTK_GRAPH_NODE_W - 1.;
-   rrui_patch_port_layout_t tab = rrui_patch_face_port_layout(ox + p->x, oy + p->y, ext.x_advance, type, p->output, inset, full_height);
+   /* Measure with exactly the same font used to paint the socket. */
+   PangoLayout *layout = pango_cairo_create_layout(cr);
+   PangoFontDescription *font = pango_font_description_from_string("Sans Bold");
+   pango_font_description_set_absolute_size(font, 12. * PANGO_SCALE);
+   pango_layout_set_font_description(layout, font);
+   pango_layout_set_text(layout, caption, -1);
+   int advance = 0;
+   pango_layout_get_pixel_size(layout, &advance, NULL);
+   rrui_patch_port_layout_t tab = rrui_patch_face_port_layout(
+      ox + p->x, oy + p->y, advance, type, p->output, inset, full_height);
    /* Only the chevron glyph projects beyond the connection edge.
     * Leave the colored tab, its label, and the electrical endpoint fixed. */
    double x = tab.bounds.x, y = tab.bounds.y;
@@ -1144,18 +1143,9 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    /* Direction is shown by triple-chevron sockets while signal type is
     * always represented by the colored backing. Ellipsize long names. */
    cairo_set_source_rgba(cr, .98, .99, 1., p->disabled ? .48 : .98);
-   PangoLayout *layout = pango_cairo_create_layout(cr);
-   /* Larger, antialiased labels that actually use their colored sockets.
-    * Full-height ports can wrap to two lines; crowded 19px utility rows
-    * remain one line, so adjacent pins can never overlap. */
-   /* Mono port names are short semantic socket IDs: always keep them on
-    * one line, even on tall tabs, instead of rendering MONO\\nOUT. */
-   const gboolean mono_caption = !g_strcmp0(caption, "MONO OUT") ||
-                                 !g_strcmp0(caption, "MONO IN");
-   const gboolean wrap = h >= 30. && !mono_caption;
-   PangoFontDescription *font = pango_font_description_from_string(
-      inset && p->output ? "Sans Bold 9" : "Sans Bold 10");
-   pango_layout_set_font_description(layout, font);
+   /* Full-height ports may wrap to two lines. Compact utility tabs
+    * remain single-line so they cannot overlap the next socket. */
+   const gboolean wrap = h >= 30.;
    pango_layout_set_width(layout, (int)(tab.label_width * PANGO_SCALE));
    pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
    pango_layout_set_single_paragraph_mode(layout, !wrap);
@@ -1689,7 +1679,7 @@ static double graph_wrapped_caption(cairo_t *cr, const char *value,
    double used = 0.;
    if (lines > 0) {
       pango_layout_set_width(layout, (int)(width * PANGO_SCALE));
-      pango_layout_set_height(layout, -lines);
+      pango_layout_set_height(layout, lines * line_height * PANGO_SCALE);
       pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
       pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
       pango_layout_set_text(layout, value, -1);
@@ -1741,7 +1731,7 @@ static void graph_wrapped_node_captions(cairo_t *cr,
       width, end - y, 9., FALSE, TRUE);
    if (!used && !(node->label_tape && *node->label_tape) &&
        ((node->ports && node->port_count) || node->pcm_stats)) {
-      const double footer_end = height - (node->pcm_stats ? 31. : 8.);
+      const double footer_end = height - (node->pcm_stats ? 40. : 8.);
       graph_wrapped_caption(cr, node->detail, left, node->y + footer_end - 29.,
                             width, 27., 9., FALSE, FALSE);
    }
