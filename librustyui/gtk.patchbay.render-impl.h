@@ -126,9 +126,9 @@ gboolean rr_gtk_graph_shadows_enabled(void) {
 static gboolean graph_shadow_paint;
 void rr_gtk_graph_set_shadows(double block_size, double block_offset,
                               double wire_size, double wire_offset) {
-   graph_block_shadow_size = isfinite(block_size) ? CLAMP(block_size, 0., 3.) : 1.;
+   graph_block_shadow_size = isfinite(block_size) ? CLAMP(block_size, 0., 24.) : 1.;
    graph_block_shadow_offset = isfinite(block_offset) ? CLAMP(block_offset, 0., 48.) : 4.;
-   graph_wire_shadow_size = isfinite(wire_size) ? CLAMP(wire_size, 0., 3.) : 1.;
+   graph_wire_shadow_size = isfinite(wire_size) ? CLAMP(wire_size, 0., 24.) : 1.;
    graph_wire_shadow_offset = isfinite(wire_offset) ? CLAMP(wire_offset, 0., 48.) : 3.;
 }
 void rr_gtk_graph_get_shadows(double *block_size, double *block_offset,
@@ -3030,22 +3030,28 @@ static void graph_pin_backing(cairo_t *cr, double x, double y, rrui_patch_signal
 }
 /* Shadows are a dedicated BACKGROUND pass: the entire set is painted
  * before any live cable or block, so late nodes cannot cast a black shadow
- * over earlier faceplates. Halo width is proportional to each node's height,
- * and the same user offset shifts both canvas axes down/right. */
+ * over earlier faceplates. The soft-edge radius is measured in logical pixels,
+ * and the user offset shifts both canvas axes down/right. */
 static void graph_draw_block_shadows(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint count) {
    if (graph_block_shadow_size <= 0.) return;
    for (guint i = 0; i < count; i++) {
       const rr_gtk_graph_node_t *n = &nodes[i];
       if (n->hidden || n->ports_only) continue;
-      const double width = MIN(RR_GTK_GRAPH_NODE_W, rr_gtk_graph_node_height(n));
-      const double halo = width * .055 * graph_block_shadow_size;
+      /* Size is the soft-edge radius in logical pixels, independent of
+       * the module dimensions. Offset alone determines the light direction. */
+      const double radius = graph_block_shadow_size;
       cairo_save(cr);
       cairo_translate(cr, graph_block_shadow_offset, graph_block_shadow_offset);
       graph_node_body_path(cr, n);
-      cairo_set_source_rgba(cr, 0., 0., 0., .075);
-      cairo_set_line_width(cr, MAX(.5, 1.5 * halo));
-      cairo_stroke_preserve(cr);
-      cairo_set_source_rgba(cr, 0., 0., 0., .13);
+      cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+      /* A few progressively narrower translucent outlines approximate
+       * softness without an offscreen blur surface per module. */
+      for (unsigned step = 4; step > 0; step--) {
+         cairo_set_line_width(cr, 2. * radius * step / 4.);
+         cairo_set_source_rgba(cr, 0., 0., 0., .045);
+         cairo_stroke_preserve(cr);
+      }
+      cairo_set_source_rgba(cr, 0., 0., 0., .30);
       cairo_fill(cr);
       cairo_restore(cr);
    }
