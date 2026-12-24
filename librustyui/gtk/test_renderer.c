@@ -155,6 +155,38 @@ int main(void) {
        fabs(unchanged.p[1].x - aisles[0].p[1].x) > .01) {
       return 20;
    }
+   /* One mono output feeding both ears is one source socket. The
+    * two destination edges must share their initial cable stem. */
+   rr_gtk_graph_port_t mono_out = {
+      .name="MONO OUT", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+      .output=TRUE, .x=RR_GTK_GRAPH_NODE_W, .y=RR_GTK_GRAPH_PIN_MONO_Y
+   };
+   rr_gtk_graph_port_t stereo_in[] = {
+      {.name="L IN", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO, .x=0., .y=80.},
+      {.name="R IN", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO, .x=0., .y=116.}
+   };
+   rr_gtk_graph_node_t mono_fanout[] = {
+      {.x=0., .y=40., .title="mono", .ports=&mono_out,
+       .port_count=1, .stereo_pins=FALSE},
+      {.x=420., .y=0., .title="stereo", .ports=stereo_in,
+       .port_count=2, .stereo_pins=TRUE}
+   };
+   rr_gtk_graph_edge_t mono_edges[] = {
+      {.from=0, .to=1, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=0, .to_port=0},
+      {.from=0, .to=1, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=0, .to_port=1}
+   };
+   if (!graph_edge_same_source_socket(mono_fanout, &mono_edges[0], &mono_edges[1])) {
+      return 28;
+   }
+   rrui_wire_route_t mono_route_a = rr_gtk_graph_wire_route(
+      mono_fanout, G_N_ELEMENTS(mono_fanout), mono_edges, 2, 0);
+   rrui_wire_route_t mono_route_b = rr_gtk_graph_wire_route(
+      mono_fanout, G_N_ELEMENTS(mono_fanout), mono_edges, 2, 1);
+   if (graph_wire_common_prefix(&mono_route_a, &mono_route_b) < 24.) {
+      return 29;
+   }
    rr_gtk_graph_set_wire_style(FALSE, RRUI_WIRE_AUTO);
    rr_gtk_graph_set_appearance("hybrid", "subtle");
    rr_gtk_graph_set_wire_sag(25.);
