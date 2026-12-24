@@ -236,6 +236,20 @@ typedef struct {
    gboolean pending; /* Requested cable not confirmed by the live graph. */
 } rr_gtk_graph_edge_t;
 rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guint count, const rr_gtk_graph_edge_t *edges, guint edge_count, guint index);
+/* Observe the exact painted, undashed centerline in canvas coordinates.
+ * The callback may copy the path; it must not retain the Cairo context.
+ * Signal type and backend ownership are deliberately irrelevant to picking. */
+typedef void (*rr_gtk_graph_wire_path_fn)(guint index, cairo_t *cr, gpointer user);
+double rr_gtk_graph_wire_path_distance(const cairo_path_t *flat, double x, double y);
+void rr_gtk_graph_draw_foreground_observe(cairo_t *cr, const rr_gtk_graph_node_t *nodes,
+   guint count, const rr_gtk_graph_edge_t *edges, guint edge_count,
+   rr_gtk_graph_wire_path_fn observe, gpointer user);
+void rr_gtk_graph_draw_cables_observe(cairo_t *cr, const rr_gtk_graph_node_t *nodes,
+   guint count, const rr_gtk_graph_edge_t *edges, guint edge_count,
+   rr_gtk_graph_wire_path_fn observe, gpointer user);
+gint rr_gtk_graph_pick_wire(const rr_gtk_graph_node_t *nodes, guint count,
+   const rr_gtk_graph_edge_t *edges, guint edge_count, const gboolean *eligible,
+   double x, double y, double tolerance);
 /* Generous shared faceplate dimensions. Paint, hit-testing, auto-layout
  * and wire geometry all use the same logical bounds. */
 /* Rackbay modules occupy integral 40px rack units; a 5U faceplate

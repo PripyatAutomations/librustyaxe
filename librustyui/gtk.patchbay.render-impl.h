@@ -2401,6 +2401,41 @@ static void graph_audio_wire_color(cairo_t *cr, const rr_gtk_graph_edge_t *edge,
       cairo_set_source_rgb(cr, .34, .78, .93);
    }
 }
+/* Scoped observers are used only by the synchronous GTK renderer. They
+ * see the path after routing, lane offsets, and fanout trimming, so a
+ * hit cannot drift away from its visible cable. */
+static rr_gtk_graph_wire_path_fn graph_wire_observe;
+static gpointer graph_wire_observe_user;
+double rr_gtk_graph_wire_path_distance(const cairo_path_t *flat, double x, double y) {
+   if (!flat || flat->status != CAIRO_STATUS_SUCCESS) {
+      return G_MAXDOUBLE;
+   }
+   double best = G_MAXDOUBLE, px = 0., py = 0., sx = 0., sy = 0.;
+   gboolean have_point = FALSE;
+   for (int i = 0; i < flat->num_data;) {
+      const cairo_path_data_t *d = &flat->data[i];
+      if (d->header.length <= 0 || d->header.length > flat->num_data - i) {
+         break;
+      }
+      if (d->header.type == CAIRO_PATH_MOVE_TO && d->header.length >= 2) {
+         px = sx = d[1].point.x;
+         py = sy = d[1].point.y;
+         have_point = TRUE;
+      } else if (have_point && (d->header.type == CAIRO_PATH_CLOSE_PATH ||
+                 (d->header.type == CAIRO_PATH_LINE_TO && d->header.length >= 2))) {
+         const double nx = d->header.type == CAIRO_PATH_CLOSE_PATH ? sx : d[1].point.x;
+         const double ny = d->header.type == CAIRO_PATH_CLOSE_PATH ? sy : d[1].point.y;
+         const double dx = nx - px, dy = ny - py;
+         const double len2 = dx * dx + dy * dy;
+         const double t = len2 > 0. ? CLAMP(((x - px) * dx + (y - py) * dy) / len2, 0., 1.) : 0.;
+         best = MIN(best, hypot(x - px - t * dx, y - py - t * dy));
+         px = nx;
+         py = ny;
+      }
+      i += d->header.length;
+   }
+   return best;
+}
 static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
    cairo_set_line_width(cr, graph_highlight_paint ? 8. : 2.);
    for (guint i = 0; i < n_edges; i++) {
@@ -2661,6 +2696,9 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          cairo_line_to(cr, start, from_y);
          cairo_curve_to(cr, cx, cy0, cx, cy1, end, to_y);
          cairo_line_to(cr, wire_ex, to_y);
+      }
+      if (graph_wire_observe && !graph_shadow_paint && !graph_highlight_paint) {
+         graph_wire_observe(i, cr, graph_wire_observe_user);
       }
       if (graph_shadow_paint) {
          /* The path is the exact parent cable; its shadow width is scaled
@@ -3928,6 +3966,68 @@ void rr_gtk_graph_draw_cables(cairo_t *cr, const rr_gtk_graph_node_t *nodes, gui
 }
 void rr_gtk_graph_draw_foreground(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
    graph_draw_internal(cr, nodes, n_nodes, edges, n_edges, TRUE);
+}
+
+void rr_gtk_graph_draw_foreground_observe(cairo_t *cr, const rr_gtk_graph_node_t *nodes,
+   guint count, const rr_gtk_graph_edge_t *edges, guint edge_count,
+   rr_gtk_graph_wire_path_fn observe, gpointer user) {
+   rr_gtk_graph_wire_path_fn previous = graph_wire_observe;
+   gpointer previous_user = graph_wire_observe_user;
+   graph_wire_observe = observe;
+   graph_wire_observe_user = user;
+   rr_gtk_graph_draw_foreground(cr, nodes, count, edges, edge_count);
+   graph_wire_observe = previous;
+   graph_wire_observe_user = previous_user;
+}
+void rr_gtk_graph_draw_cables_observe(cairo_t *cr, const rr_gtk_graph_node_t *nodes,
+   guint count, const rr_gtk_graph_edge_t *edges, guint edge_count,
+   rr_gtk_graph_wire_path_fn observe, gpointer user) {
+   rr_gtk_graph_wire_path_fn previous = graph_wire_observe;
+   gpointer previous_user = graph_wire_observe_user;
+   graph_wire_observe = observe;
+   graph_wire_observe_user = user;
+   rr_gtk_graph_draw_cables(cr, nodes, count, edges, edge_count);
+   graph_wire_observe = previous;
+   graph_wire_observe_user = previous_user;
+}
+typedef struct {
+   const gboolean *eligible;
+   double x, y, distance;
+   gint index;
+} graph_wire_picker_t;
+static void graph_wire_pick_path(guint index, cairo_t *cr, gpointer user) {
+   graph_wire_picker_t *pick = user;
+   if (pick->eligible && !pick->eligible[index]) {
+      return;
+   }
+   cairo_path_t *path = cairo_copy_path_flat(cr);
+   const double d = rr_gtk_graph_wire_path_distance(path, pick->x, pick->y);
+   cairo_path_destroy(path);
+   if (d < pick->distance) {
+      pick->distance = d;
+      pick->index = (gint)index;
+   }
+}
+gint rr_gtk_graph_pick_wire(const rr_gtk_graph_node_t *nodes, guint count,
+   const rr_gtk_graph_edge_t *edges, guint edge_count, const gboolean *eligible,
+   double x, double y, double tolerance) {
+   if (!nodes || !edges || !edge_count || tolerance <= 0.) {
+      return -1;
+   }
+   graph_wire_picker_t pick = {.eligible = eligible, .x = x, .y = y,
+      .distance = tolerance, .index = -1};
+   cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_A8, 1, 1);
+   cairo_t *cr = cairo_create(surface);
+   rr_gtk_graph_wire_path_fn previous = graph_wire_observe;
+   gpointer previous_user = graph_wire_observe_user;
+   graph_wire_observe = graph_wire_pick_path;
+   graph_wire_observe_user = &pick;
+   graph_draw_edges(cr, nodes, count, edges, edge_count);
+   graph_wire_observe = previous;
+   graph_wire_observe_user = previous_user;
+   cairo_destroy(cr);
+   cairo_surface_destroy(surface);
+   return pick.index;
 }
 
 /* One deterministic graph arranger for the client and server patchbays.
