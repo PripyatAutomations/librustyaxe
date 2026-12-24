@@ -22,6 +22,36 @@
  * hard dependency on an application-bundled font or a particular OS. */
 #define GRAPH_UI_FAMILY "Inter, Noto Sans, Sans"
 #define GRAPH_DATA_FAMILY "Iosevka, Inter, Noto Sans, Sans"
+/* UI-only text scale. The embedding host persists this independently of graph state. */
+static double graph_text_scale = 1.;
+void rr_gtk_graph_set_text_scale(double scale) {
+   if (isfinite(scale)) {
+      graph_text_scale = CLAMP(round(scale * 20.) / 20., .75, 1.5);
+   }
+}
+double rr_gtk_graph_text_scale(void) {
+   return graph_text_scale;
+}
+static void graph_cairo_font_size(cairo_t *cr, double size) {
+   cairo_set_font_size(cr, size * graph_text_scale);
+}
+static void graph_scale_pango_font(PangoFontDescription *font) {
+   int size = pango_font_description_get_size(font);
+   if (size <= 0) {
+      return;
+   }
+   if (pango_font_description_get_size_is_absolute(font)) {
+      pango_font_description_set_absolute_size(font, size * graph_text_scale);
+   } else {
+      pango_font_description_set_size(font, (int)round(size * graph_text_scale));
+   }
+}
+static gboolean graph_secondary_text_visible(cairo_t *cr, double size) {
+   double dx = 0., dy = size * graph_text_scale;
+   cairo_user_to_device_distance(cr, &dx, &dy);
+   return hypot(dx, dy) >= 8.5;
+}
+
 
 /* Align text to physical pixels without moving sockets or block geometry.
  * Surface scale matters on GTK HiDPI displays. Keep the existing CTM
@@ -249,6 +279,7 @@ static void graph_rackbay_title(cairo_t *cr, double x, double y, const char *tit
    cairo_fill(cr);
    PangoLayout *layout = pango_cairo_create_layout(cr);
    PangoFontDescription *font = pango_font_description_from_string(graph_rackbay_label_font ? graph_rackbay_label_font : "Sans Bold 9");
+   graph_scale_pango_font(font);
    pango_layout_set_font_description(layout, font);
    pango_layout_set_width(layout, (int)((width - 10.) * PANGO_SCALE));
    pango_layout_set_height(layout, (int)(23. * PANGO_SCALE));
@@ -287,6 +318,7 @@ static void graph_trunk_tape(cairo_t *cr, const rr_gtk_graph_node_t *n) {
    cairo_stroke(cr);
    PangoLayout *layout = pango_cairo_create_layout(cr);
    PangoFontDescription *font = pango_font_description_from_string("Sans Bold 10");
+   graph_scale_pango_font(font);
    pango_layout_set_font_description(layout, font);
    pango_layout_set_width(layout, (int)((width - 18.) * PANGO_SCALE));
    pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
@@ -321,6 +353,7 @@ static void graph_rackbay_notch_title(cairo_t *cr, double x, double y) {
    cairo_fill(cr);
    PangoLayout *layout = pango_cairo_create_layout(cr);
    PangoFontDescription *font = pango_font_description_from_string("Sans Bold 8");
+   graph_scale_pango_font(font);
    pango_layout_set_font_description(layout, font);
    pango_layout_set_single_paragraph_mode(layout, TRUE);
    pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
@@ -1022,7 +1055,7 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
          cairo_stroke(cr);
          cairo_set_dash(cr, NULL, 0, 0);
          cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-         cairo_set_font_size(cr, 10.);
+         graph_cairo_font_size(cr, 10.);
          cairo_text_extents_t ext;
          cairo_text_extents(cr, "SPARE", &ext);
          cairo_set_source_rgba(cr, 1., .87, .57, 1.);
@@ -1101,7 +1134,7 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
       cairo_set_source_rgb(cr, .015, .022, .03);
       cairo_fill(cr);
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-      cairo_set_font_size(cr, 8.);
+      graph_cairo_font_size(cr, 8.);
       cairo_text_extents_t ext;
       cairo_text_extents(cr, caption, &ext);
       cairo_set_source_rgba(cr, .91, .94, .96, p->disabled ? .5 : .93);
@@ -1120,7 +1153,7 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    PangoFontDescription *font = pango_font_description_new();
    pango_font_description_set_family(font, GRAPH_UI_FAMILY);
    pango_font_description_set_weight(font, PANGO_WEIGHT_SEMIBOLD);
-   pango_font_description_set_absolute_size(font, 12. * PANGO_SCALE);
+   pango_font_description_set_absolute_size(font, 12. * graph_text_scale * PANGO_SCALE);
    pango_layout_set_font_description(layout, font);
    pango_layout_set_text(layout, caption, -1);
    int advance = 0;
@@ -1173,7 +1206,7 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
     * the controls. Other full-height tabs may wrap as before. */
    const gboolean gain_tab = full_height && h >= 30.;
    if (gain_tab) {
-      pango_font_description_set_absolute_size(font, 11. * PANGO_SCALE);
+      pango_font_description_set_absolute_size(font, 11. * graph_text_scale * PANGO_SCALE);
       pango_layout_set_font_description(layout, font);
    }
    const gboolean wrap = h >= 30. && !gain_tab;
@@ -1346,7 +1379,7 @@ static void graph_vertical_pin_label(cairo_t *cr, const char *label, double x, d
    cairo_save(cr);
    cairo_set_source_rgb(cr, .85, .89, .93);
    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-   cairo_set_font_size(cr, 9.);
+   graph_cairo_font_size(cr, 9.);
    cairo_text_extents_t ext;
    cairo_text_extents(cr, label, &ext);
    cairo_move_to(cr, x - ext.width - ext.x_bearing - 11., bottom ? y + 16. : y - 9.);
@@ -1562,6 +1595,7 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
       cairo_clip(cr);
       PangoLayout *caption = pango_cairo_create_layout(cr);
       PangoFontDescription *caption_font = pango_font_description_from_string("Sans Bold 13");
+      graph_scale_pango_font(caption_font);
       pango_layout_set_width(caption, (int)((RR_GTK_GRAPH_NODE_W - 20.) * PANGO_SCALE));
       pango_layout_set_ellipsize(caption, PANGO_ELLIPSIZE_END);
       pango_layout_set_single_paragraph_mode(caption, TRUE);
@@ -1585,7 +1619,7 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
       graph_health_icon(cr, n);
 
       pango_font_description_set_weight(caption_font, PANGO_WEIGHT_MEDIUM);
-      pango_font_description_set_size(caption_font, 11 * PANGO_SCALE);
+      pango_font_description_set_size(caption_font, (int)round(11. * graph_text_scale * PANGO_SCALE));
       pango_layout_set_font_description(caption, caption_font);
       pango_layout_set_text(caption, n->subtitle ? n->subtitle : "", -1);
       pango_layout_set_width(caption, (int)((RR_GTK_GRAPH_NODE_W - 20.) * PANGO_SCALE));
@@ -1593,7 +1627,7 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
       cairo_move_to(cr, n->x + 10, n->y + subtitle_y);
       pango_cairo_show_layout(cr, caption);
       if (n->detail && *n->detail) {
-         pango_font_description_set_size(caption_font, 10 * PANGO_SCALE);
+         pango_font_description_set_size(caption_font, (int)round(10. * graph_text_scale * PANGO_SCALE));
          pango_layout_set_font_description(caption, caption_font);
          pango_layout_set_text(caption, n->detail, -1);
          cairo_move_to(cr, n->x + 10, n->y + subtitle_y + 19.);
@@ -1710,13 +1744,19 @@ static void graph_node_caption_font(cairo_t *cr, const char *text, double text_x
       return;
    }
    cairo_save(cr);
-   cairo_rectangle(cr, node_x + 5., baseline - 15., RR_GTK_GRAPH_NODE_W - 10., 19.);
+   cairo_rectangle(cr, node_x + 5., baseline - 15. - 8. * (graph_text_scale - 1.),
+                   RR_GTK_GRAPH_NODE_W - 10., 19. + 8. * (graph_text_scale - 1.));
    cairo_clip(cr);
    cairo_matrix_t matrix;
    cairo_get_font_matrix(cr, &matrix);
    double size = hypot(matrix.xx, matrix.yx);
    if (!isfinite(size) || size < 5. || size > 40.) {
       size = 10.;
+   }
+   if ((technical || size < 12. * graph_text_scale) &&
+       !graph_secondary_text_visible(cr, size / graph_text_scale)) {
+      cairo_restore(cr);
+      return;
    }
    /* Pango supplies proper UTF-8 shaping, font fallback and readable
     * ellipses; Cairo's toy text API clipped glyphs at random positions. */
@@ -1725,7 +1765,7 @@ static void graph_node_caption_font(cairo_t *cr, const char *text, double text_x
    pango_font_description_set_family(font, technical ? GRAPH_DATA_FAMILY : GRAPH_UI_FAMILY);
    pango_font_description_set_weight(font, technical ? PANGO_WEIGHT_MEDIUM :
       size >= 12. ? PANGO_WEIGHT_SEMIBOLD : PANGO_WEIGHT_MEDIUM);
-   pango_font_description_set_absolute_size(font, size * PANGO_SCALE);
+   pango_font_description_set_absolute_size(font, size * graph_text_scale * PANGO_SCALE);
    pango_layout_set_font_description(layout, font);
    pango_layout_set_width(layout, (int)((right - left) * PANGO_SCALE));
    pango_layout_set_height(layout, -1);
@@ -1740,7 +1780,7 @@ static void graph_node_caption_font(cairo_t *cr, const char *text, double text_x
    pango_layout_set_text(layout, value, -1);
    int lw = 0, lh = 0;
    pango_layout_get_pixel_size(layout, &lw, &lh);
-   graph_text_move_to(cr, left, baseline - MIN((double)lh, 17.) + 2.);
+   graph_text_move_to(cr, left, baseline - MIN((double)lh, 17. + 8. * MAX(0., graph_text_scale - 1.)) + 2.);
    pango_cairo_show_layout(cr, layout);
    pango_font_description_free(font);
    g_object_unref(layout);
@@ -1792,7 +1832,8 @@ static void graph_pcm_footer_caption(cairo_t *cr, const rr_gtk_graph_node_t *n,
 static double graph_wrapped_caption(cairo_t *cr, const char *value,
                                     double x, double y, double width, double height,
                                     double size, gboolean bold, gboolean complete) {
-   if (!value || !*value || width <= 0. || height <= 0.) {
+   if (!value || !*value || width <= 0. || height <= 0. ||
+       (!bold && size <= 11. && !graph_secondary_text_visible(cr, size))) {
       return 0.;
    }
    PangoLayout *layout = pango_cairo_create_layout(cr);
@@ -1874,10 +1915,12 @@ static void graph_wrapped_node_captions(cairo_t *cr,
       }
       /* Compact faces may not have a separate description lane. Never
        * paint a fallback caption over a socket or its gain control. */
-      if (footer_end - 29. >= occupied) {
-         graph_wrapped_caption(cr, node->detail, left, node->y + footer_end - 29.,
-                               width, 27., 11., FALSE, FALSE);
-      }
+      const double lane_height = 27. * graph_text_scale;
+       if (footer_end - lane_height - 2. >= occupied) {
+          graph_wrapped_caption(cr, node->detail, left,
+                                node->y + footer_end - lane_height,
+                                width, lane_height, 11., FALSE, FALSE);
+       }
    }
 }
 /* Geometry shared by rendering and host wire selection. Explicit port
@@ -2918,7 +2961,7 @@ static void graph_rackbay_controls(cairo_t *cr, const rr_gtk_graph_node_t *n) {
          }
       }
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
-      cairo_set_font_size(cr, 7.);
+      graph_cairo_font_size(cr, 7.);
       if (c->label) {
          cairo_text_extents_t ex;
          cairo_text_extents(cr, c->label, &ex);
@@ -2927,7 +2970,7 @@ static void graph_rackbay_controls(cairo_t *cr, const rr_gtk_graph_node_t *n) {
       }
    }
    if (n->rack_control_count > count) {
-      cairo_set_font_size(cr, 7.);
+      graph_cairo_font_size(cr, 7.);
       cairo_move_to(cr, n->x + RR_GTK_GRAPH_NODE_W - 22., n->y + 105.);
       cairo_show_text(cr, "+");
    }
@@ -2993,7 +3036,7 @@ static void graph_compound_face_controls(cairo_t *cr,const rr_gtk_graph_node_t *
          cairo_show_text(cr,known?"VALUE":"--");
       }
       cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_NORMAL);
-      cairo_set_font_size(cr,9.);
+      graph_cairo_font_size(cr, 9.);
       cairo_move_to(cr,x-25.,y+24.);
       cairo_show_text(cr,*c->label?c->label:c->id);
    }
@@ -3033,7 +3076,7 @@ static void graph_pin_backing(cairo_t *cr, double x, double y, rrui_patch_signal
       /* Reserve separate vertical lanes for the gain rail, socket caption
        * and live dB readback; they must never paint over one another. */
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-      cairo_set_font_size(cr, 9.);
+      graph_cairo_font_size(cr, 9.);
       cairo_set_source_rgba(cr, .98, .99, 1., .94);
       const char *name = output ? "AUDIO OUT" : "AUDIO IN";
       cairo_move_to(cr, output ? x - w + 9. : x + 23., y + 3.);
@@ -3283,7 +3326,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                cairo_set_source_rgb(cr, n->stale ? .66 : 1., n->stale ? .68 : 1., n->stale ? .70 : 1.);
             }
             cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-            cairo_set_font_size(cr, 13);
+            graph_cairo_font_size(cr, 13);
             const char *title = n->title ? n->title : "Node";
             const char *newline = strchr(title, '\n');
             const gboolean wrapped_captions = rr_gtk_graph_wrap_captions(n);
@@ -3299,9 +3342,9 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                 * Reserve separate lines above its first socket row. */
                char *name = g_strndup(title, (gsize)(newline - title));
                graph_node_caption(cr, name, n->x + 29., n->y + 20., n->x);
-               cairo_set_font_size(cr, 10.);
+               graph_cairo_font_size(cr, 10.);
                graph_node_caption(cr, newline + 1, n->x + 10., n->y + 36., n->x);
-               cairo_set_font_size(cr, 12.);
+               graph_cairo_font_size(cr, 12.);
                g_free(name);
             } else if (n->shape != RR_GTK_GRAPH_SHAPE_RECT && newline) {
                /* Status and percentage get independent non-port rows. The
@@ -3321,7 +3364,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                const gboolean inset = graph_health_position(cr, n, &icon_x, &icon_y);
                graph_node_caption(cr, first, inset ? MAX(center - ext.width / 2., icon_x + 13.) : center - ext.width / 2., inset ? icon_y + 4. : n->y + 33., n->x);
                if (third) {
-                  cairo_set_font_size(cr, 10.);
+                  graph_cairo_font_size(cr, 10.);
                   cairo_text_extents(cr, state, &ext);
                   graph_node_caption(cr, state, center - ext.width / 2., n->y + 49., n->x);
                   second = third + 1;
@@ -3330,14 +3373,14 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                if (g_str_has_prefix(title, "Tone Detector")) {
                   /* Detector state/frequency occupy dedicated header lines
                    * above every socket; never paint status across the pins. */
-                  cairo_set_font_size(cr, 10.);
+                  graph_cairo_font_size(cr, 10.);
                   cairo_save(cr);
                   cairo_rectangle(cr, n->x + 23., n->y + 43., RR_GTK_GRAPH_NODE_W - 46., 34.);
                   cairo_clip(cr);
                   graph_node_caption(cr, second, center - ext.width / 2., n->y + 65., n->x);
                   cairo_restore(cr);
                } else {
-                  cairo_set_font_size(cr, 11.);
+                  graph_cairo_font_size(cr, 11.);
                   /* Other shaped modules retain their center status lane. */
                   cairo_save(cr);
                   cairo_rectangle(cr, n->x + 23., n->y + 76., RR_GTK_GRAPH_NODE_W - 46., 17.);
@@ -3345,7 +3388,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                   graph_node_caption(cr, second, center - ext.width / 2., n->y + 88., n->x);
                   cairo_restore(cr);
                }
-               cairo_set_font_size(cr, 12.);
+               graph_cairo_font_size(cr, 12.);
                g_free(state);
                g_free(first);
             } else {
@@ -3410,19 +3453,19 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                const char *status = n->deleted ? "DELETED" : "INACTIVE";
                cairo_save(cr);
                cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-               cairo_set_font_size(cr, 10.);
+               graph_cairo_font_size(cr, 10.);
                cairo_set_source_rgb(cr, .99, .25, .27);
                cairo_move_to(cr, n->x + RR_GTK_GRAPH_NODE_W - (n->deleted ? 65. : 69.), n->y + 24.);
                cairo_show_text(cr, status);
                cairo_restore(cr);
             }
             cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
-            cairo_set_font_size(cr, 10);
+            graph_cairo_font_size(cr, 10);
             if (n->shape == RR_GTK_GRAPH_SHAPE_RECT && !wrapped_captions) {
                if (graph_rackbay_enabled) {
                   gboolean light = n->rack_finish == 1;
                   cairo_set_source_rgb(cr, light ? .15 : .82, light ? .16 : .86, light ? .17 : .89);
-                  cairo_set_font_size(cr, 8.5);
+                  graph_cairo_font_size(cr, 8.5);
                   graph_node_caption(cr, n->subtitle, n->x + 21, n->y + 36, n->x);
                } else {
                   graph_node_caption(cr, n->subtitle, n->x + 10,
@@ -3443,7 +3486,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                cairo_clip(cr);
                cairo_set_source_rgba(cr, .02, .07, .11, .45);
                cairo_paint(cr);
-               cairo_set_font_size(cr, 8.);
+               graph_cairo_font_size(cr, 8.);
                char status[96];
                g_snprintf(status, sizeof(status), "NOTCHES  %u / 6", n->notch_count);
                cairo_set_source_rgb(cr, .87, .92, .96);
@@ -3489,7 +3532,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                }
                cairo_stroke(cr);
                cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_BOLD);
-               cairo_set_font_size(cr,9.);
+               graph_cairo_font_size(cr, 9.);
                cairo_move_to(cr,cx-5.5,cy+3.5);
                cairo_show_text(cr,"IC");
                cairo_restore(cr);
@@ -3500,7 +3543,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             if(n->compound_symbol) graph_compound_face_controls(cr,n);
             if (!wrapped_captions && n->shape == RR_GTK_GRAPH_SHAPE_RECT && !n->trunk_rows && !n->notch_status && n->detail && *n->detail &&
                 !(n->title && g_str_has_prefix(n->title, "proc.lv2."))) {
-               cairo_set_font_size(cr, 9);
+               graph_cairo_font_size(cr, 9);
                /* Place detail in an unoccupied header/footer lane derived from
                 * actual socket geometry, never over a colored faceplate. */
                gboolean has_mute = FALSE;
@@ -3546,11 +3589,11 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                      g_snprintf(footer, sizeof(footer), "%s | Q:--/--", stats);
                   }
                   cairo_set_source_rgb(cr, .86, .92, .96);
-                  cairo_set_font_size(cr, 9.5);
+                  graph_cairo_font_size(cr, 9.5);
                   graph_pcm_footer_caption(cr, n, footer, n->y + node_h - 7.);
                } else {
                   cairo_set_source_rgb(cr, .86, .92, .96);
-                  cairo_set_font_size(cr, 9.5);
+                  graph_cairo_font_size(cr, 9.5);
                   graph_pcm_footer_caption(cr, n, stats, n->y + node_h - 19.);
                   char range[104];
                   if (n->network_transport && n->network_frames_sent_known)
@@ -3603,11 +3646,11 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
 
          if (n->fwdsp) {
             cairo_set_source_rgb(cr, .98, .77, .43);
-            cairo_set_font_size(cr, 9);
+            graph_cairo_font_size(cr, 9);
             cairo_move_to(cr, n->x + RR_GTK_GRAPH_NODE_W - 44., n->y + node_h - 7.);
             cairo_show_text(cr, "fwdsp");
          }
-         cairo_set_font_size(cr, 10);
+         graph_cairo_font_size(cr, 10);
 
          if (n->trunk_rows || n->shape != RR_GTK_GRAPH_SHAPE_RECT || (n->ports && n->port_count)) {
             /* Rectangular DSP/PCM blocks also own explicit named ports.
@@ -3706,7 +3749,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                pin(cr, n->x + RR_GTK_GRAPH_NODE_W, y, TRUE, FALSE);
             }
             cairo_set_source_rgb(cr, .96, .65, .27);
-            cairo_set_font_size(cr, 8);
+            graph_cairo_font_size(cr, 8);
             cairo_move_to(cr, n->x + 10, n->y + 102);
             cairo_show_text(cr, "BYPASS");
          }
