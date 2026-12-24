@@ -1885,8 +1885,8 @@ static void graph_route_cache_put(GBytes *key,const rrui_wire_route_t *route) {
  * when the graph snapshot changes edge enumeration order. */
 static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
       guint count, const rr_gtk_graph_edge_t *edges, guint edge_count,
-      guint index, double *offset) {
-   if (!nodes || !edges || index >= edge_count || !offset) return FALSE;
+      guint index, double *offset, double *x_offset) {
+   if (!nodes || !edges || index >= edge_count || !offset || !x_offset) return FALSE;
    const rr_gtk_graph_edge_t *e = &edges[index];
    if (e->to >= count) return FALSE;
    const gboolean exact = e->exact_ports || e->exact_to;
@@ -1925,6 +1925,9 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
    }
    if (total < 2) return FALSE;
    *offset = ((double)rank - ((double)total - 1.) * .5) * 14.;
+   /* Keep each vertical arrival on its own x lane. The final horizontal
+    * lead is deliberately short so only the last few pixels converge. */
+   *x_offset = (double)rank * 8.;
    return TRUE;
 }
 rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guint count,
@@ -2105,16 +2108,17 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
        * separate right up to the destination by giving each a short,
        * vertically distinct final approach instead of overlapping
        * collinear horizontal runs. */
-      double arrival_offset = 0.;
+      double arrival_offset = 0., arrival_x_offset = 0.;
       if (sd == 1 && td == -1 && x1 - x0 >= 48. &&
           graph_wire_fanin_approach(nodes, count, edges, edge_count,
-                                    index, &arrival_offset)) {
+                                    index, &arrival_offset, &arrival_x_offset)) {
          const double gap = x1 - x0;
          const double mid = x0 + CLAMP(gap * .5 + route_lane, 24., gap - 24.);
+         const double arrival_x = x1 - arrival_x_offset;
          rrui_wire_route_t approach = {
             .p = {{x0,y0}, {mid,y0}, {mid,y1 + arrival_offset},
-                  {x1,y1 + arrival_offset}, {x1,y1}},
-            .count = 5
+                  {arrival_x,y1 + arrival_offset}, {arrival_x,y1}, {x1,y1}},
+            .count = arrival_x_offset > .01 ? 6 : 5
          };
          if (rrui_wire_route_clear(&approach, boxes, used)) {
             route = approach;
