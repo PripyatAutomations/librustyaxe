@@ -82,9 +82,28 @@ static void test_voltage_graph(void) {
    assert(rr_control_graph_output_voltage(g, "inverter", &valid, &voltage) && valid && voltage == 0.);
    assert(rr_control_graph_source_set(g, "bool", true, false));
    assert(rr_control_graph_output_voltage(g, "inverter", &valid, &voltage) && valid && voltage == 10.);
+   assert(rr_control_graph_source_set_voltage(g, "bool", true, 5.));
+   assert(rr_control_graph_output_voltage(g, "inverter", &valid, &voltage) && valid && voltage == 5.);
+   assert(rr_control_graph_source_set_voltage(g, "bool", true, 2.5));
+   assert(rr_control_graph_output_voltage(g, "inverter", &valid, &voltage) && valid && voltage == 7.5);
+   assert(rr_control_graph_source_set_voltage(g, "bool", true, -1.));
+   assert(rr_control_graph_output_voltage(g, "inverter", &valid, &voltage) && valid && voltage == 10.);
+   assert(rr_control_graph_source_set_voltage(g, "bool", true, 11.));
+   assert(rr_control_graph_output_voltage(g, "inverter", &valid, &voltage) && valid && voltage == 0.);
    assert(rr_control_graph_source_set(g, "bool", false, false));
    assert(rr_control_graph_output_voltage(g, "inverter", &valid, &voltage) && !valid && voltage == 0.);
    rr_control_graph_free(g);
+
+   const float samples[] = {0.f, 2.5f, 5.f, 10.f};
+   float scratch[4];
+   rr_voltage_wire_t wire = {.pin = 0, .signal = rr_voltage_samples(samples, 4, 1.)};
+   rr_voltage_signal_t result;
+   assert(rr_gate_evaluate_voltage_block(RR_GATE_NOT, 1, &wire, 1, 5., 4, scratch, &result));
+   assert(result.valid && result.samples[0] == 10.f && result.samples[1] == 7.5f &&
+          result.samples[2] == 5.f && result.samples[3] == 0.f);
+   wire.signal.valid = false;
+   assert(!rr_gate_evaluate_voltage_block(RR_GATE_NOT, 1, &wire, 1, 5., 4, scratch, &result));
+   assert(!result.valid && scratch[0] == 0.f && scratch[3] == 0.f);
 }
 static void test_sampled_control_graph(void) {
    rr_control_graph_t *g = rr_control_graph_new();
