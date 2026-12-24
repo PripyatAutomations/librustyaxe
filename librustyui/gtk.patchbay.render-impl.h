@@ -973,6 +973,15 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
       else if (!g_strcmp0(p->name, "MONO TAP")) caption = "TAP";
       else if (!g_strcmp0(p->name, "MONITOR")) caption = "MON";
    } else if (!strcmp(p->name, "NOTCH ACTIVE")) caption = "ACTIVE";
+   /* Output tabs on shaped utility blocks have a narrower label lane.
+    * Direction is already shown by the socket side and chevrons. */
+   if (p->output && p->x > 1. && p->x < RR_GTK_GRAPH_NODE_W - 1. &&
+       !g_strcmp0(caption, "MONO OUT")) {
+      caption = "MONO";
+   }
+   if (!g_strcmp0(caption, "THRESHOLD")) {
+      caption = "THRESH";
+   }
    char state_caption[96];
    if (p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN && p->show_boolean_state) {
       g_snprintf(state_caption, sizeof(state_caption), "%s %c", caption,
