@@ -34,6 +34,13 @@ int main(void) {
    rrui_patch_rgb_t red = rrui_patch_signal_rgb(RRUI_PATCH_PTT);
    rrui_patch_rgb_t yellow = rrui_patch_signal_rgb(RRUI_PATCH_COS);
    assert(red.r > red.g && yellow.r > yellow.b);
+   rrui_patch_rgb_t iq = rrui_patch_signal_rgb(RRUI_PATCH_IQ);
+   rrui_patch_rgb_t i = rrui_patch_signal_rgb(RRUI_PATCH_I);
+   rrui_patch_rgb_t q = rrui_patch_signal_rgb(RRUI_PATCH_Q);
+   assert(fabs(iq.r - iq.g) < .1 && fabs(iq.g - iq.b) < .1);
+   assert(i.g > i.r && i.b > i.r);
+   assert(q.r > q.g && q.b > q.g);
+   assert(i.g > q.g && q.r > i.r);
    assert(rrui_patch_signal_rgb(RRUI_PATCH_AUDIO_L).b > rrui_patch_signal_rgb(RRUI_PATCH_AUDIO_L).r);
    assert(rrui_patch_direction_rgb(true).b > rrui_patch_direction_rgb(false).b);
    double x = -1., y = -1.;
