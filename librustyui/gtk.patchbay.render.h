@@ -107,6 +107,23 @@ typedef enum {
    RRUI_GTK_PORT_ROLE_PTT = 1,
    RRUI_GTK_PORT_ROLE_COS = 2
 } rrui_gtk_port_role_t;
+typedef enum {
+   RR_GTK_GRAPH_PORT_COLOR_DEFAULT = 0,
+   RR_GTK_GRAPH_PORT_COLOR_I,
+   RR_GTK_GRAPH_PORT_COLOR_Q
+} rr_gtk_graph_port_color_t;
+static inline rr_gtk_graph_port_color_t rr_gtk_graph_port_color_variant(rr_gtk_graph_signal_t signal, const char *name) {
+   if (signal != RR_GTK_GRAPH_SIGNAL_REAL || !name) {
+      return RR_GTK_GRAPH_PORT_COLOR_DEFAULT;
+   }
+   if (!g_ascii_strcasecmp(name, "I")) {
+      return RR_GTK_GRAPH_PORT_COLOR_I;
+   }
+   if (!g_ascii_strcasecmp(name, "Q")) {
+      return RR_GTK_GRAPH_PORT_COLOR_Q;
+   }
+   return RR_GTK_GRAPH_PORT_COLOR_DEFAULT;
+}
 typedef struct {
    const char *name;
    rr_gtk_graph_signal_t signal;
@@ -122,6 +139,7 @@ typedef struct {
    gboolean show_boolean_state, boolean_valid, boolean_high;
    gboolean gain_slider; /* Explicit slider-bearing socket gets tall strip. */
    gboolean allow_inactive_patch; /* Permanently wired socket; grey while source unavailable. */
+   rr_gtk_graph_port_color_t color_variant; /* Visual-only I/Q component identity; signal remains REAL. */
 } rr_gtk_graph_port_t;
 
 /* Shared semantic pin spacing: reserve one row per socket on each side,
