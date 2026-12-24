@@ -717,6 +717,10 @@ static inline bool rrui_schematic_viewer_update_if_same(rrui_schematic_viewer_t 
    const rr_gtk_graph_edge_t *edges,size_t edge_count) {
    size_t visible=0;
    bool repaint=false;
+   if (fabs(v->prepared_text_scale - rrui_gtk_schematic_text_scale()) > .001) {
+      rrui_schematic_viewer_scale_sync(v);
+      repaint=true;
+   }
    for (size_t i=0;i<count;i++) {
       const rr_gtk_graph_node_t *src=&nodes[i];
       if (src->hidden || src->ports_only || !ids[i] || !*ids[i]) continue;
