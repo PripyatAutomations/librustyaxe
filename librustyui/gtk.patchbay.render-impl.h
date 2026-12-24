@@ -484,16 +484,14 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count) {
                                                 {"FREQ", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 82., FALSE},
                                                 {"Q", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 104., FALSE},
                                                 {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE}},
-                                    /* Four compact rows stay within the utility's
-                                     * vertical side wall (y=35..117) and below the
-                                     * title. The final row used to be clipped by
-                                     * the lower chamfer at y=118. */
-                                    tone[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 48., FALSE},
-                                              {"FREQ", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 67., FALSE},
-                                              {"THRESH", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 86., FALSE},
-                                              {"TOL", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 105., FALSE},
-                                              {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 48., FALSE},
-                                              {"DETECT", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 105., FALSE}},
+                                    /* Four evenly spaced rows fit the taller faceplate's
+                                     * vertical side wall with a clear gap between tabs. */
+                                    tone[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 50., FALSE},
+                                              {"FREQ", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 71., FALSE},
+                                              {"THRESH", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 92., FALSE},
+                                              {"TOL", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 113., FALSE},
+                                              {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 50., FALSE},
+                                              {"DETECT", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 113., FALSE}},
                                     /* Beep Buster has a rectangular face, unlike the
                                      * sloped utility modules. Its socket centers must
                                      * sit on the outer walls (also used by hit tests
@@ -3325,7 +3323,7 @@ void rr_gtk_graph_draw_foreground(cairo_t *cr, const rr_gtk_graph_node_t *nodes,
 
 /* One deterministic graph arranger for the client and server patchbays.
  * Edges set horizontal flow, and disconnected pipelines occupy separate
- * vertical bands. Do not co-locate 216x152 blocks or squeeze out wire aisles.
+ * vertical bands. Do not co-locate 240x168 blocks or squeeze out wire aisles.
  * Cycles are left at the nearest reachable layer (Kahn fallback). */
 void rr_gtk_graph_auto_layout(rr_gtk_graph_node_t *nodes, guint count, const rr_gtk_graph_edge_t *edges, guint edge_count, double column_gap, double row_gap) {
    if (!nodes || !count) {

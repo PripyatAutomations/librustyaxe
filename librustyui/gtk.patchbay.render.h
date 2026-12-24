@@ -213,8 +213,8 @@ typedef struct {
    gboolean pending; /* Requested cable not confirmed by the live graph. */
 } rr_gtk_graph_edge_t;
 rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guint count, const rr_gtk_graph_edge_t *edges, guint edge_count, guint index);
-/* Enlarged Hybrid faceplate. All topology and pointer consumers share these
- * logical dimensions; the drawn wire still ends at the actual socket. */
+/* Generous shared faceplate dimensions. Paint, hit-testing, auto-layout
+ * and wire geometry all use the same logical bounds. */
 /* Rackbay modules occupy integral 40px rack units; a 5U faceplate
  * leaves 1U between the repeating 6U mounting rails. */
 #define RRUI_GTK_RACK_UNIT_H 40.
@@ -222,12 +222,11 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
 static inline double rrui_gtk_rack_snap_y(double y, double origin) {
    return origin + round((y - origin) / RRUI_GTK_RACK_UNIT_H) * RRUI_GTK_RACK_UNIT_H;
 }
-#define RR_GTK_GRAPH_NODE_W 216
-/* Taller common faceplate: LV2 bottom parameter captions sit BELOW the
- * lower R-channel socket strip instead of intersecting it. This is the
- * shared drawing, hit-test, auto-layout and shove bounding-box height. */
+#define RR_GTK_GRAPH_NODE_W 240
+/* The standard faceplate has a little more vertical breathing room.
+ * LV2, multi-port and telemetry-heavy blocks grow beyond this baseline. */
 #define RR_GTK_GRAPH_NODE_H 184
-#define RR_GTK_GRAPH_COMPACT_H 152
+#define RR_GTK_GRAPH_COMPACT_H 168
 /* Panel layout follows the final typed socket, never a fixed location.
  * Shared between height, paint and canvas bounds for every host frontend. */
 static inline double rr_gtk_graph_status_panel_y(const rr_gtk_graph_node_t *node) {
@@ -243,9 +242,9 @@ static inline double rr_gtk_graph_status_panel_y(const rr_gtk_graph_node_t *node
    }
    return y;
 }
-/* Height depends on the equipment's actual face controls. LV2 processors
- * reserve a bottom parameter lane and A/B Switch has two stereo inputs.
- * All ordinary blocks retain the original compact height. */
+/* Height follows the equipment's actual face controls. LV2 processors
+ * reserve a bottom parameter lane; PCM telemetry and additional ports
+ * expand the body rather than squeezing labels into existing rows. */
 static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
    if (node && node->trunk_rows) {
       double height = RRUI_TRUNK_HEADER_HEIGHT + node->trunk_rows * RRUI_TRUNK_ROW_HEIGHT + RRUI_TRUNK_FOOTER_HEIGHT;
@@ -256,7 +255,7 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
    /* Auto-notch has two PCM/control socket rows PLUS live measurement and
     * LED readouts. A compact 152px body clips both status rows through the
     * lower utility silhouette, so reserve the same height as LV2. */
-   double height = node && node->notch_status ? (double)RR_GTK_GRAPH_NODE_W : node && ((node->title &&
+   double height = node && node->notch_status ? (double)RR_GTK_GRAPH_NODE_H : node && ((node->title &&
                    (g_str_has_prefix(node->title, "proc.lv2.") || (!g_strcmp0(node->title, "A/B Switch") || !g_strcmp0(node->title, "Switch, A/B, Audio")))) ||
                    node->notch_status)
                       ? RR_GTK_GRAPH_NODE_H : RR_GTK_GRAPH_COMPACT_H;
@@ -299,6 +298,18 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
    /* Height must agree between drawing, hit testing and wire geometry. */
    if (rr_gtk_graph_rackbay_style())
       height = ceil(height / RRUI_GTK_RACK_UNIT_H) * RRUI_GTK_RACK_UNIT_H;
+   return height;
+}
+/* Drag bounds must reserve the tallest visible face, not merely the common
+ * baseline. This covers notch panels and blocks with many typed ports. */
+static inline double rr_gtk_graph_max_node_height(const rr_gtk_graph_node_t *nodes,
+                                                   guint count) {
+   double height = RR_GTK_GRAPH_NODE_H;
+   for (guint i = 0; nodes && i < count; i++) {
+      if (!nodes[i].hidden) {
+         height = MAX(height, rr_gtk_graph_node_height(&nodes[i]));
+      }
+   }
    return height;
 }
 #define RR_GTK_GRAPH_PIN_L_Y 80.
