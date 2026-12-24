@@ -2083,6 +2083,57 @@ static void graph_routed_path(cairo_t *cr, const rrui_wire_route_t *r) {
    }
    cairo_line_to(cr,r->p[r->count-1].x,r->p[r->count-1].y);
 }
+/* Walk two orthogonal routes from their common source. A shorter
+ * segment can end at a branch inside the other route's longer segment. */
+static double graph_wire_common_prefix(const rrui_wire_route_t *a,
+                                       const rrui_wire_route_t *b) {
+   if (a->count < 2 || b->count < 2 ||
+       hypot(a->p[0].x-b->p[0].x, a->p[0].y-b->p[0].y) > .01) {
+      return 0.;
+   }
+   rrui_wire_point_t p = a->p[0];
+   unsigned i = 1, j = 1;
+   double length = 0.;
+   while (i < a->count && j < b->count) {
+      double ax = a->p[i].x-p.x, ay = a->p[i].y-p.y;
+      double bx = b->p[j].x-p.x, by = b->p[j].y-p.y;
+      double al = hypot(ax,ay), bl = hypot(bx,by);
+      if (al < .01) { i++; continue; }
+      if (bl < .01) { j++; continue; }
+      if (fabs(ax/al-bx/bl) > .001 || fabs(ay/al-by/bl) > .001) {
+         break;
+      }
+      double step = MIN(al,bl);
+      p.x += ax/al*step;
+      p.y += ay/al*step;
+      length += step;
+      if (al <= step+.01) i++;
+      if (bl <= step+.01) j++;
+   }
+   return length;
+}
+static void graph_wire_trim_prefix(rrui_wire_route_t *r, double length) {
+   unsigned i = 1;
+   while (i < r->count) {
+      double dx = r->p[i].x-r->p[i-1].x, dy = r->p[i].y-r->p[i-1].y;
+      double d = hypot(dx,dy);
+      if (length < d-.01) {
+         r->p[i-1].x += dx*length/d;
+         r->p[i-1].y += dy*length/d;
+         break;
+      }
+      length -= d;
+      i++;
+   }
+   if (i >= r->count) {
+      r->count = 0;
+      return;
+   }
+   if (i > 1) {
+      memmove(r->p, r->p+i-1, (r->count-i+1)*sizeof(r->p[0]));
+      r->count -= i-1;
+   }
+}
 static gboolean graph_highlight_paint;
 static const gboolean *graph_highlight_edge_mask;
 /* Wire-end markers are drawn in a separate foreground pass. */
@@ -2310,6 +2361,38 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       const double wire_ex = ex + (target_right ? 6. : -6.);
       rrui_wire_route_t route = rr_gtk_graph_wire_route(nodes,n_nodes,edges,n_edges,i);
       if (route.count) {
+         /* A fanout is one net until it diverges. Give live routes
+          * ownership of the shared stem, then use edge order to avoid
+          * drawing the same stem twice among equally styled branches.
+          * Never merge distinct output sockets or unrelated crossings. */
+         double shared = 0.;
+         for (guint j = 0; j < n_edges; j++) {
+            const rr_gtk_graph_edge_t *o = &edges[j];
+            if (j == i || o->trunk_pair || o->from != e->from ||
+                o->kind != e->kind || o->to >= n_nodes || nodes[o->to].hidden ||
+                (graph_highlight_edge_mask && !graph_highlight_edge_mask[j])) {
+               continue;
+            }
+            const gboolean exact = e->exact_ports || e->exact_from;
+            if (exact != (o->exact_ports || o->exact_from) ||
+                (exact ? e->from_port != o->from_port : e->src_pin != o->src_pin) ||
+                (!exact && number && e->control_pin != o->control_pin)) {
+               continue;
+            }
+            const gboolean dormant = o->pending || a->stale || a->failed ||
+               nodes[o->to].stale || nodes[o->to].failed;
+            if ((!inactive && dormant) || (inactive == dormant && j > i)) {
+               continue;
+            }
+            rrui_wire_route_t other = rr_gtk_graph_wire_route(nodes,n_nodes,edges,n_edges,j);
+            shared = MAX(shared, graph_wire_common_prefix(&route, &other));
+         }
+         if (shared > .01) {
+            graph_wire_trim_prefix(&route, shared);
+         }
+         if (route.count < 2) {
+            continue;
+         }
          graph_routed_path(cr,&route);
       } else {
          rr_patchbay_wire_stem_controls(wire_sx, from_y, wire_ex, to_y, graph_wire_sag, &start, &end, &cx, &cy0, &cy1);
