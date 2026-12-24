@@ -275,6 +275,9 @@ static inline gboolean rr_gtk_graph_compact_pcm_face(const rr_gtk_graph_node_t *
       !rr_gtk_graph_rackbay_style() &&
       !(node->label_tape && *node->label_tape);
 }
+#define RR_GTK_GRAPH_PIN_L_Y 80.
+#define RR_GTK_GRAPH_PIN_R_Y 116.
+#define RR_GTK_GRAPH_PIN_MONO_Y 98.
 /* Height follows the equipment's actual face controls. LV2 processors
  * reserve a bottom parameter lane; PCM telemetry and additional ports
  * expand the body rather than squeezing labels into existing rows. */
@@ -387,9 +390,6 @@ static inline double rr_gtk_graph_max_node_height(const rr_gtk_graph_node_t *nod
    }
    return height;
 }
-#define RR_GTK_GRAPH_PIN_L_Y 80.
-#define RR_GTK_GRAPH_PIN_R_Y 116.
-#define RR_GTK_GRAPH_PIN_MONO_Y 98.
 /* Raised port rows for shaped/utility blocks. Leave a readable header
  * above the first socket even on a 5-input comparator. */
 /* Match the 23%-77% straight side of the Utility silhouette:
