@@ -18,6 +18,11 @@
 #include <math.h>
 #include <string.h>
 
+/* Pango resolves the ordered family list against the installed fonts. No
+ * hard dependency on an application-bundled font or a particular OS. */
+#define GRAPH_UI_FAMILY "Inter, Noto Sans, Sans"
+#define GRAPH_DATA_FAMILY "Iosevka, Inter, Noto Sans, Sans"
+
 GtkWidget *rr_gtk_graph_toolbar_new(void) {
    GtkWidget *tools = gtk_flow_box_new();
    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(tools), GTK_SELECTION_NONE);
@@ -1096,7 +1101,9 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    const gboolean inset = p->x > 1. && p->x < RR_GTK_GRAPH_NODE_W - 1.;
    /* Measure with exactly the same font used to paint the socket. */
    PangoLayout *layout = pango_cairo_create_layout(cr);
-   PangoFontDescription *font = pango_font_description_from_string("Sans Bold");
+   PangoFontDescription *font = pango_font_description_new();
+   pango_font_description_set_family(font, GRAPH_UI_FAMILY);
+   pango_font_description_set_weight(font, PANGO_WEIGHT_SEMIBOLD);
    pango_font_description_set_absolute_size(font, 12. * PANGO_SCALE);
    pango_layout_set_font_description(layout, font);
    pango_layout_set_text(layout, caption, -1);
@@ -1145,7 +1152,15 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    cairo_set_source_rgba(cr, .98, .99, 1., p->disabled ? .48 : .98);
    /* Full-height ports may wrap to two lines. Compact utility tabs
     * remain single-line so they cannot overlap the next socket. */
-   const gboolean wrap = h >= 30.;
+   /* A gain-bearing tab needs three separate lanes: rail, caption and
+    * numeric value. Keep its label single-line instead of wrapping into
+    * the controls. Other full-height tabs may wrap as before. */
+   const gboolean gain_tab = full_height && h >= 30.;
+   if (gain_tab) {
+      pango_font_description_set_absolute_size(font, 11. * PANGO_SCALE);
+      pango_layout_set_font_description(layout, font);
+   }
+   const gboolean wrap = h >= 30. && !gain_tab;
    pango_layout_set_width(layout, (int)(tab.label_width * PANGO_SCALE));
    pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
    pango_layout_set_single_paragraph_mode(layout, !wrap);
@@ -1670,7 +1685,8 @@ gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes, guint count, double 
 }
 /* Keep long captions inside their blocks, never across neighboring sockets.
  * Full metadata remains accessible to the caller for tooltips/details. */
-static void graph_node_caption(cairo_t *cr, const char *text, double text_x, double baseline, double node_x) {
+static void graph_node_caption_font(cairo_t *cr, const char *text, double text_x, double baseline,
+                                    double node_x, gboolean technical) {
    const char *value = text ? text : "";
    const double left = MAX(text_x, node_x + 5.);
    const double right = node_x + RR_GTK_GRAPH_NODE_W - 6.;
@@ -1690,14 +1706,21 @@ static void graph_node_caption(cairo_t *cr, const char *text, double text_x, dou
     * ellipses; Cairo's toy text API clipped glyphs at random positions. */
    PangoLayout *layout = pango_cairo_create_layout(cr);
    PangoFontDescription *font = pango_font_description_new();
-   pango_font_description_set_family(font, "Sans");
-   pango_font_description_set_weight(font, size >= 11. ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL);
+   pango_font_description_set_family(font, technical ? GRAPH_DATA_FAMILY : GRAPH_UI_FAMILY);
+   pango_font_description_set_weight(font, technical ? PANGO_WEIGHT_MEDIUM :
+      size >= 12. ? PANGO_WEIGHT_SEMIBOLD : PANGO_WEIGHT_MEDIUM);
    pango_font_description_set_absolute_size(font, size * PANGO_SCALE);
    pango_layout_set_font_description(layout, font);
    pango_layout_set_width(layout, (int)((right - left) * PANGO_SCALE));
    pango_layout_set_height(layout, -1);
    pango_layout_set_single_paragraph_mode(layout, TRUE);
    pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
+   if (technical) {
+      PangoAttrList *attrs = pango_attr_list_new();
+      pango_attr_list_insert(attrs, pango_attr_font_features_new("tnum=1"));
+      pango_layout_set_attributes(layout, attrs);
+      pango_attr_list_unref(attrs);
+   }
    pango_layout_set_text(layout, value, -1);
    int lw = 0, lh = 0;
    pango_layout_get_pixel_size(layout, &lw, &lh);
@@ -1707,13 +1730,16 @@ static void graph_node_caption(cairo_t *cr, const char *text, double text_x, dou
    g_object_unref(layout);
    cairo_restore(cr);
 }
+static void graph_node_caption(cairo_t *cr, const char *text, double text_x, double baseline, double node_x) {
+   graph_node_caption_font(cr, text, text_x, baseline, node_x, FALSE);
+}
 /* Fit PCM footer text to the silhouette, not the connection envelope.
  * Sample the full text band with a small margin before Pango ellipsizes. */
 static void graph_pcm_footer_caption(cairo_t *cr, const rr_gtk_graph_node_t *n,
                                      const char *value, double baseline) {
    if (graph_rackbay_enabled ||
        (n->shape == RR_GTK_GRAPH_SHAPE_RECT && !n->fwdsp)) {
-      graph_node_caption(cr, value, n->x + 9., baseline, n->x);
+      graph_node_caption_font(cr, value, n->x + 9., baseline, n->x, TRUE);
       return;
    }
    cairo_save(cr);
@@ -1739,8 +1765,8 @@ static void graph_pcm_footer_caption(cairo_t *cr, const rr_gtk_graph_node_t *n,
       cairo_rectangle(cr, left, baseline - 12., right - left, 16.);
       cairo_clip(cr);
       /* Adjust the caption's logical right edge to match the safe band. */
-      graph_node_caption(cr, value, left, baseline,
-                         right - RR_GTK_GRAPH_NODE_W + 6.);
+      graph_node_caption_font(cr, value, left, baseline,
+                              right - RR_GTK_GRAPH_NODE_W + 6., TRUE);
    }
    cairo_restore(cr);
 }
@@ -1755,9 +1781,9 @@ static double graph_wrapped_caption(cairo_t *cr, const char *value,
    }
    PangoLayout *layout = pango_cairo_create_layout(cr);
    PangoFontDescription *font = pango_font_description_new();
-   pango_font_description_set_family(font, "Sans");
+   pango_font_description_set_family(font, GRAPH_UI_FAMILY);
    pango_font_description_set_absolute_size(font, size * PANGO_SCALE);
-   pango_font_description_set_weight(font, bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL);
+   pango_font_description_set_weight(font, bold ? PANGO_WEIGHT_SEMIBOLD : PANGO_WEIGHT_MEDIUM);
    pango_layout_set_font_description(layout, font);
    pango_layout_set_text(layout, "Ag", -1);
    int line_height = 0;
@@ -1806,20 +1832,20 @@ static void graph_wrapped_node_captions(cairo_t *cr,
    const gboolean subtitle = node->subtitle && *node->subtitle;
    double used = graph_wrapped_caption(cr, node->title ? node->title : "Node",
       node->x + title_left, node->y + y, title_width,
-      MIN(34., end - y - (subtitle ? 16. : 0.)), 12., TRUE, FALSE);
+      MIN(36., end - y - (subtitle ? 17. : 0.)), 13., TRUE, FALSE);
    y += used + 3.;
    cairo_set_source_rgba(cr, .90, .94, .97, .96);
    used = graph_wrapped_caption(cr, node->subtitle, left, node->y + y,
-      width, end - y, 10., FALSE, FALSE);
+      width, end - y, 11., FALSE, FALSE);
    if (used > 0.) {
       y += used + 3.;
    }
-   cairo_set_source_rgba(cr, .80, .88, .92, .96);
+   cairo_set_source_rgba(cr, .87, .93, .97, .98);
    /* Keep short detail in the header; long detail gets a separate lane
     * rather than ellipsizing it above the sockets. A user label tape owns
     * the lower face, so do not draw over it. */
    used = graph_wrapped_caption(cr, node->detail, left, node->y + y,
-      width, end - y, 9., FALSE, TRUE);
+      width, end - y, 10., FALSE, TRUE);
    if (!used && !(node->label_tape && *node->label_tape) &&
        ((node->ports && node->port_count) || node->pcm_stats)) {
       const double footer_end = height - (node->pcm_stats ? 40. : 8.);
@@ -1834,7 +1860,7 @@ static void graph_wrapped_node_captions(cairo_t *cr,
        * paint a fallback caption over a socket or its gain control. */
       if (footer_end - 29. >= occupied) {
          graph_wrapped_caption(cr, node->detail, left, node->y + footer_end - 29.,
-                               width, 27., 9., FALSE, FALSE);
+                               width, 27., 10., FALSE, FALSE);
       }
    }
 }
@@ -3235,7 +3261,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                cairo_set_source_rgb(cr, n->stale ? .66 : 1., n->stale ? .68 : 1., n->stale ? .70 : 1.);
             }
             cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-            cairo_set_font_size(cr, 12);
+            cairo_set_font_size(cr, 13);
             const char *title = n->title ? n->title : "Node";
             const char *newline = strchr(title, '\n');
             const gboolean wrapped_captions = rr_gtk_graph_wrap_captions(n);
@@ -3495,14 +3521,14 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                      g_snprintf(footer, sizeof(footer), "%s | Q:%u/%u ms",
                                 stats, n->pcm_queue_min_ms, n->pcm_queue_max_ms);
                   } else {
-                     g_snprintf(footer, sizeof(footer), "%s | Q low/high: --/--", stats);
+                     g_snprintf(footer, sizeof(footer), "%s | Q:--/--", stats);
                   }
-                  cairo_set_source_rgb(cr, .72, .80, .84);
-                  cairo_set_font_size(cr, 8.);
+                  cairo_set_source_rgb(cr, .86, .92, .96);
+                  cairo_set_font_size(cr, 9.5);
                   graph_pcm_footer_caption(cr, n, footer, n->y + node_h - 7.);
                } else {
-                  cairo_set_source_rgb(cr, .72, .80, .84);
-                  cairo_set_font_size(cr, 8.);
+                  cairo_set_source_rgb(cr, .86, .92, .96);
+                  cairo_set_font_size(cr, 9.5);
                   graph_pcm_footer_caption(cr, n, stats, n->y + node_h - 19.);
                   char range[104];
                   if (n->network_transport && n->network_frames_sent_known)
