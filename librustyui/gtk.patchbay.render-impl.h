@@ -1528,7 +1528,14 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
       cairo_set_source_rgb(cr, 1., 1., 1.);
       pango_layout_set_font_description(caption, caption_font);
       pango_layout_set_text(caption, n->title ? n->title : "Node", -1);
-      cairo_move_to(cr, n->x + (n->health_icon || n->runtime_led || n->failed || n->stale ? 30. : 10.), n->y + 9);
+      const gboolean has_health = n->health_icon || n->runtime_led || n->failed || n->stale;
+      const gboolean shaped_header = !graph_rackbay_enabled &&
+         (n->shape != RR_GTK_GRAPH_SHAPE_RECT || n->fwdsp);
+      /* Shaped faces move the health lamp inward to clear the angled edge.
+       * Start the title after that actual inset, not at the rectangular
+       * faceplate's old 30px offset. */
+      const double title_x = has_health ? (shaped_header ? 62. : 30.) : 10.;
+      cairo_move_to(cr, n->x + title_x, n->y + 9);
       pango_cairo_show_layout(cr, caption);
       graph_health_icon(cr, n);
 
