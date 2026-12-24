@@ -17,7 +17,7 @@
  * One source of truth for creation, page movement, labels and row geometry.
  * Editors must use the same graph for actual signal delivery; these helpers
  * never synthesize a cable or grant PTT permissions. */
-#define RRUI_TRUNK_BLOCK_WIDTH 216.
+#define RRUI_TRUNK_BLOCK_WIDTH 240
 #define RRUI_TRUNK_HEADER_HEIGHT 78.
 #define RRUI_TRUNK_ROW_HEIGHT 34.
 #define RRUI_TRUNK_FOOTER_HEIGHT 13.

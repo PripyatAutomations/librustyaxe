@@ -1667,6 +1667,85 @@ static void graph_node_caption(cairo_t *cr, const char *text, double text_x, dou
    g_object_unref(layout);
    cairo_restore(cr);
 }
+/* A measured, bounded UTF-8 caption. Word wrapping prefers spaces and
+ * punctuation, but can break long IDs/URLs without widening the face.
+ * The returned height is used to place the next caption, never a socket. */
+static double graph_wrapped_caption(cairo_t *cr, const char *value,
+                                    double x, double y, double width, double height,
+                                    double size, gboolean bold, gboolean complete) {
+   if (!value || !*value || width <= 0. || height <= 0.) {
+      return 0.;
+   }
+   PangoLayout *layout = pango_cairo_create_layout(cr);
+   PangoFontDescription *font = pango_font_description_new();
+   pango_font_description_set_family(font, "Sans");
+   pango_font_description_set_absolute_size(font, size * PANGO_SCALE);
+   pango_font_description_set_weight(font, bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL);
+   pango_layout_set_font_description(layout, font);
+   pango_layout_set_text(layout, "Ag", -1);
+   int line_height = 0;
+   pango_layout_get_pixel_size(layout, NULL, &line_height);
+   const int lines = MIN(2, (int)(height / MAX(1, line_height)));
+   double used = 0.;
+   if (lines > 0) {
+      pango_layout_set_width(layout, (int)(width * PANGO_SCALE));
+      pango_layout_set_height(layout, -lines);
+      pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
+      pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
+      pango_layout_set_text(layout, value, -1);
+      int measured = 0;
+      pango_layout_get_pixel_size(layout, NULL, &measured);
+      if (measured <= height &&
+          (!complete || !pango_layout_is_ellipsized(layout))) {
+         cairo_save(cr);
+         cairo_rectangle(cr, x, y, width, height);
+         cairo_clip(cr);
+         cairo_move_to(cr, x, y);
+         pango_cairo_show_layout(cr, layout);
+         cairo_restore(cr);
+         used = measured;
+      }
+   }
+   pango_font_description_free(font);
+   g_object_unref(layout);
+   return used;
+}
+static void graph_wrapped_node_captions(cairo_t *cr,
+                                        const rr_gtk_graph_node_t *node,
+                                        double height) {
+   const double end = rr_gtk_graph_caption_header_end(node);
+   const double left = node->x + 10.;
+   const double width = RR_GTK_GRAPH_NODE_W - 20.;
+   /* Reserve the health icon and any right-hand status/network badge.
+    * Use a stable header even when a runtime state changes. */
+   const double title_width = RR_GTK_GRAPH_NODE_W - 29. -
+      ((node->stale || node->deleted || node->runtime_led == 4) ? 77. :
+       node->network_transport ? 28. : 10.);
+   double y = 8.;
+   const gboolean subtitle = node->subtitle && *node->subtitle;
+   double used = graph_wrapped_caption(cr, node->title ? node->title : "Node",
+      node->x + 29., node->y + y, title_width,
+      MIN(34., end - y - (subtitle ? 16. : 0.)), 12., TRUE, FALSE);
+   y += used + 3.;
+   cairo_set_source_rgba(cr, .90, .94, .97, .96);
+   used = graph_wrapped_caption(cr, node->subtitle, left, node->y + y,
+      width, end - y, 10., FALSE, FALSE);
+   if (used > 0.) {
+      y += used + 3.;
+   }
+   cairo_set_source_rgba(cr, .80, .88, .92, .96);
+   /* Keep short detail in the header; long detail gets a separate lane
+    * rather than ellipsizing it above the sockets. A user label tape owns
+    * the lower face, so do not draw over it. */
+   used = graph_wrapped_caption(cr, node->detail, left, node->y + y,
+      width, end - y, 9., FALSE, TRUE);
+   if (!used && !(node->label_tape && *node->label_tape) &&
+       ((node->ports && node->port_count) || node->pcm_stats)) {
+      const double footer_end = height - (node->pcm_stats ? 31. : 8.);
+      graph_wrapped_caption(cr, node->detail, left, node->y + footer_end - 29.,
+                            width, 27., 9., FALSE, FALSE);
+   }
+}
 /* Geometry shared by rendering and host wire selection. Explicit port
  * coordinates are authoritative. Legacy edges use their resolved lanes. */
 /* Exact geometry key, not pointer identity, runtime values, or a hash
@@ -2853,7 +2932,10 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             cairo_set_font_size(cr, 12);
             const char *title = n->title ? n->title : "Node";
             const char *newline = strchr(title, '\n');
-            if (graph_rackbay_enabled) {
+            const gboolean wrapped_captions = rr_gtk_graph_wrap_captions(n);
+            if (wrapped_captions) {
+               graph_wrapped_node_captions(cr, n, node_h);
+            } else if (graph_rackbay_enabled) {
                if (n->notch_status) graph_rackbay_notch_title(cr, n->x, n->y);
                else graph_rackbay_title(cr, n->x, n->y, title);
             } else if (n->notch_status && newline) {
@@ -2957,7 +3039,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             }
             cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
             cairo_set_font_size(cr, 10);
-            if (n->shape == RR_GTK_GRAPH_SHAPE_RECT) {
+            if (n->shape == RR_GTK_GRAPH_SHAPE_RECT && !wrapped_captions) {
                if (graph_rackbay_enabled) {
                   gboolean light = n->rack_finish == 1;
                   cairo_set_source_rgb(cr, light ? .15 : .82, light ? .16 : .86, light ? .17 : .89);
@@ -3037,7 +3119,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                graph_trunk_tape(cr, n);
             else graph_block_user_tape(cr, n);
             if(n->compound_symbol) graph_compound_face_controls(cr,n);
-            if (n->shape == RR_GTK_GRAPH_SHAPE_RECT && !n->trunk_rows && !n->notch_status && n->detail && *n->detail &&
+            if (!wrapped_captions && n->shape == RR_GTK_GRAPH_SHAPE_RECT && !n->trunk_rows && !n->notch_status && n->detail && *n->detail &&
                 !(n->title && g_str_has_prefix(n->title, "proc.lv2."))) {
                cairo_set_font_size(cr, 9);
                /* Place detail in an unoccupied header/footer lane derived from

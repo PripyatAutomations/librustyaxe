@@ -222,7 +222,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
 static inline double rrui_gtk_rack_snap_y(double y, double origin) {
    return origin + round((y - origin) / RRUI_GTK_RACK_UNIT_H) * RRUI_GTK_RACK_UNIT_H;
 }
-#define RR_GTK_GRAPH_NODE_W 240
+#define RR_GTK_GRAPH_NODE_W RRUI_TRUNK_BLOCK_WIDTH
 /* The standard faceplate has more breathing room. LV2, PTT-bearing,
  * multi-port and telemetry-heavy blocks grow beyond this baseline. */
 #define RR_GTK_GRAPH_NODE_H 184
@@ -241,6 +241,29 @@ static inline double rr_gtk_graph_status_panel_y(const rr_gtk_graph_node_t *node
       }
    }
    return y;
+}
+/* Ordinary rectangular modules can wrap captions without shifting sockets.
+ * Keep specialized panels, mounted controls and PTT bottom pins on their
+ * existing layout contracts. Use the same test for painting and bounds. */
+static inline double rr_gtk_graph_caption_header_end(const rr_gtk_graph_node_t *node) {
+   double end = 67.;
+   if (node && node->ports && node->port_count) {
+      end = 76.;
+      for (guint i = 0; i < node->port_count && i < 64; i++) {
+         const rr_gtk_graph_port_t *p = &node->ports[i];
+         if (isfinite(p->y) && p->y >= 0. && p->y < 2048.) {
+            end = MIN(end, p->y - (p->gain_slider ? 17. : 9.5) - 3.);
+         }
+      }
+   }
+   return end;
+}
+static inline gboolean rr_gtk_graph_wrap_captions(const rr_gtk_graph_node_t *node) {
+   return node && node->shape == RR_GTK_GRAPH_SHAPE_RECT &&
+          !node->trunk_rows && !node->notch_status && !node->ptt_pin &&
+          !node->ptt_input && !rr_gtk_graph_rackbay_style() &&
+          !(node->title && g_str_has_prefix(node->title, "proc.lv2.")) &&
+          rr_gtk_graph_caption_header_end(node) >= 56.;
 }
 /* Height follows the equipment's actual face controls. LV2 processors
  * reserve a bottom parameter lane; PCM telemetry and additional ports
@@ -300,6 +323,15 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
     * metadata lane. The same height is used for hits, wires and drawing. */
    if (mute_input)
       height = MAX(height, MAX((double)RR_GTK_GRAPH_NODE_H, lowest_input + 52.));
+   /* A bounded two-line description lane below the final socket. Reserve
+    * it from geometry, not live strings: status updates never resize faces.
+    * Gain readbacks on legacy PCM faces extend below the implicit pins. */
+   if (rr_gtk_graph_wrap_captions(node) &&
+       ((node->ports && node->port_count) || node->pcm_stats)) {
+      const double content_bottom = node->ports && node->port_count
+         ? lowest_port + 23. : 142.;
+      height = MAX(height, content_bottom + 32. + (node->pcm_stats ? 31. : 8.));
+   }
    /* Height must agree between drawing, hit testing and wire geometry. */
    if (rr_gtk_graph_rackbay_style())
       height = ceil(height / RRUI_GTK_RACK_UNIT_H) * RRUI_GTK_RACK_UNIT_H;

@@ -38,6 +38,34 @@ int main(void) {
        rr_gtk_graph_node_height(&sizing[2])) {
       return 23;
    }
+   /* Long UTF-8 captions grow vertically within a fixed envelope and
+    * never mutate the typed socket coordinates. */
+   rr_gtk_graph_port_t wrap_pin = {.name = "INPUT", .y = 80.};
+   rr_gtk_graph_node_t wrap_node = {
+      .title = "A very long equipment title with several separate words",
+      .subtitle = "An unusually long description with additional words",
+      .detail = "More information about the module and its configuration",
+      .ports = &wrap_pin, .port_count = 1, .pcm_stats = TRUE
+   };
+   if (!rr_gtk_graph_wrap_captions(&wrap_node) ||
+       rr_gtk_graph_node_height(&wrap_node) < 166. ||
+       RRUI_TRUNK_BLOCK_WIDTH != RR_GTK_GRAPH_NODE_W) {
+      return 25;
+   }
+   cairo_surface_t *wrap_surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 320, 320);
+   cairo_t *wrap_cr = cairo_create(wrap_surface);
+   double wrapped = graph_wrapped_caption(wrap_cr,
+      "A long caption with multiple words and an unbroken identifier",
+      10., 10., 95., 40., 12., TRUE, FALSE);
+   if (wrapped <= 15. || wrapped > 40.) {
+      return 26;
+   }
+   rr_gtk_graph_draw(wrap_cr, &wrap_node, 1, NULL, 0);
+   if (wrap_pin.y != 80. || cairo_status(wrap_cr) != CAIRO_STATUS_SUCCESS) {
+      return 27;
+   }
+   cairo_destroy(wrap_cr);
+   cairo_surface_destroy(wrap_surface);
    /* Plug-in ports use the same rules as built-in block ports.
     * Generic controls cannot silently drive PTT or convert numeric data. */
    rr_gtk_graph_port_t number_out = {.name="VALUE", .signal=RR_GTK_GRAPH_SIGNAL_NUMBER, .output=TRUE};

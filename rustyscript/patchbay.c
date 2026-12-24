@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 /* Face local coordinates are shared with the trunk/IC renderer. */
-#define RR_PATCH_FACE_WIDTH 216.
+#define RR_PATCH_FACE_WIDTH 240.
 #define RR_PATCH_FACE_MAX_Y 2048.
 struct rrs_patch_graph {
    size_t nodes, links;
