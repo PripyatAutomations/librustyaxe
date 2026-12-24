@@ -1340,10 +1340,13 @@ static void graph_inactive_backplates(cairo_t *cr, const rr_gtk_graph_node_t *no
       cairo_close_path(cr);
       cairo_set_source_rgba(cr, .92, .17, .22, .075);
       cairo_fill_preserve(cr);
-      cairo_set_source_rgba(cr, .95, .24, .27, .47);
-      cairo_set_line_width(cr, 1.4);
-      const double dashes[] = {7., 6.};
-      cairo_set_dash(cr, dashes, G_N_ELEMENTS(dashes), 0.);
+      /* Tiny round dashes read as dots, not as the long dashed inactive
+       * cables. The status belongs to the block, never to its connections. */
+      cairo_set_source_rgba(cr, .95, .24, .27, .82);
+      cairo_set_line_width(cr, 2.2);
+      cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+      const double dots[] = {.1, 4.5};
+      cairo_set_dash(cr, dots, G_N_ELEMENTS(dots), 0.);
       cairo_stroke(cr);
       cairo_restore(cr);
    }
