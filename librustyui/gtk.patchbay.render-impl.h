@@ -49,7 +49,7 @@ static void graph_scale_pango_font(PangoFontDescription *font) {
 static gboolean graph_secondary_text_visible(cairo_t *cr, double size) {
    double dx = 0., dy = size * graph_text_scale;
    cairo_user_to_device_distance(cr, &dx, &dy);
-   return hypot(dx, dy) >= 8.5;
+   return hypot(dx, dy) >= 7.;
 }
 
 
