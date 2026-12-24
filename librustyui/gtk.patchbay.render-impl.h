@@ -484,14 +484,14 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count) {
                                                 {"FREQ", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 82., FALSE},
                                                 {"Q", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 104., FALSE},
                                                 {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE}},
-                                    /* Four evenly spaced rows fit the taller faceplate's
-                                     * vertical side wall with a clear gap between tabs. */
-                                    tone[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 50., FALSE},
-                                              {"FREQ", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 71., FALSE},
-                                              {"THRESH", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 92., FALSE},
-                                              {"TOL", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 113., FALSE},
-                                              {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 50., FALSE},
-                                              {"DETECT", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 113., FALSE}},
+                                    /* Reserve two clear header lines for detector state and frequency.
+                                     * Socket rows begin below both readouts. */
+                                    tone[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 74., FALSE},
+                                              {"FREQ", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 95., FALSE},
+                                              {"THRESH", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 116., FALSE},
+                                              {"TOL", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 137., FALSE},
+                                              {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 74., FALSE},
+                                              {"DETECT", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 137., FALSE}},
                                     /* Beep Buster has a rectangular face, unlike the
                                      * sloped utility modules. Its socket centers must
                                      * sit on the outer walls (also used by hit tests
@@ -3118,13 +3118,14 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                   graph_node_caption(cr, state, center - ext.width / 2., n->y + 49., n->x);
                   second = third + 1;
                }
-               cairo_set_font_size(cr, 11.);
+               cairo_set_font_size(cr, 10.);
                cairo_text_extents(cr, second, &ext);
-               /* Percentage / COS is on the clear center line, not a port row. */
+               /* Detector state/frequency occupy dedicated header lines
+                * above every socket; never paint status across the pins. */
                cairo_save(cr);
-               cairo_rectangle(cr, n->x + 23., n->y + 76., RR_GTK_GRAPH_NODE_W - 46., 17.);
+               cairo_rectangle(cr, n->x + 23., n->y + 43., RR_GTK_GRAPH_NODE_W - 46., 34.);
                cairo_clip(cr);
-               graph_node_caption(cr, second, center - ext.width / 2., n->y + 88., n->x);
+               graph_node_caption(cr, second, center - ext.width / 2., n->y + 65., n->x);
                cairo_restore(cr);
                cairo_set_font_size(cr, 12.);
                g_free(state);
