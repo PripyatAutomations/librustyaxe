@@ -21,7 +21,9 @@ typedef enum {
    RRUI_PATCH_SERIAL,
    RRUI_PATCH_SPECTRUM,
    RRUI_PATCH_TEXT,
-   RRUI_PATCH_REAL /* sampled I or Q component, not CV */
+   RRUI_PATCH_REAL, /* generic sampled real stream, not CV */
+   RRUI_PATCH_I,
+   RRUI_PATCH_Q
 } rrui_patch_signal_t;
 static inline rrui_patch_rgb_t rrui_patch_signal_rgb(rrui_patch_signal_t type) {
    switch (type) {
@@ -36,9 +38,13 @@ static inline rrui_patch_rgb_t rrui_patch_signal_rgb(rrui_patch_signal_t type) {
       case RRUI_PATCH_NUMBER:
          return (rrui_patch_rgb_t){.29, .84, .46};
       case RRUI_PATCH_IQ:
-         return (rrui_patch_rgb_t){.80, .52, .98};
+         return (rrui_patch_rgb_t){.48, .51, .55};
       case RRUI_PATCH_REAL:
          return (rrui_patch_rgb_t){.18, .76, .72};
+      case RRUI_PATCH_I:
+         return (rrui_patch_rgb_t){.38, .68, .75};
+      case RRUI_PATCH_Q:
+         return (rrui_patch_rgb_t){.68, .53, .72};
       case RRUI_PATCH_BYPASS:
          return (rrui_patch_rgb_t){.96, .65, .27};
       case RRUI_PATCH_SERIAL:
