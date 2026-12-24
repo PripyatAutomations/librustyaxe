@@ -23,6 +23,22 @@
 #define GRAPH_UI_FAMILY "Inter, Noto Sans, Sans"
 #define GRAPH_DATA_FAMILY "Iosevka, Inter, Noto Sans, Sans"
 
+/* Align text to physical pixels without moving sockets or block geometry.
+ * Surface scale matters on GTK HiDPI displays. Keep the existing CTM
+ * for shaping and only adjust the final drawing origin. */
+static void graph_text_move_to(cairo_t *cr, double x, double y) {
+   double sx = 1., sy = 1.;
+   cairo_surface_get_device_scale(cairo_get_target(cr), &sx, &sy);
+   cairo_user_to_device(cr, &x, &y);
+   if (sx > 0. && sy > 0.) {
+      x = round(x * sx) / sx;
+      y = round(y * sy) / sy;
+   }
+   cairo_device_to_user(cr, &x, &y);
+   cairo_move_to(cr, x, y);
+}
+
+
 GtkWidget *rr_gtk_graph_toolbar_new(void) {
    GtkWidget *tools = gtk_flow_box_new();
    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(tools), GTK_SELECTION_NONE);
@@ -1142,7 +1158,7 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    cairo_set_line_width(cr, 4.);
    cairo_stroke(cr);
    cairo_rectangle(cr, x, y, w, h);
-   cairo_set_source_rgba(cr, r, g, b, p->disabled ? .12 : .58);
+   cairo_set_source_rgba(cr, r, g, b, p->disabled ? .12 : .43);
    cairo_fill_preserve(cr);
    cairo_set_source_rgba(cr, r, g, b, p->disabled ? .36 : .94);
    cairo_set_line_width(cr, 1.);
@@ -1171,7 +1187,7 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    pango_layout_set_text(layout, caption, -1);
    int text_width = 0, text_height = 0;
    pango_layout_get_pixel_size(layout, &text_width, &text_height);
-   cairo_move_to(cr, tab.label_x, y + MAX(1., (h - text_height) * .5));
+   graph_text_move_to(cr, tab.label_x, y + MAX(1., (h - text_height) * .5));
    pango_cairo_show_layout(cr, layout);
    pango_font_description_free(font);
    g_object_unref(layout);
@@ -1724,7 +1740,7 @@ static void graph_node_caption_font(cairo_t *cr, const char *text, double text_x
    pango_layout_set_text(layout, value, -1);
    int lw = 0, lh = 0;
    pango_layout_get_pixel_size(layout, &lw, &lh);
-   cairo_move_to(cr, left, baseline - MIN((double)lh, 17.) + 2.);
+   graph_text_move_to(cr, left, baseline - MIN((double)lh, 17.) + 2.);
    pango_cairo_show_layout(cr, layout);
    pango_font_description_free(font);
    g_object_unref(layout);
@@ -1803,7 +1819,7 @@ static double graph_wrapped_caption(cairo_t *cr, const char *value,
          cairo_save(cr);
          cairo_rectangle(cr, x, y, width, height);
          cairo_clip(cr);
-         cairo_move_to(cr, x, y);
+         graph_text_move_to(cr, x, y);
          pango_cairo_show_layout(cr, layout);
          cairo_restore(cr);
          used = measured;
@@ -1845,7 +1861,7 @@ static void graph_wrapped_node_captions(cairo_t *cr,
     * rather than ellipsizing it above the sockets. A user label tape owns
     * the lower face, so do not draw over it. */
    used = graph_wrapped_caption(cr, node->detail, left, node->y + y,
-      width, end - y, 10., FALSE, TRUE);
+      width, end - y, 11., FALSE, TRUE);
    if (!used && !(node->label_tape && *node->label_tape) &&
        ((node->ports && node->port_count) || node->pcm_stats)) {
       const double footer_end = height - (node->pcm_stats ? 40. : 8.);
@@ -1860,7 +1876,7 @@ static void graph_wrapped_node_captions(cairo_t *cr,
        * paint a fallback caption over a socket or its gain control. */
       if (footer_end - 29. >= occupied) {
          graph_wrapped_caption(cr, node->detail, left, node->y + footer_end - 29.,
-                               width, 27., 10., FALSE, FALSE);
+                               width, 27., 11., FALSE, FALSE);
       }
    }
 }
