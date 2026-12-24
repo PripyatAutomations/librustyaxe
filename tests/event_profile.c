@@ -72,7 +72,7 @@ void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
       // rrserver's hostlog callback sends binary media while handling Log().
       forwarded++;
       event_emit_binary("protocol.media.send", NULL, message, strlen(message));
-      event_profile_dump(); // Re-entry must retain the five-minute limit.
+      event_profile_dump(); // Re-entry must retain the fifteen-minute limit.
    }
 }
 
