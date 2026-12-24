@@ -282,6 +282,16 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
                    (g_str_has_prefix(node->title, "proc.lv2.") || (!g_strcmp0(node->title, "A/B Switch") || !g_strcmp0(node->title, "Switch, A/B, Audio")))) ||
                    node->notch_status)
                       ? RR_GTK_GRAPH_NODE_H : RR_GTK_GRAPH_COMPACT_H;
+   /* Ordinary named-port faceplates do not need the legacy fixed-height
+    * control envelope. Preserve specialized and shaped modules, and let
+    * the actual socket rows and footer establish the minimum height. */
+   const gboolean compact_ports = node && node->shape == RR_GTK_GRAPH_SHAPE_RECT &&
+      !node->fwdsp && !node->notch_status && !node->ptt_pin && !node->ptt_input &&
+      node->ports && node->port_count && height == RR_GTK_GRAPH_COMPACT_H &&
+      !rr_gtk_graph_rackbay_style() && !(node->label_tape && *node->label_tape);
+   if (compact_ports) {
+      height = 120.;
+   }
    /* A physical multichannel card may expose up to eight playback lanes.
     * Grow its face to fit the final socket row; the normal stereo blocks
     * remain 168px high. Drawing, picking and wire endpoints share this. */
@@ -321,8 +331,10 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
    }
    /* MUTE-bearing sources need a clear header, control row and bottom
     * metadata lane. The same height is used for hits, wires and drawing. */
-   if (mute_input)
-      height = MAX(height, MAX((double)RR_GTK_GRAPH_NODE_H, lowest_input + 52.));
+   if (mute_input) {
+      height = MAX(height, compact_ports ? lowest_input + 52. :
+                   MAX((double)RR_GTK_GRAPH_NODE_H, lowest_input + 52.));
+   }
    /* A bounded two-line description lane below the final socket. Reserve
     * it from geometry, not live strings: status updates never resize faces.
     * Gain readbacks on legacy PCM faces extend below the implicit pins. */
@@ -330,7 +342,13 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
        ((node->ports && node->port_count) || node->pcm_stats)) {
       const double content_bottom = node->ports && node->port_count
          ? lowest_port + 23. : 142.;
-      height = MAX(height, content_bottom + 32. + (node->pcm_stats ? 40. : 8.));
+      /* A sufficiently deep header already has room for three short
+       * caption rows. Do not reserve a second description lane by default. */
+      const gboolean reserve_detail = !compact_ports ||
+         rr_gtk_graph_caption_header_end(node) < 70.;
+      if (reserve_detail) {
+         height = MAX(height, content_bottom + 32. + (node->pcm_stats ? 40. : 8.));
+      }
    }
    /* Height must agree between drawing, hit testing and wire geometry. */
    if (rr_gtk_graph_rackbay_style())
