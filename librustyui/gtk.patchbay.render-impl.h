@@ -893,7 +893,8 @@ gboolean rr_gtk_graph_trunk_node(const rrui_trunk_block_t *trunk, rr_gtk_graph_n
             break;
       }
       ports[i] = (rr_gtk_graph_port_t){
-         .name = p->label, .signal = signal, .output = p->direction == RRS_PATCH_OUTPUT, .x = p->x, .y = p->y, .unbound = p->spare, .role = p->role};
+         .name = p->label, .signal = signal, .output = p->direction == RRS_PATCH_OUTPUT, .x = p->x, .y = p->y, .unbound = p->spare, .role = p->role,
+         .color_variant = rr_gtk_graph_port_color_variant(signal, p->label)};
    }
    return TRUE;
 }
