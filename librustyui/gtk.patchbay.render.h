@@ -514,6 +514,8 @@ void rr_gtk_graph_draw_highlight_indices(cairo_t *cr, const rr_gtk_graph_node_t 
                                          const rr_gtk_graph_edge_t *edges, guint n_edges,
                                          const guint *indices, guint n_indices);
 /* Composite hosts paint all shadows once before any foreground modules. */
+/* Wire-only shadow pass for supplemental cables in a composite view. */
+void rr_gtk_graph_draw_wire_shadow_layer(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges);
 void rr_gtk_graph_draw_shadow_layer(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges);
 void rr_gtk_graph_draw_foreground(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges);
 /* Paint only live cables atop an existing graph without repainting blocks.
