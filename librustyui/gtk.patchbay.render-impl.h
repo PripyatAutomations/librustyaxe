@@ -1543,8 +1543,13 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
       /* Shaped faces move the health lamp inward to clear the angled edge.
        * Start the title after that actual inset, not at the rectangular
        * faceplate's old 30px offset. */
-      const double title_x = has_health ? (shaped_header ? 62. : 30.) : 10.;
-      cairo_move_to(cr, n->x + title_x, n->y + 9);
+      double icon_x, icon_y;
+      const gboolean inset = shaped_header && has_health &&
+         graph_health_position(cr, n, &icon_x, &icon_y);
+      const double title_x = inset ? icon_x - n->x + 13. : (has_health ? 30. : 10.);
+      const double title_y = inset ? icon_y - n->y - 8. : 9.;
+      pango_layout_set_width(caption, (int)(MAX(1., RR_GTK_GRAPH_NODE_W - title_x - 10.) * PANGO_SCALE));
+      cairo_move_to(cr, n->x + title_x, n->y + title_y);
       pango_cairo_show_layout(cr, caption);
       graph_health_icon(cr, n);
 
@@ -1552,13 +1557,15 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
       pango_font_description_set_size(caption_font, 11 * PANGO_SCALE);
       pango_layout_set_font_description(caption, caption_font);
       pango_layout_set_text(caption, n->subtitle ? n->subtitle : "", -1);
-      cairo_move_to(cr, n->x + 10, n->y + 32);
+      pango_layout_set_width(caption, (int)((RR_GTK_GRAPH_NODE_W - 20.) * PANGO_SCALE));
+      const double subtitle_y = inset ? MAX(32., title_y + 23.) : 32.;
+      cairo_move_to(cr, n->x + 10, n->y + subtitle_y);
       pango_cairo_show_layout(cr, caption);
       if (n->detail && *n->detail) {
          pango_font_description_set_size(caption_font, 10 * PANGO_SCALE);
          pango_layout_set_font_description(caption, caption_font);
          pango_layout_set_text(caption, n->detail, -1);
-         cairo_move_to(cr, n->x + 10, n->y + 51);
+         cairo_move_to(cr, n->x + 10, n->y + subtitle_y + 19.);
          pango_cairo_show_layout(cr, caption);
       }
       pango_font_description_free(caption_font);
@@ -3271,7 +3278,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                g_free(state);
                g_free(first);
             } else {
-               if (n->shape != RR_GTK_GRAPH_SHAPE_RECT && !graph_rackbay_enabled) {
+               if ((n->shape != RR_GTK_GRAPH_SHAPE_RECT || n->fwdsp) && !graph_rackbay_enabled) {
                   /* Named ports occupy the center row of shaped modules. Keep
                    * the module title in its own header row, not across sockets. */
                   if (n->ports && n->port_count) {
@@ -3287,7 +3294,14 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                   } else {
                      cairo_text_extents_t ext;
                      cairo_text_extents(cr, title, &ext);
-                     cairo_move_to(cr, n->x + RR_GTK_GRAPH_NODE_W * .54 - ext.width / 2., n->y + node_h * .50);
+                     double tx = n->x + RR_GTK_GRAPH_NODE_W * .54 - ext.width / 2.;
+                     double ty = n->y + node_h * .50;
+                     double icon_x, icon_y;
+                     if (graph_health_position(cr, n, &icon_x, &icon_y) &&
+                         ty - 15. < icon_y + 11. && ty + 4. > icon_y - 11.) {
+                        tx = MAX(tx, icon_x + 13.);
+                     }
+                     cairo_move_to(cr, tx, ty);
                   }
                } else {
                   /* LV2 parameters occupy the upper edge. Reserve that lane
