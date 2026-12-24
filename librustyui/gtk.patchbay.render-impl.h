@@ -3042,8 +3042,8 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             if (n->shape == RR_GTK_GRAPH_SHAPE_RECT && !n->trunk_rows && !n->notch_status && n->detail && *n->detail &&
                 !(n->title && g_str_has_prefix(n->title, "proc.lv2."))) {
                cairo_set_font_size(cr, 9);
-               /* Explicit pins use the middle of the block. Keep the description
-                * below those labels rather than painting over real connections. */
+               /* Place detail in an unoccupied header/footer lane derived from
+                * actual socket geometry, never over a colored faceplate. */
                gboolean has_mute = FALSE;
                for (guint p = 0; n->ports && p < n->port_count && p < 64; p++) {
                   const rr_gtk_graph_port_t *port = &n->ports[p];
@@ -3053,10 +3053,8 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                      break;
                   }
                }
-               /* Status/format text goes BELOW MUTE and its other input
-                * strips, never behind the colored control faceplate. */
                /* Leave room for the two-line PCM Q/D/U + low/high footer.
-                * MUTE-bearing source metadata must not cover the new row. */
+                * Source metadata must not cover the telemetry row. */
                const double detail_y = graph_node_detail_baseline(n, node_h, has_mute);
                if (detail_y > 0.) {
                   graph_node_caption(cr, n->detail, n->x + 10.,
