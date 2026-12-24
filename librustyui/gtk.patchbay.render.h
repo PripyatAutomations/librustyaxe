@@ -200,7 +200,9 @@ typedef struct {
    const char *label_tape; /* Optional user label; stable routing ID remains title. */
    /* Optional host-provided PCM observation. Shared UI footer is reserved
     * even for processors/sinks without gain sliders or generic PCM sockets. */
-   gboolean pcm_stats, pcm_stats_known; /* Unknown counters display dashes, not zero. */
+   gboolean pcm_stats, pcm_stats_known; /* Known zero errors remain numeric. */
+   gboolean pcm_input_frames_known, pcm_output_frames_known;
+   guint64 pcm_input_frames, pcm_output_frames; /* Actual PCM frames, not network packets. */
    /* Encoded media frames accepted by the network TX path; not PCM samples,
     * not transport ACKs. Only display when the host measured the count. */
    gboolean network_frames_sent_known;
@@ -416,6 +418,11 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
    if (node && rr_gtk_graph_wrap_captions(node) &&
        rr_gtk_graph_text_scale() > 1.) {
       height += ceil((rr_gtk_graph_text_scale() - 1.) * 64.);
+   }
+   /* Reserve a separate frame-count lane even before the first measured
+    * frame. A telemetry update must never move the pins or resize a block. */
+   if (node && node->pcm_stats) {
+      height += compact_ports ? 24. : 12.;
    }
    /* Height must agree between drawing, hit testing and wire geometry. */
    if (rr_gtk_graph_rackbay_style())

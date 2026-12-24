@@ -1919,7 +1919,7 @@ static void graph_wrapped_node_captions(cairo_t *cr,
       width, end - y, 11., FALSE, TRUE);
    if (!used && !(node->label_tape && *node->label_tape) &&
        ((node->ports && node->port_count) || node->pcm_stats)) {
-      const double footer_end = height - (node->pcm_stats ? 40. : 8.);
+      const double footer_end = height - (node->pcm_stats ? 52. : 8.);
       double occupied = node->ports && node->port_count ? 0. : 142.;
       for (guint i = 0; node->ports && i < node->port_count && i < 64; i++) {
          const double y = node->ports[i].y;
@@ -3244,13 +3244,13 @@ static double graph_node_detail_baseline(const rr_gtk_graph_node_t *node,
    /* Otherwise use the clear space after the final port and before the
     * PCM footer. If neither lane exists, omit redundant detail text. */
    const double below = last_bottom + 9.;
-   const double footer_limit = node->pcm_stats ? node_height - 27. :
+   const double footer_limit = node->pcm_stats ? node_height - 39. :
                                                 node_height - 6.;
    if (below <= footer_limit) {
       return below;
    }
    if (has_mute) {
-      const double mute_detail = node_height - (node->pcm_stats ? 43. : 18.);
+      const double mute_detail = node_height - (node->pcm_stats ? 55. : 18.);
       if (mute_detail >= last_bottom + 8.) {
          return mute_detail;
       }
@@ -3666,41 +3666,37 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                              n->pcm_queue_ms, n->pcm_dropped_frames, n->pcm_underruns);
                else
                   g_strlcpy(stats, "Q:-- D:-- U:--", sizeof(stats));
-               if (rr_gtk_graph_compact_pcm_face(n)) {
-                  char footer[192];
-                  if (n->network_transport && n->network_frames_sent_known) {
-                     g_snprintf(footer, sizeof(footer), "%s | NET TX:%" G_GUINT64_FORMAT,
-                                stats, n->network_frames_sent);
-                  } else if (n->network_transport && n->network_frames_received_known) {
-                     g_snprintf(footer, sizeof(footer), "%s | NET RX:%" G_GUINT64_FORMAT,
-                                stats, n->network_frames_received);
-                  } else if (n->pcm_stats_known && n->pcm_queue_range_known) {
-                     g_snprintf(footer, sizeof(footer), "%s | Q:%u/%u ms",
-                                stats, n->pcm_queue_min_ms, n->pcm_queue_max_ms);
-                  } else {
-                     g_snprintf(footer, sizeof(footer), "%s | Q:--/--", stats);
-                  }
-                  cairo_set_source_rgb(cr, .86, .92, .96);
-                  graph_cairo_font_size(cr, 9.5);
-                  graph_pcm_footer_caption(cr, n, footer, n->y + node_h - 7.);
+               cairo_set_source_rgb(cr, .86, .92, .96);
+               graph_cairo_font_size(cr, 9.5);
+               graph_pcm_footer_caption(cr, n, stats, n->y + node_h - 31.);
+               char range[104];
+               if (n->network_transport && n->network_frames_sent_known) {
+                  g_snprintf(range, sizeof(range), "NET TX: %" G_GUINT64_FORMAT, n->network_frames_sent);
+               } else if (n->network_transport && n->network_frames_received_known) {
+                  g_snprintf(range, sizeof(range), "NET RX: %" G_GUINT64_FORMAT, n->network_frames_received);
+               } else if (n->pcm_stats_known && n->pcm_queue_range_known) {
+                  g_snprintf(range, sizeof(range), "Q low/high: %u / %u ms", n->pcm_queue_min_ms, n->pcm_queue_max_ms);
                } else {
-                  cairo_set_source_rgb(cr, .86, .92, .96);
-                  graph_cairo_font_size(cr, 9.5);
-                  graph_pcm_footer_caption(cr, n, stats, n->y + node_h - 19.);
-                  char range[104];
-                  if (n->network_transport && n->network_frames_sent_known)
-                     g_snprintf(range, sizeof(range), "NET frames sent: %" G_GUINT64_FORMAT,
-                                n->network_frames_sent);
-                  else if (n->network_transport && n->network_frames_received_known)
-                     g_snprintf(range, sizeof(range), "NET frames received: %" G_GUINT64_FORMAT,
-                                n->network_frames_received);
-                  else if (n->pcm_stats_known && n->pcm_queue_range_known)
-                     g_snprintf(range, sizeof(range), "Q low/high: %u / %u ms (observed)",
-                                n->pcm_queue_min_ms, n->pcm_queue_max_ms);
-                  else
-                     g_strlcpy(range, "Q low/high: -- / --", sizeof(range));
-                  graph_pcm_footer_caption(cr, n, range, n->y + node_h - 7.);
+                  g_strlcpy(range, "Q low/high: not measured", sizeof(range));
                }
+               graph_pcm_footer_caption(cr, n, range, n->y + node_h - 19.);
+               char frames[112], in[32], out[32];
+               if (n->pcm_input_frames_known) {
+                  g_snprintf(in, sizeof(in), "%" G_GUINT64_FORMAT, n->pcm_input_frames);
+               }
+               if (n->pcm_output_frames_known) {
+                  g_snprintf(out, sizeof(out), "%" G_GUINT64_FORMAT, n->pcm_output_frames);
+               }
+               if (n->pcm_input_frames_known && n->pcm_output_frames_known) {
+                  g_snprintf(frames, sizeof(frames), "PCM in:%s out:%s", in, out);
+               } else if (n->pcm_input_frames_known) {
+                  g_snprintf(frames, sizeof(frames), "PCM in: %s frames", in);
+               } else if (n->pcm_output_frames_known) {
+                  g_snprintf(frames, sizeof(frames), "PCM out: %s frames", out);
+               } else {
+                  g_strlcpy(frames, "PCM frames: not measured", sizeof(frames));
+               }
+               graph_pcm_footer_caption(cr, n, frames, n->y + node_h - 7.);
             }
 
             /* Runtime health now uses the left-hand check/alert glyph.
