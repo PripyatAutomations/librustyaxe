@@ -1358,16 +1358,7 @@ static void graph_inactive_backplates(cairo_t *cr, const rr_gtk_graph_node_t *no
 }
 /* Keep the existing audio-routing canvas unchanged. The pipeline editor uses these same nodes and line colors with vertical port placement. */
 /* Host-classified block health next to the title; no DSP access here. */
-static void graph_health_icon(cairo_t *cr, const rr_gtk_graph_node_t *n) {
-   guint8 state = n->health_icon;
-   if (n->failed || n->stale || n->runtime_led == 4)
-      state = 3; /* An inactive block is not a healthy running processor. */
-   else if (!state)
-      state = n->runtime_led == 1 ? 1 : n->runtime_led == 2 ? 2 :
-              n->runtime_led == 3 ? 3 : 0;
-   if (!state || n->ports_only) return;
-   /* Shaped utility blocks cut away the upper-left corner. Place the
-    * indicator inside the actual silhouette instead of clipping it. */
+static gboolean graph_health_position(cairo_t *cr, const rr_gtk_graph_node_t *n, double *out_x, double *out_y) {
    const gboolean shaped = !graph_rackbay_enabled &&
       (n->shape != RR_GTK_GRAPH_SHAPE_RECT || n->fwdsp);
    double cx = n->x + 16., cy = n->y + 16.;
@@ -1395,8 +1386,26 @@ static void graph_health_icon(cairo_t *cr, const rr_gtk_graph_node_t *n) {
       cairo_new_path(cr);
       cairo_restore(cr);
       if (!found) {
-         return;
+         return FALSE;
       }
+   }
+   *out_x = cx;
+   *out_y = cy;
+   return TRUE;
+}
+static void graph_health_icon(cairo_t *cr, const rr_gtk_graph_node_t *n) {
+   guint8 state = n->health_icon;
+   if (n->failed || n->stale || n->runtime_led == 4)
+      state = 3; /* An inactive block is not a healthy running processor. */
+   else if (!state)
+      state = n->runtime_led == 1 ? 1 : n->runtime_led == 2 ? 2 :
+              n->runtime_led == 3 ? 3 : 0;
+   if (!state || n->ports_only) return;
+   /* Shaped utility blocks cut away the upper-left corner. Place the
+    * indicator inside the actual silhouette instead of clipping it. */
+   double cx, cy;
+   if (!graph_health_position(cr, n, &cx, &cy)) {
+      return;
    }
    double red = .25, green = .86, blue = .45;
    if (state == 2) { red = .99; green = .76; blue = .16; }
@@ -1777,15 +1786,19 @@ static void graph_wrapped_node_captions(cairo_t *cr,
    const double end = rr_gtk_graph_caption_header_end(node);
    const double left = node->x + 10.;
    const double width = RR_GTK_GRAPH_NODE_W - 20.;
+   double icon_x, icon_y;
+   const gboolean shaped = !graph_rackbay_enabled && (node->shape != RR_GTK_GRAPH_SHAPE_RECT || node->fwdsp);
+   const gboolean inset = shaped && graph_health_position(cr, node, &icon_x, &icon_y);
+   const double title_left = inset ? icon_x - node->x + 13. : 29.;
    /* Reserve the health icon and any right-hand status/network badge.
     * Use a stable header even when a runtime state changes. */
-   const double title_width = RR_GTK_GRAPH_NODE_W - 29. -
+   const double title_width = RR_GTK_GRAPH_NODE_W - title_left -
       ((node->stale || node->deleted || node->runtime_led == 4) ? 77. :
        node->network_transport ? 28. : 10.);
-   double y = 8.;
+   double y = inset ? icon_y - node->y - 8. : 8.;
    const gboolean subtitle = node->subtitle && *node->subtitle;
    double used = graph_wrapped_caption(cr, node->title ? node->title : "Node",
-      node->x + 29., node->y + y, title_width,
+      node->x + title_left, node->y + y, title_width,
       MIN(34., end - y - (subtitle ? 16. : 0.)), 12., TRUE, FALSE);
    y += used + 3.;
    cairo_set_source_rgba(cr, .90, .94, .97, .96);
@@ -3226,7 +3239,9 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                double center = n->x + RR_GTK_GRAPH_NODE_W * .54;
                /* Inset header from the sloped upper wall, including speech and
                 * squelch modules. Extra VAD status uses its own second line. */
-               graph_node_caption(cr, first, center - ext.width / 2., n->y + 33., n->x);
+               double icon_x, icon_y;
+               const gboolean inset = graph_health_position(cr, n, &icon_x, &icon_y);
+               graph_node_caption(cr, first, inset ? MAX(center - ext.width / 2., icon_x + 13.) : center - ext.width / 2., inset ? icon_y + 4. : n->y + 33., n->x);
                if (third) {
                   cairo_set_font_size(cr, 10.);
                   cairo_text_extents(cr, state, &ext);
@@ -3263,7 +3278,12 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                      /* Utility shapes have a sloping upper-left corner.
                       * Place the heading inside the upper face, away from
                       * the angled wall and the first socket row. */
-                     cairo_move_to(cr, n->x + 43., n->y + 34.);
+                     double icon_x, icon_y;
+                     if (graph_health_position(cr, n, &icon_x, &icon_y)) {
+                        cairo_move_to(cr, icon_x + 13., icon_y + 4.);
+                     } else {
+                        cairo_move_to(cr, n->x + 43., n->y + 34.);
+                     }
                   } else {
                      cairo_text_extents_t ext;
                      cairo_text_extents(cr, title, &ext);
