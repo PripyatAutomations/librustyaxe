@@ -74,6 +74,16 @@ static void test_voltage_graph(void) {
    assert(rr_control_graph_source_set_voltage(g, "cv", true, NAN));
    assert(rr_control_graph_output_voltage(g, "gate", &valid, &voltage) && !valid && voltage == 0.);
    assert(rr_control_graph_output_voltage(g, "cv", &valid, &voltage) && !valid && voltage == 0.);
+
+   assert(rr_control_graph_source_add(g, "bool"));
+   assert(rr_control_graph_gate_add(g, "inverter", RR_GATE_NOT, 1));
+   assert(rr_control_graph_connect(g, "bool", "inverter", 0));
+   assert(rr_control_graph_source_set(g, "bool", true, true));
+   assert(rr_control_graph_output_voltage(g, "inverter", &valid, &voltage) && valid && voltage == 0.);
+   assert(rr_control_graph_source_set(g, "bool", true, false));
+   assert(rr_control_graph_output_voltage(g, "inverter", &valid, &voltage) && valid && voltage == 10.);
+   assert(rr_control_graph_source_set(g, "bool", false, false));
+   assert(rr_control_graph_output_voltage(g, "inverter", &valid, &voltage) && !valid && voltage == 0.);
    rr_control_graph_free(g);
 }
 static void test_sampled_control_graph(void) {
