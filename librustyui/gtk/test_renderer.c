@@ -138,6 +138,14 @@ int main(void) {
        MAX(aisles[2].p[1].x, aisles[3].p[1].x) < 16.) {
       return 19;
    }
+   /* Two independent producers feeding the same L input must not share
+    * their final horizontal run. Each gets a distinct vertical arrival. */
+   if (aisles[0].count != 5 || aisles[2].count != 5 ||
+       fabs(aisles[0].p[3].y - aisles[2].p[3].y) < 10. ||
+       fabs(aisles[0].p[3].x - aisles[0].p[4].x) > .01 ||
+       fabs(aisles[2].p[3].x - aisles[2].p[4].x) > .01) {
+      return 21;
+   }
    rr_gtk_graph_edge_t reordered[] = {
       stereo_edges[3], stereo_edges[1], stereo_edges[0], stereo_edges[2]
    };
