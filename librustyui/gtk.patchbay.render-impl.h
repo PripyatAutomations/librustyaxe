@@ -2004,8 +2004,11 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
            other->to_port == e->to_port : other->dst_pin == e->dst_pin);
       /* Distinct pins on the same pair of blocks still share a corridor;
         * reserve stable separate routes rather than overlapping stems. */
+       /* Two destination ears fed by the same mono source socket are
+        * fanout, not parallel cables. Only distinct source sockets on the
+        * same block pair need separate corridors. */
        const gboolean parallel_match = other->from == e->from &&
-                                       other->to == e->to;
+                                       other->to == e->to && !source_match;
        if (parallel_match && other->kind == e->kind) {
           pair_count++;
        }
