@@ -223,7 +223,7 @@ void event_profile_dump(void) {
 
    pthread_mutex_lock(&event_lock);
 
-   if (event_profile_last_dump && current - event_profile_last_dump < 300) {
+   if (event_profile_last_dump && current - event_profile_last_dump < 900) {
       pthread_mutex_unlock(&event_lock);
 
       return;
