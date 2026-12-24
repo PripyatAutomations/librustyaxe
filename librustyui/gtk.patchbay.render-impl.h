@@ -1205,10 +1205,9 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
     * numeric value. Keep its label single-line instead of wrapping into
     * the controls. Other full-height tabs may wrap as before. */
    const gboolean gain_tab = full_height && h >= 30.;
-   if (gain_tab) {
-      pango_font_description_set_absolute_size(font, 11. * graph_text_scale * PANGO_SCALE);
-      pango_layout_set_font_description(layout, font);
-   }
+   double label_size = (gain_tab ? 11. : 12.) * graph_text_scale;
+   pango_font_description_set_absolute_size(font, label_size * PANGO_SCALE);
+   pango_layout_set_font_description(layout, font);
    const gboolean wrap = h >= 30. && !gain_tab;
    pango_layout_set_width(layout, (int)(tab.label_width * PANGO_SCALE));
    pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
@@ -1220,8 +1219,21 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    pango_layout_set_text(layout, caption, -1);
    int text_width = 0, text_height = 0;
    pango_layout_get_pixel_size(layout, &text_width, &text_height);
+   /* Enlarged text never changes electrical endpoints. Shrink to the tab's
+    * actual height and clip any remaining overflow rather than cover a
+    * neighboring pin or gain rail. */
+   while (text_height > h - 2. && label_size > 8.) {
+      label_size = MAX(8., label_size - .5);
+      pango_font_description_set_absolute_size(font, label_size * PANGO_SCALE);
+      pango_layout_set_font_description(layout, font);
+      pango_layout_get_pixel_size(layout, &text_width, &text_height);
+   }
+   cairo_save(cr);
+   cairo_rectangle(cr, x + 1., y + 1., MAX(0., w - 2.), MAX(0., h - 2.));
+   cairo_clip(cr);
    graph_text_move_to(cr, tab.label_x, y + MAX(1., (h - text_height) * .5));
    pango_cairo_show_layout(cr, layout);
+   cairo_restore(cr);
    pango_font_description_free(font);
    g_object_unref(layout);
    cairo_restore(cr); /* end colored body/label clip */
@@ -1765,7 +1777,7 @@ static void graph_node_caption_font(cairo_t *cr, const char *text, double text_x
    pango_font_description_set_family(font, technical ? GRAPH_DATA_FAMILY : GRAPH_UI_FAMILY);
    pango_font_description_set_weight(font, technical ? PANGO_WEIGHT_MEDIUM :
       size >= 12. ? PANGO_WEIGHT_SEMIBOLD : PANGO_WEIGHT_MEDIUM);
-   pango_font_description_set_absolute_size(font, size * graph_text_scale * PANGO_SCALE);
+   pango_font_description_set_absolute_size(font, size * PANGO_SCALE);
    pango_layout_set_font_description(layout, font);
    pango_layout_set_width(layout, (int)((right - left) * PANGO_SCALE));
    pango_layout_set_height(layout, -1);
@@ -1839,7 +1851,7 @@ static double graph_wrapped_caption(cairo_t *cr, const char *value,
    PangoLayout *layout = pango_cairo_create_layout(cr);
    PangoFontDescription *font = pango_font_description_new();
    pango_font_description_set_family(font, GRAPH_UI_FAMILY);
-   pango_font_description_set_absolute_size(font, size * PANGO_SCALE);
+   pango_font_description_set_absolute_size(font, size * graph_text_scale * PANGO_SCALE);
    pango_font_description_set_weight(font, bold ? PANGO_WEIGHT_SEMIBOLD : PANGO_WEIGHT_MEDIUM);
    pango_layout_set_font_description(layout, font);
    pango_layout_set_text(layout, "Ag", -1);
