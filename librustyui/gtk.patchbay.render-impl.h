@@ -1179,7 +1179,7 @@ static void graph_port_tab_node(cairo_t *cr, const rr_gtk_graph_port_t *p, const
  * other controls are compact, even if their side has spare room.
  * Adjacent lanes may also force a compact strip to avoid overlap. */
 static gboolean graph_port_full_height(const rr_gtk_graph_node_t *node, guint index) {
-   if (!node || node->shape != RR_GTK_GRAPH_SHAPE_RECT || !node->ports || index >= node->port_count) {
+   if (!node || !node->ports || index >= node->port_count) {
       return FALSE;
    }
    const rr_gtk_graph_port_t *p = &node->ports[index];
