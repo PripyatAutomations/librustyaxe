@@ -3788,11 +3788,17 @@ void rr_gtk_graph_draw_highlight_indices(cairo_t *cr, const rr_gtk_graph_node_t 
 void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
    graph_draw_internal(cr, nodes, n_nodes, edges, n_edges, FALSE);
 }
+void rr_gtk_graph_draw_shadow_layer(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes,
+                                    const rr_gtk_graph_edge_t *edges, guint n_edges) {
+   if (!cr || (!nodes && n_nodes) || (!edges && n_edges)) {
+      return;
+   }
+   graph_draw_shadows(cr, nodes, n_nodes, edges, n_edges);
+}
 void rr_gtk_graph_draw_cables(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint count, const rr_gtk_graph_edge_t *edges, guint edge_count) {
    if (!cr || !nodes || !edges) {
       return;
    }
-   graph_draw_shadows(cr, nodes, count, edges, edge_count);
    graph_draw_edges(cr, nodes, count, edges, edge_count);
    graph_draw_wire_markers(cr, nodes, count, edges, edge_count);
 }
