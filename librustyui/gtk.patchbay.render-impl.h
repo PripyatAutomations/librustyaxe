@@ -2457,6 +2457,11 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
           (!ap || ap->signal == RR_GTK_GRAPH_SIGNAL_AUDIO)) {
          graph_audio_wire_color(cr, e, ap);
       }
+      /* Remember the signal color for a live-to-inactive splice marker. */
+      double splice_r = .85, splice_g = .85, splice_b = .85, splice_a = 1.;
+      cairo_pattern_get_rgba(cairo_get_source(cr), &splice_r, &splice_g, &splice_b, &splice_a);
+      gboolean mixed_splice = FALSE;
+      rrui_wire_point_t splice = {0};
       /* Halo pass only: the normal signal-colored centerline is painted
        * immediately afterwards, restoring the original cable colors.
        * Alpha remains translucent so neighboring wires show through. */
@@ -2501,7 +2506,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
           * ownership of the shared stem, then use edge order to avoid
           * drawing the same stem twice among equally styled branches.
           * Never merge distinct output sockets or unrelated crossings. */
-         double shared = 0.;
+         double shared = 0., live_shared = 0.;
          for (guint j = 0; j < n_edges; j++) {
             const rr_gtk_graph_edge_t *o = &edges[j];
             if (j == i || o->trunk_pair || o->from != e->from ||
@@ -2520,13 +2525,23 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
                continue;
             }
             rrui_wire_route_t other = rr_gtk_graph_wire_route(nodes,n_nodes,edges,n_edges,j);
-            shared = MAX(shared, graph_wire_common_prefix(&route, &other));
+            const double prefix = graph_wire_common_prefix(&route, &other);
+            shared = MAX(shared, prefix);
+            if (inactive && !dormant) {
+               live_shared = MAX(live_shared, prefix);
+            }
          }
          if (shared > .01) {
             graph_wire_trim_prefix(&route, shared);
          }
          if (route.count < 2) {
             continue;
+         }
+         /* Only a real shared-source branch gets a splice, never an
+          * unrelated crossing or an entirely coincident route. */
+         if (live_shared > .01 && fabs(shared - live_shared) < .01) {
+            mixed_splice = TRUE;
+            splice = route.p[0];
          }
          graph_routed_path(cr,&route);
       } else {
@@ -2553,6 +2568,14 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          }
       } else {
          cairo_stroke(cr);
+         if (mixed_splice && !graph_highlight_paint) {
+            cairo_save(cr);
+            cairo_set_dash(cr, NULL, 0, 0);
+            cairo_set_source_rgb(cr, splice_r, splice_g, splice_b);
+            cairo_arc(cr, splice.x, splice.y, 3.5, 0., 2. * G_PI);
+            cairo_fill(cr);
+            cairo_restore(cr);
+         }
       }
    }
 
