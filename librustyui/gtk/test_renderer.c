@@ -60,8 +60,11 @@ int main(void) {
    if (wrapped <= 15. || wrapped > 40.) {
       return 26;
    }
+   const double wrap_height = rr_gtk_graph_node_height(&wrap_node);
    rr_gtk_graph_draw(wrap_cr, &wrap_node, 1, NULL, 0);
-   if (wrap_pin.y != 80. || cairo_status(wrap_cr) != CAIRO_STATUS_SUCCESS) {
+   wrap_node.detail = "Short";
+   if (rr_gtk_graph_node_height(&wrap_node) != wrap_height ||
+       wrap_pin.y != 80. || cairo_status(wrap_cr) != CAIRO_STATUS_SUCCESS) {
       return 27;
    }
    cairo_destroy(wrap_cr);

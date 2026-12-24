@@ -21,6 +21,29 @@ type's color. In other words, a red PTT input is red even though it sits in
 the teal input section; a purple right-channel output is purple even though
 the surrounding strip is blue. No type/permission inference comes from color.
 
+## Faceplate layout contract
+
+The routing editor is equipment UI: readable labels and deliberate spacing
+take priority over fitting the maximum number of blocks on screen. The
+common GTK faceplate is 240 logical pixels wide. Width remains bounded;
+ordinary rectangular modules wrap titles and descriptions to at most two
+lines per caption, using the same Pango font metrics for measurement and
+painting. Long unbroken identifiers can break at character boundaries.
+Socket tabs use measured label widths within their input/output columns;
+tall rows can wrap, while compact rows use ellipses when necessary.
+
+The shared height calculation reserves a separate description lane below
+the sockets when needed for ordinary typed/PCM faces. It does not depend
+on changing runtime text, so receiving telemetry must not resize a block
+or move a socket. Specialized rack, IC, PTT and DSP status faces retain
+their own reserved geometry. Full strings belong in metadata/tooltips
+rather than being discarded from the graph.
+
+Before introducing variable node widths, make every host consumer
+(layout, selection, wire endpoints, dragging, trunk/IC placement and
+obstacles) use the same width calculation. Do not expand a block only
+during paint: the visible jack must match the actual patchable endpoint.
+
 ## Paired trunk blocks
 
 `patchbay.trunk.h` and `core/patchbay.trunk.c` provide a shared
