@@ -16,16 +16,25 @@ _Static_assert((int)RRUI_GTK_SIGNAL_IQ == (int)RR_SIGNAL_IQ,
                "IQ trunk ABI diverged from typed signal schema");
 
 int main(void) {
-   if (RR_GTK_GRAPH_NODE_W != 240 || RR_GTK_GRAPH_COMPACT_H != 168) return 21;
+   if (RR_GTK_GRAPH_NODE_W != 240 || RR_GTK_GRAPH_COMPACT_H != 168) {
+      return 21;
+   }
    rr_gtk_graph_node_t baseline = {.title = "Basic block"};
-   if (rr_gtk_graph_node_height(&baseline) != RR_GTK_GRAPH_COMPACT_H) return 22;
+   if (rr_gtk_graph_node_height(&baseline) != RR_GTK_GRAPH_COMPACT_H) {
+      return 22;
+   }
+   rr_gtk_graph_port_t bottom_port = {.name = "EXTRA", .y = 260.};
    rr_gtk_graph_node_t sizing[] = {
       {.title = "Basic", .hidden = FALSE},
-      {.title = "Expanded", .notch_status = TRUE, .pcm_stats = TRUE}
+      {.title = "Expanded", .notch_status = TRUE, .pcm_stats = TRUE},
+      {.title = "Many ports", .ports = &bottom_port, .port_count = 1, .pcm_stats = TRUE}
    };
-   if (rr_gtk_graph_max_node_height(sizing, G_N_ELEMENTS(sizing)) <
-       rr_gtk_graph_node_height(&sizing[1])) return 23;
-   /* Plug-in ports use the same rules as built-in block ports. 
+   if (rr_gtk_graph_node_height(&sizing[2]) < 314. ||
+       rr_gtk_graph_max_node_height(sizing, G_N_ELEMENTS(sizing)) <
+       rr_gtk_graph_node_height(&sizing[2])) {
+      return 23;
+   }
+   /* Plug-in ports use the same rules as built-in block ports.
     * Generic controls cannot silently drive PTT or convert numeric data. */
    rr_gtk_graph_port_t number_out = {.name="VALUE", .signal=RR_GTK_GRAPH_SIGNAL_NUMBER, .output=TRUE};
    rr_gtk_graph_port_t number_in = {.name="REDUCE dB", .signal=RR_GTK_GRAPH_SIGNAL_NUMBER};

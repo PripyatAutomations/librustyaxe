@@ -253,8 +253,8 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
          ? ceil(height / RRUI_GTK_RACK_UNIT_H) * RRUI_GTK_RACK_UNIT_H : height;
    }
    /* Auto-notch has two PCM/control socket rows PLUS live measurement and
-    * LED readouts. A compact 152px body clips both status rows through the
-    * lower utility silhouette, so reserve the same height as LV2. */
+    * LED readouts. Keep the base face at the normal expanded height, then
+    * let its status panel and telemetry determine any additional space. */
    double height = node && node->notch_status ? (double)RR_GTK_GRAPH_NODE_H : node && ((node->title &&
                    (g_str_has_prefix(node->title, "proc.lv2.") || (!g_strcmp0(node->title, "A/B Switch") || !g_strcmp0(node->title, "Switch, A/B, Audio")))) ||
                    node->notch_status)
