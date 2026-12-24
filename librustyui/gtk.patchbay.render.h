@@ -41,6 +41,11 @@ void rr_gtk_graph_rack_rails(cairo_t *cr, double width, double height,
  * NULL selects the standard hybrid theme and normal decoration strength.
  * Call on the GTK owner thread before rendering, when host settings change. */
 void rr_gtk_graph_set_appearance(const char *block_style, const char *decoration_level);
+/* Presentation-only typography: independent of canvas zoom and graph state.
+ * Shared by Local and Remote; valid values are 0.75..1.50 in 0.05 steps.
+ * The host owns persistence; never serialize this into routing documents. */
+void rr_gtk_graph_set_text_scale(double scale);
+double rr_gtk_graph_text_scale(void);
 /* Canvas theme is explicit and independent of GTK's global CSS theme. */
 void rr_gtk_graph_set_rackbay_label_theme(const char *font, const char *tape_hex, const char *ink_hex);
 typedef enum {
@@ -372,6 +377,13 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
       if (reserve_detail) {
          height = MAX(height, content_bottom + 32. + (node->pcm_stats ? 40. : 8.));
       }
+   }
+   /* Enlarged wrapped captions can use a second bottom text lane without
+    * moving saved sockets. Height is common to painting, picking, cabling,
+    * collision avoidance and automatic layout. Geometry is view-only. */
+   if (node && rr_gtk_graph_wrap_captions(node) &&
+       rr_gtk_graph_text_scale() > 1.) {
+      height += ceil((rr_gtk_graph_text_scale() - 1.) * 64.);
    }
    /* Height must agree between drawing, hit testing and wire geometry. */
    if (rr_gtk_graph_rackbay_style())
