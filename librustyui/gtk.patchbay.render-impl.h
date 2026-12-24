@@ -3496,15 +3496,30 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
          if (n->trunk_rows || n->shape != RR_GTK_GRAPH_SHAPE_RECT || (n->ports && n->port_count)) {
             /* Rectangular DSP/PCM blocks also own explicit named ports.
              * Never replace those with fabricated default mono sockets. */
+            gboolean has_typed_ptt_input = FALSE;
             for (guint p = 0; n->ports && p < n->port_count && p < 64; ++p) {
                const rr_gtk_graph_port_t *port = &n->ports[p];
                if (port->x < 0 || port->x > RR_GTK_GRAPH_NODE_W || port->y < 0 || port->y > node_h) {
                   continue;
                }
+               if (!port->output && port->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
+                   port->name && !g_ascii_strcasecmp(port->name, "PTT")) {
+                  has_typed_ptt_input = TRUE;
+               }
                /* Both local and server PCM faceplates use full-height
                 * strips when enough room exists. Crowded control lanes
                 * retain the compact size, without overlapping rows. */
                graph_port_tab_ex(cr, port, n->x, n->y, graph_port_full_height(n, p), n);
+            }
+            /* Legacy graph-owned PTT input is a real connectable Boolean
+             * socket too. Typed-port blocks previously skipped this face
+             * control along with their generic PCM pins, hiding PTT. */
+            if (n->ptt_input && !has_typed_ptt_input) {
+               rr_gtk_graph_port_t port = {
+                  .name = "PTT", .signal = RR_GTK_GRAPH_SIGNAL_BOOLEAN,
+                  .output = FALSE, .x = 0., .y = node_h - 16.
+               };
+               graph_port_tab_node(cr, &port, n);
             }
             continue;
          }
