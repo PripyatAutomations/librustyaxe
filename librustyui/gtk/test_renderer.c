@@ -61,6 +61,31 @@ int main(void) {
       return 26;
    }
    const double wrap_height = rr_gtk_graph_node_height(&wrap_node);
+   /* Typography is a view preference. Bounds grow with font size while the
+    * saved terminal coordinate remains exactly where it was. */
+   rr_gtk_graph_set_text_scale(1.25);
+   if (fabs(rr_gtk_graph_text_scale() - 1.25) > .001 ||
+       rr_gtk_graph_node_height(&wrap_node) <= wrap_height ||
+       wrap_pin.y != 80.) {
+      return 28;
+   }
+   rr_gtk_graph_draw(wrap_cr, &wrap_node, 1, NULL, 0);
+   if (cairo_status(wrap_cr) != CAIRO_STATUS_SUCCESS) {
+      return 29;
+   }
+   rr_gtk_graph_set_text_scale(2.);
+   if (fabs(rr_gtk_graph_text_scale() - 1.5) > .001) {
+      return 30;
+   }
+   rr_gtk_graph_set_text_scale(.6);
+   if (fabs(rr_gtk_graph_text_scale() - .75) > .001) {
+      return 31;
+   }
+   rr_gtk_graph_set_text_scale(1.);
+   if (fabs(rr_gtk_graph_text_scale() - 1.) > .001 ||
+       rr_gtk_graph_node_height(&wrap_node) != wrap_height) {
+      return 32;
+   }
    rr_gtk_graph_draw(wrap_cr, &wrap_node, 1, NULL, 0);
    wrap_node.detail = "Short";
    if (rr_gtk_graph_node_height(&wrap_node) != wrap_height ||
