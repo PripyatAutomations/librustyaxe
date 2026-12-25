@@ -452,6 +452,31 @@ static void while_loops(void) {
    assert(rrs_vm_eval(vm, "pairs", &value));
    assert(rrs_value_int(value) == 6);
    rrs_value_free(value);
+   /* A wizard creates a fresh widget and descriptor in every iteration.
+    * Repeated declarations must not survive the preceding iteration. */
+   assert(rrs_vm_eval(vm,
+                      "int row = 0; int sum = 0;"
+                      "while (row < 7) {"
+                      "  int local = row; auto page = dict { value=local; };"
+                      "  row++; if (local == 1) { continue; }"
+                      "  sum += page.value;"
+                      "}",
+                      &value));
+   rrs_value_free(value);
+   assert(rrs_vm_eval(vm, "sum", &value));
+   assert(rrs_value_int(value) == 20);
+   rrs_value_free(value);
+   assert(rrs_vm_eval(vm, "int local = 42;", &value));
+   rrs_value_free(value);
+   assert(rrs_vm_eval(vm,
+                      "int each_sum = 0;"
+                      "foreach (x in [1,2,3]) { int item = x; each_sum += item; }"
+                      "foreach (k, v in dict { a=4; b=5; }) { int item = v; each_sum += item; }",
+                      &value));
+   rrs_value_free(value);
+   assert(rrs_vm_eval(vm, "each_sum", &value));
+   assert(rrs_value_int(value) == 15);
+   rrs_value_free(value);
    assert(rrs_vm_eval(vm, "while (false) { total += 100; }", &value));
    rrs_value_free(value);
    assert(rrs_vm_eval(vm, "total", &value));
