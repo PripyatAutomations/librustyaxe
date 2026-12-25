@@ -1767,6 +1767,36 @@ static void graph_audio_wire_color(cairo_t *cr, const rr_gtk_graph_edge_t *edge,
       cairo_set_source_rgb(cr, .34, .78, .93);
    }
 }
+double rr_gtk_graph_wire_path_distance(const cairo_path_t *flat, double x, double y) {
+   if (!flat || flat->status != CAIRO_STATUS_SUCCESS) {
+      return G_MAXDOUBLE;
+   }
+   double best = G_MAXDOUBLE, px = 0., py = 0., sx = 0., sy = 0.;
+   gboolean have_point = FALSE;
+   for (int i = 0; i < flat->num_data;) {
+      const cairo_path_data_t *d = &flat->data[i];
+      if (d->header.length <= 0 || d->header.length > flat->num_data - i) {
+         break;
+      }
+      if (d->header.type == CAIRO_PATH_MOVE_TO && d->header.length >= 2) {
+         px = sx = d[1].point.x;
+         py = sy = d[1].point.y;
+         have_point = TRUE;
+      } else if (have_point && (d->header.type == CAIRO_PATH_CLOSE_PATH ||
+                 (d->header.type == CAIRO_PATH_LINE_TO && d->header.length >= 2))) {
+         const double nx = d->header.type == CAIRO_PATH_CLOSE_PATH ? sx : d[1].point.x;
+         const double ny = d->header.type == CAIRO_PATH_CLOSE_PATH ? sy : d[1].point.y;
+         const double dx = nx - px, dy = ny - py;
+         const double len2 = dx * dx + dy * dy;
+         const double t = len2 > 0. ? CLAMP(((x - px) * dx + (y - py) * dy) / len2, 0., 1.) : 0.;
+         best = MIN(best, hypot(x - px - t * dx, y - py - t * dy));
+         px = nx;
+         py = ny;
+      }
+      i += d->header.length;
+   }
+   return best;
+}
 static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
    cairo_set_line_width(cr, graph_highlight_paint ? 8. : 2.);
    for (guint i = 0; i < n_edges; i++) {

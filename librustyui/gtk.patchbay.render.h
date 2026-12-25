@@ -133,6 +133,28 @@ static inline void rr_gtk_graph_ports_space_evenly(rr_gtk_graph_port_t *ports,
    }
 }
 
+/* Shared visual classification, not a connection authorization decision.
+ * Do not infer a PTT command from ordinary Boolean/status/control pins. */
+static inline guint rr_gtk_graph_port_role(const rr_gtk_graph_port_t *p) {
+   if (!p || p->signal != RR_GTK_GRAPH_SIGNAL_BOOLEAN) {
+      return RRUI_GTK_PORT_ROLE_GENERIC;
+   }
+   if (p->role || !p->name) {
+      return p->role;
+   }
+   if (!g_ascii_strcasecmp(p->name, "COS")) {
+      return RRUI_GTK_PORT_ROLE_COS;
+   }
+   if (!g_ascii_strcasecmp(p->name, "PTT") ||
+       !g_ascii_strcasecmp(p->name, "PTT IN") ||
+       !g_ascii_strcasecmp(p->name, "PTT OUT") ||
+       !g_ascii_strcasecmp(p->name, "PTT INPUT") ||
+       !g_ascii_strcasecmp(p->name, "PTT OUTPUT") ||
+       !g_ascii_strcasecmp(p->name, "AUTHORIZED")) {
+      return RRUI_GTK_PORT_ROLE_PTT;
+   }
+   return RRUI_GTK_PORT_ROLE_GENERIC;
+}
 /* Script-authored Rackbay face controls. Metadata only until a typed
  * property adapter supplies readback and authorized writes. */
 typedef enum { RR_GTK_RACK_KNOB, RR_GTK_RACK_SLIDER, RR_GTK_RACK_METER, RR_GTK_RACK_SWITCH, RR_GTK_RACK_LED, RR_GTK_RACK_TEXT } rr_gtk_rack_control_kind_t;
@@ -212,6 +234,8 @@ typedef struct {
    gboolean trunk_pair; /* Visual-only thick A/B link; never an executable cable. */
    gboolean pending; /* Requested cable not confirmed by the live graph. */
 } rr_gtk_graph_edge_t;
+/* Distance from a pointer to the flattened, actually painted cable. */
+double rr_gtk_graph_wire_path_distance(const cairo_path_t *flat, double x, double y);
 rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guint count, const rr_gtk_graph_edge_t *edges, guint edge_count, guint index);
 /* Enlarged Hybrid faceplate. All topology and pointer consumers share these
  * logical dimensions; the drawn wire still ends at the actual socket. */
