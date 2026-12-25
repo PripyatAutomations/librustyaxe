@@ -105,6 +105,26 @@ int main(void) {
        rr_gtk_graph_ports_compatible(&number_out, &bool_in) ||
        rr_gtk_graph_ports_compatible(&bool_out, &ptt_in))
       return 8;
+   rr_gtk_graph_port_t resolved = {0};
+   rr_gtk_graph_node_t numeric = {.title="control.test", .io=RR_GTK_GRAPH_IO_SOURCE};
+   rr_gtk_graph_node_t oscillator = {.title="osc.1", .io=RR_GTK_GRAPH_IO_SOURCE, .stereo_pins=TRUE};
+   rr_gtk_graph_node_t tx = {.title="rig.tx", .io=RR_GTK_GRAPH_IO_SINK, .ptt_input=TRUE};
+   if (!graph_suggestion_port(&numeric, TRUE, 0, &resolved) ||
+       resolved.signal != RR_GTK_GRAPH_SIGNAL_NUMBER || strcmp(resolved.name, "VALUE") ||
+       graph_suggestion_port(&numeric, FALSE, 0, &resolved) ||
+       graph_suggestion_port(&numeric, TRUE, 1, &resolved)) {
+      return 32;
+   }
+   if (!graph_suggestion_port(&oscillator, FALSE, 2, &resolved) ||
+       resolved.signal != RR_GTK_GRAPH_SIGNAL_NUMBER || strcmp(resolved.name, "WAVE") ||
+       graph_suggestion_port(&oscillator, FALSE, 3, &resolved)) {
+      return 33;
+   }
+   if (!graph_suggestion_port(&tx, FALSE, 1, &resolved) ||
+       resolved.role != RRUI_GTK_PORT_ROLE_PTT ||
+       rr_gtk_graph_ports_compatible(&number_out, &resolved)) {
+      return 34;
+   }
    number_in.disabled=TRUE;
    if (rr_gtk_graph_ports_compatible(&number_out,&number_in)) return 9;
    /*

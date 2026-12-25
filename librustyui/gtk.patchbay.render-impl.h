@@ -659,37 +659,93 @@ static gboolean graph_suggestion_port(const rr_gtk_graph_node_t *n,
    if (!n || n->hidden || !resolved) {
       return FALSE;
    }
+   gboolean has_ptt = FALSE;
    if (n->ports) {
       for (guint i = 0; i < n->port_count; i++) {
-         if (n->ports[i].output != output) {
+         const rr_gtk_graph_port_t *p = &n->ports[i];
+         if (p->output != output) {
             continue;
          }
-         if (!ordinal--) {
-            *resolved = n->ports[i];
-            return !resolved->unbound &&
-                   (!resolved->disabled || resolved->allow_inactive_patch);
+         const gboolean ptt = p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
+            (p->role == RRUI_GTK_PORT_ROLE_PTT ||
+             (p->name && (!g_ascii_strcasecmp(p->name, "PTT") ||
+                          !g_ascii_strcasecmp(p->name, "PTT IN") ||
+                          !g_ascii_strcasecmp(p->name, "PTT OUT") ||
+                          !g_ascii_strcasecmp(p->name, "AUTHORIZED"))));
+         has_ptt |= ptt;
+         if (!ordinal) {
+            *resolved = *p;
+            if (ptt) {
+               resolved->role = RRUI_GTK_PORT_ROLE_PTT;
+            } else if (p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
+                       !g_strcmp0(p->name, "COS")) {
+               resolved->role = RRUI_GTK_PORT_ROLE_COS;
+            }
+            return !p->unbound && (!p->disabled || p->allow_inactive_patch);
          }
+         ordinal--;
       }
-      return FALSE;
+      if (!n->port_count) {
+         return FALSE;
+      }
+   } else if (n->title && g_str_has_prefix(n->title, "control.")) {
+      if (!output || ordinal) {
+         return FALSE;
+      }
+      *resolved = (rr_gtk_graph_port_t){
+         .name = "VALUE", .signal = RR_GTK_GRAPH_SIGNAL_NUMBER, .output = TRUE,
+         .x = RR_GTK_GRAPH_NODE_W, .y = RR_GTK_GRAPH_PIN_MONO_Y
+      };
+      return TRUE;
+   } else {
+      const gboolean oscillator = n->title && g_str_has_prefix(n->title, "osc.");
+      if (oscillator && !output) {
+         static const char *const names[] = {"FREQ", "LEVEL", "WAVE"};
+         if (ordinal >= G_N_ELEMENTS(names)) {
+            return FALSE;
+         }
+         *resolved = (rr_gtk_graph_port_t){
+            .name = names[ordinal], .signal = RR_GTK_GRAPH_SIGNAL_NUMBER,
+            .x = 0., .y = 55. + 19. * ordinal
+         };
+         return TRUE;
+      }
+      const gboolean pcm = output ? n->io != RR_GTK_GRAPH_IO_SINK :
+                                     n->io != RR_GTK_GRAPH_IO_SOURCE;
+      const guint count = pcm ? (n->stereo_pins ? 2u : 1u) : 0u;
+      if (ordinal < count) {
+         *resolved = (rr_gtk_graph_port_t){
+            .name = ordinal ? "R" : "L", .signal = RR_GTK_GRAPH_SIGNAL_AUDIO,
+            .output = output, .x = output ? RR_GTK_GRAPH_NODE_W : 0.,
+            .y = n->stereo_pins ?
+                 (ordinal ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y) :
+                 RR_GTK_GRAPH_PIN_MONO_Y
+         };
+         return TRUE;
+      }
+      ordinal -= count;
    }
-   if ((output && n->io == RR_GTK_GRAPH_IO_SINK) ||
-       (!output && n->io == RR_GTK_GRAPH_IO_SOURCE)) {
-      return FALSE;
+   if (!has_ptt && (output ? n->ptt_pin : n->ptt_input)) {
+      if (!ordinal) {
+         *resolved = (rr_gtk_graph_port_t){
+            .name = "PTT", .signal = RR_GTK_GRAPH_SIGNAL_BOOLEAN,
+            .role = RRUI_GTK_PORT_ROLE_PTT, .output = output,
+            .x = output ? RR_GTK_GRAPH_NODE_W : 0.,
+            .y = rr_gtk_graph_node_height(n) - 16.
+         };
+         return TRUE;
+      }
+      ordinal--;
    }
-   const guint count = n->stereo_pins ? 2u : 1u;
-   if (ordinal >= count) {
-      return FALSE;
+   if (!ordinal && (output ? n->cos_pin : n->cos_input)) {
+      *resolved = (rr_gtk_graph_port_t){
+         .name = "COS", .signal = RR_GTK_GRAPH_SIGNAL_BOOLEAN,
+         .role = RRUI_GTK_PORT_ROLE_COS, .output = output,
+         .x = output ? RR_GTK_GRAPH_NODE_W : 0., .y = 14.
+      };
+      return TRUE;
    }
-   *resolved = (rr_gtk_graph_port_t){
-      .name = output ? "PCM OUT" : "PCM IN",
-      .signal = RR_GTK_GRAPH_SIGNAL_AUDIO,
-      .output = output,
-      .x = output ? RR_GTK_GRAPH_NODE_W : 0.,
-      .y = n->stereo_pins ?
-           (ordinal ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y) :
-           RR_GTK_GRAPH_PIN_MONO_Y
-   };
-   return TRUE;
+   return FALSE;
 }
 
 void rr_gtk_graph_draw_pin_suggestions(cairo_t *cr,
@@ -729,8 +785,7 @@ void rr_gtk_graph_draw_pin_suggestions(cairo_t *cr,
          continue;
       }
       const gboolean other_output = !origin_output;
-      const guint count = node->ports ? MIN(node->port_count, 128u) :
-                           (node->stereo_pins ? 2u : 1u);
+      const guint count = node->ports ? MIN(node->port_count, 128u) + 2u : 5u;
       for (guint ordinal = 0; ordinal < count; ordinal++) {
          rr_gtk_graph_port_t other = {0};
          if (!graph_suggestion_port(node, other_output, ordinal, &other)) {
