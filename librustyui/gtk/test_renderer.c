@@ -16,6 +16,84 @@ _Static_assert((int)RRUI_GTK_SIGNAL_IQ == (int)RR_SIGNAL_IQ,
                "IQ trunk ABI diverged from typed signal schema");
 
 int main(void) {
+   if (RR_GTK_GRAPH_NODE_W != 240 || RR_GTK_GRAPH_COMPACT_H != 168) {
+      return 21;
+   }
+   rr_gtk_graph_node_t baseline = {.title = "Basic block"};
+   if (rr_gtk_graph_node_height(&baseline) != RR_GTK_GRAPH_COMPACT_H) {
+      return 22;
+   }
+   rr_gtk_graph_node_t ptt_block = {.title = "Rig TX", .ptt_input = TRUE};
+   if (rr_gtk_graph_node_height(&ptt_block) != RR_GTK_GRAPH_NODE_H) {
+      return 24;
+   }
+   rr_gtk_graph_port_t bottom_port = {.name = "EXTRA", .y = 260.};
+   rr_gtk_graph_node_t sizing[] = {
+      {.title = "Basic", .hidden = FALSE},
+      {.title = "Expanded", .notch_status = TRUE, .pcm_stats = TRUE},
+      {.title = "Many ports", .ports = &bottom_port, .port_count = 1, .pcm_stats = TRUE}
+   };
+   if (rr_gtk_graph_node_height(&sizing[2]) < 314. ||
+       rr_gtk_graph_max_node_height(sizing, G_N_ELEMENTS(sizing)) <
+       rr_gtk_graph_node_height(&sizing[2])) {
+      return 23;
+   }
+   /* Long UTF-8 captions grow vertically within a fixed envelope and
+    * never mutate the typed socket coordinates. */
+   rr_gtk_graph_port_t wrap_pin = {.name = "INPUT", .y = 80.};
+   rr_gtk_graph_node_t wrap_node = {
+      .title = "A very long equipment title with several separate words",
+      .subtitle = "An unusually long description with additional words",
+      .detail = "More information about the module and its configuration",
+      .ports = &wrap_pin, .port_count = 1, .pcm_stats = TRUE
+   };
+   if (!rr_gtk_graph_wrap_captions(&wrap_node) ||
+       rr_gtk_graph_node_height(&wrap_node) < 166. ||
+       RRUI_TRUNK_BLOCK_WIDTH != RR_GTK_GRAPH_NODE_W) {
+      return 25;
+   }
+   cairo_surface_t *wrap_surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 320, 320);
+   cairo_t *wrap_cr = cairo_create(wrap_surface);
+   double wrapped = graph_wrapped_caption(wrap_cr,
+      "A long caption with multiple words and an unbroken identifier",
+      10., 10., 95., 40., 12., TRUE, FALSE);
+   if (wrapped <= 15. || wrapped > 40.) {
+      return 26;
+   }
+   const double wrap_height = rr_gtk_graph_node_height(&wrap_node);
+   /* Typography is a view preference. Bounds grow with font size while the
+    * saved terminal coordinate remains exactly where it was. */
+   rr_gtk_graph_set_text_scale(1.25);
+   if (fabs(rr_gtk_graph_text_scale() - 1.25) > .001 ||
+       rr_gtk_graph_node_height(&wrap_node) <= wrap_height ||
+       wrap_pin.y != 80.) {
+      return 28;
+   }
+   rr_gtk_graph_draw(wrap_cr, &wrap_node, 1, NULL, 0);
+   if (cairo_status(wrap_cr) != CAIRO_STATUS_SUCCESS) {
+      return 29;
+   }
+   rr_gtk_graph_set_text_scale(2.);
+   if (fabs(rr_gtk_graph_text_scale() - 1.5) > .001) {
+      return 30;
+   }
+   rr_gtk_graph_set_text_scale(.6);
+   if (fabs(rr_gtk_graph_text_scale() - .75) > .001) {
+      return 31;
+   }
+   rr_gtk_graph_set_text_scale(1.);
+   if (fabs(rr_gtk_graph_text_scale() - 1.) > .001 ||
+       rr_gtk_graph_node_height(&wrap_node) != wrap_height) {
+      return 32;
+   }
+   rr_gtk_graph_draw(wrap_cr, &wrap_node, 1, NULL, 0);
+   wrap_node.detail = "Short";
+   if (rr_gtk_graph_node_height(&wrap_node) != wrap_height ||
+       wrap_pin.y != 80. || cairo_status(wrap_cr) != CAIRO_STATUS_SUCCESS) {
+      return 27;
+   }
+   cairo_destroy(wrap_cr);
+   cairo_surface_destroy(wrap_surface);
    /* Plug-in ports use the same rules as built-in block ports.
     * Generic controls cannot silently drive PTT or convert numeric data. */
    rr_gtk_graph_port_t number_out = {.name="VALUE", .signal=RR_GTK_GRAPH_SIGNAL_NUMBER, .output=TRUE};
@@ -27,8 +105,161 @@ int main(void) {
        rr_gtk_graph_ports_compatible(&number_out, &bool_in) ||
        rr_gtk_graph_ports_compatible(&bool_out, &ptt_in))
       return 8;
+   /* Two socket hit circles overlap at reduced zoom. The actual closest
+    * NUMBER socket wins and disabled rows retain direction ordinals. */
+   rr_gtk_graph_port_t close_pins[] = {
+      {.name="PCM", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO, .x=0., .y=60.},
+      {.name="FREQ", .signal=RR_GTK_GRAPH_SIGNAL_NUMBER, .x=0., .y=82.},
+      {.name="OUT", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO, .output=TRUE, .x=240., .y=60.},
+      {.name="Q", .signal=RR_GTK_GRAPH_SIGNAL_NUMBER, .x=0., .y=104.}
+   };
+   guint input_ordinal = 0;
+   if (rr_gtk_graph_nearest_port(close_pins, G_N_ELEMENTS(close_pins),
+         0., 0., 0., 104., 32., &input_ordinal, NULL) != 3 || input_ordinal != 2)
+      return 36;
+   close_pins[1].disabled = TRUE;
+   if (rr_gtk_graph_nearest_port(close_pins, G_N_ELEMENTS(close_pins),
+         0., 0., 0., 104., 32., &input_ordinal, NULL) != 3 || input_ordinal != 2)
+      return 37;
+   rr_gtk_graph_port_t named_ptt = {.name="PTT INPUT", .signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN};
+   if (rr_gtk_graph_ports_compatible(&bool_out, &named_ptt))
+      return 38;
+   rr_gtk_graph_port_t resolved = {0};
+   rr_gtk_graph_node_t numeric = {.title="control.test", .io=RR_GTK_GRAPH_IO_SOURCE};
+   rr_gtk_graph_node_t oscillator = {.title="osc.1", .io=RR_GTK_GRAPH_IO_SOURCE, .stereo_pins=TRUE};
+   rr_gtk_graph_node_t tx = {.title="rig.tx", .io=RR_GTK_GRAPH_IO_SINK, .ptt_input=TRUE};
+   if (!graph_suggestion_port(&numeric, TRUE, 0, &resolved) ||
+       resolved.signal != RR_GTK_GRAPH_SIGNAL_NUMBER || strcmp(resolved.name, "VALUE") ||
+       graph_suggestion_port(&numeric, FALSE, 0, &resolved) ||
+       graph_suggestion_port(&numeric, TRUE, 1, &resolved)) {
+      return 32;
+   }
+   if (!graph_suggestion_port(&oscillator, FALSE, 2, &resolved) ||
+       resolved.signal != RR_GTK_GRAPH_SIGNAL_NUMBER || strcmp(resolved.name, "WAVE") ||
+       graph_suggestion_port(&oscillator, FALSE, 3, &resolved)) {
+      return 33;
+   }
+   if (!graph_suggestion_port(&tx, FALSE, 1, &resolved) ||
+       resolved.role != RRUI_GTK_PORT_ROLE_PTT ||
+       rr_gtk_graph_ports_compatible(&number_out, &resolved)) {
+      return 34;
+   }
+   rr_gtk_graph_port_t cos_port = {.name="COS", .signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN, .output=TRUE};
+   rr_gtk_graph_port_t serial_port = {.name="DATA", .signal=RR_GTK_GRAPH_SIGNAL_SERIAL};
+   if (rr_gtk_graph_port_style(&bool_out) != RRUI_PATCH_NUMBER ||
+       rr_gtk_graph_port_style(&ptt_in) != RRUI_PATCH_PTT ||
+       rr_gtk_graph_port_style(&cos_port) != RRUI_PATCH_COS ||
+       rr_gtk_graph_port_style(&serial_port) != RRUI_PATCH_SERIAL) {
+      return 35;
+   }
    number_in.disabled=TRUE;
    if (rr_gtk_graph_ports_compatible(&number_out,&number_in)) return 9;
+   /*
+    * Reproduce the crowded local.chat.mix + playback -> RX mixer layout.
+    * Stereo channels must leave on distinct, straight terminal runs;
+    * unrelated bundles get separate vertical aisles, independent of the
+    * incidental order in which the graph snapshot lists its links.
+    */
+   rr_gtk_graph_port_t outputs[] = {
+      {.name="L", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO, .output=TRUE,
+       .x=RR_GTK_GRAPH_NODE_W, .y=90.},
+      {.name="R", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO, .output=TRUE,
+       .x=RR_GTK_GRAPH_NODE_W, .y=130.}
+   };
+   rr_gtk_graph_port_t inputs[] = {
+      {.name="L", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO, .x=0., .y=90.},
+      {.name="R", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO, .x=0., .y=130.}
+   };
+   rr_gtk_graph_node_t crowded[] = {
+      {.x=174., .y=0., .title="local.chat.mix",
+       .ports=outputs, .port_count=G_N_ELEMENTS(outputs)},
+      {.x=151., .y=201., .title="local.playback.hq",
+       .ports=outputs, .port_count=G_N_ELEMENTS(outputs)},
+      {.x=532., .y=201., .title="local.mix.rx.hq",
+       .ports=inputs, .port_count=G_N_ELEMENTS(inputs)}
+   };
+   rr_gtk_graph_edge_t stereo_edges[] = {
+      {.from=0, .to=2, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=0, .to_port=0},
+      {.from=0, .to=2, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=1, .to_port=1},
+      {.from=1, .to=2, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=0, .to_port=0},
+      {.from=1, .to=2, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=1, .to_port=1}
+   };
+   rr_gtk_graph_set_wire_style(FALSE, RRUI_WIRE_ROUTED);
+   rrui_wire_route_t aisles[4];
+   for (guint i = 0; i < G_N_ELEMENTS(stereo_edges); i++) {
+      aisles[i] = rr_gtk_graph_wire_route(crowded, G_N_ELEMENTS(crowded),
+          stereo_edges, G_N_ELEMENTS(stereo_edges), i);
+      if (aisles[i].count < 4) {
+         return 16;
+      }
+      if (aisles[i].p[1].x - aisles[i].p[0].x < 24. ||
+          aisles[i].p[aisles[i].count - 1].x -
+          aisles[i].p[aisles[i].count - 2].x < 24.) {
+         return 17;
+      }
+   }
+   if (fabs(aisles[0].p[1].x - aisles[1].p[1].x) < 9. ||
+       fabs(aisles[2].p[1].x - aisles[3].p[1].x) < 9.) {
+      return 18;
+   }
+   if (MIN(aisles[0].p[1].x, aisles[1].p[1].x) -
+       MAX(aisles[2].p[1].x, aisles[3].p[1].x) < 16.) {
+      return 19;
+   }
+   /* Two independent producers feeding the same L input must not share
+    * their final horizontal run. Each gets a distinct vertical arrival. */
+   if (aisles[0].count != 5 || aisles[2].count != 6 ||
+       fabs(aisles[0].p[3].y - aisles[2].p[4].y) < 10. ||
+       fabs(aisles[0].p[3].x - aisles[2].p[4].x) < 7. ||
+       fabs(aisles[2].p[4].x - aisles[2].p[5].x) > 8.01) {
+      return 21;
+   }
+   rr_gtk_graph_edge_t reordered[] = {
+      stereo_edges[3], stereo_edges[1], stereo_edges[0], stereo_edges[2]
+   };
+   rrui_wire_route_t unchanged = rr_gtk_graph_wire_route(crowded,
+       G_N_ELEMENTS(crowded), reordered, G_N_ELEMENTS(reordered), 2);
+   if (unchanged.count != aisles[0].count ||
+       fabs(unchanged.p[1].x - aisles[0].p[1].x) > .01) {
+      return 20;
+   }
+   /* One mono output feeding both ears is one source socket. The
+    * two destination edges must share their initial cable stem. */
+   rr_gtk_graph_port_t mono_out = {
+      .name="MONO OUT", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+      .output=TRUE, .x=RR_GTK_GRAPH_NODE_W, .y=RR_GTK_GRAPH_PIN_MONO_Y
+   };
+   rr_gtk_graph_port_t stereo_in[] = {
+      {.name="L IN", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO, .x=0., .y=80.},
+      {.name="R IN", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO, .x=0., .y=116.}
+   };
+   rr_gtk_graph_node_t mono_fanout[] = {
+      {.x=0., .y=40., .title="mono", .ports=&mono_out,
+       .port_count=1, .stereo_pins=FALSE},
+      {.x=420., .y=0., .title="stereo", .ports=stereo_in,
+       .port_count=2, .stereo_pins=TRUE}
+   };
+   rr_gtk_graph_edge_t mono_edges[] = {
+      {.from=0, .to=1, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=0, .to_port=0},
+      {.from=0, .to=1, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=0, .to_port=1}
+   };
+   if (!graph_edge_same_source_socket(mono_fanout, &mono_edges[0], &mono_edges[1])) {
+      return 28;
+   }
+   rrui_wire_route_t mono_route_a = rr_gtk_graph_wire_route(
+      mono_fanout, G_N_ELEMENTS(mono_fanout), mono_edges, 2, 0);
+   rrui_wire_route_t mono_route_b = rr_gtk_graph_wire_route(
+      mono_fanout, G_N_ELEMENTS(mono_fanout), mono_edges, 2, 1);
+   if (graph_wire_common_prefix(&mono_route_a, &mono_route_b) < 24.) {
+      return 29;
+   }
+   rr_gtk_graph_set_wire_style(FALSE, RRUI_WIRE_AUTO);
    rr_gtk_graph_set_appearance("hybrid", "subtle");
    rr_gtk_graph_set_wire_sag(25.);
    rr_gtk_graph_set_shadows(2., 12., 2.5, 10.);
@@ -76,6 +307,18 @@ int main(void) {
    if(spaced[0].y!=75. || spaced[1].y!=107. ||
       spaced[2].y!=75. || spaced[3].y!=139. ||
       spaced[4].y!=107.) return 15;
+   rr_gtk_graph_node_t compact_pcm = {
+      .shape = RR_GTK_GRAPH_SHAPE_RECT, .gain_pins = TRUE,
+      .stereo_pins = TRUE, .pcm_stats = TRUE
+   };
+   if (!rr_gtk_graph_compact_pcm_face(&compact_pcm) ||
+       rr_gtk_graph_node_height(&compact_pcm) != RR_GTK_GRAPH_PIN_R_Y + 35.) {
+      return 22;
+   }
+   compact_pcm.stereo_pins = FALSE;
+   if (rr_gtk_graph_node_height(&compact_pcm) != RR_GTK_GRAPH_PIN_MONO_Y + 35.) {
+      return 23;
+   }
    rr_gtk_graph_node_t compact = node;
    compact.pcm_stats = FALSE;
    if (rr_gtk_graph_node_height(&node) < rr_gtk_graph_node_height(&compact) + 30.)

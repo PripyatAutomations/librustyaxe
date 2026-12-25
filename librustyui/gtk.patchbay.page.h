@@ -49,6 +49,9 @@ gboolean rrui_gtk_patch_page_edit_dialog(
       const char *saved_background,
       guint maximum_name, guint maximum_description, gboolean allow_delete,
       rrui_gtk_patch_page_edit_result_t *result);
+/* Direct Delete Page actions use exactly the same confirmation as Properties. */
+gboolean rrui_gtk_patch_page_delete_dialog(GtkWidget *owner,
+      rrui_gtk_patch_page_edit_result_t *result);
 void rrui_gtk_patch_page_edit_result_clear(
       rrui_gtk_patch_page_edit_result_t *r);
 

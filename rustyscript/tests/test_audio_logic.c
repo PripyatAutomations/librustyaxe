@@ -22,6 +22,12 @@ static void test_voltage(void) {
    float scratch[4] = {0};
    rr_voltage_wire_t wires[] = {{0, high}, {1, low}};
    rr_voltage_signal_t result;
+   rr_voltage_wire_t inverter[] = {{0, high}};
+   assert(rr_gate_evaluate_voltage_block(RR_GATE_NOT, 1, inverter, 1, RR_VOLTAGE_LOGIC_THRESHOLD, 1, NULL, &result));
+   assert(result.valid && result.constant == RR_VOLTAGE_LOW);
+   inverter[0].signal = low;
+   assert(rr_gate_evaluate_voltage_block(RR_GATE_NOT, 1, inverter, 1, RR_VOLTAGE_LOGIC_THRESHOLD, 1, NULL, &result));
+   assert(result.valid && result.constant == RR_VOLTAGE_HIGH);
    assert(rr_gate_evaluate_voltage_block(RR_GATE_XOR, 2, wires, 2, 5., 4, NULL, &result));
    assert(!result.samples && result.constant == 10.);
    wires[1].signal = rr_voltage_pcm(wave, 4);

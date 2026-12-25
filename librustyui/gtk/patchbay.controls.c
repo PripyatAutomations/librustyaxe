@@ -415,14 +415,14 @@ rrui_gtk_patch_wire_settings_t rrui_gtk_patch_wire_settings(
       "Turn all block and cable shadows on or off in every Patchbay and Rackbay; saved dimensions are kept");
    gtk_grid_attach(GTK_GRID(grid), c.shadows_enabled, 0, 0, 2, 1);
    static const char *labels[] = {
-      "Wire sag (px)", "Block shadow size (×)", "Block shadow offset (px)",
+      "Wire sag (px)", "Block shadow softness (px)", "Block shadow offset (px)",
       "Wire shadow size (×)", "Wire shadow offset (px)"
    };
    GtkWidget **spins[] = {&c.sag, &c.block_size, &c.block_offset, &c.wire_size, &c.wire_offset};
    const double values[] = {sag, block_size, block_offset, wire_size, wire_offset};
    const double minimum[] = {0., 0., 0., 0., 0.};
-   const double maximum[] = {240., 3., 48., 3., 48.};
-   const double step[] = {10., .1, 1., .1, 1.};
+   const double maximum[] = {240., 24., 48., 24., 48.};
+   const double step[] = {10., .5, 1., .5, 1.};
    for (guint i = 0; i < G_N_ELEMENTS(labels); i++) {
       GtkWidget *label = gtk_label_new(labels[i]);
       gtk_label_set_xalign(GTK_LABEL(label), 0.);
@@ -433,7 +433,7 @@ rrui_gtk_patch_wire_settings_t rrui_gtk_patch_wire_settings(
       gtk_widget_set_hexpand(*spins[i], TRUE);
       gtk_grid_attach(GTK_GRID(grid), *spins[i], 1, i + 1, 1, 1);
    }
-   gtk_widget_set_tooltip_text(c.block_size, "0 disables the block shadow; size scales its soft halo from the block dimensions");
+   gtk_widget_set_tooltip_text(c.block_size, "0 disables the block shadow; size is its soft-edge radius in logical pixels");
    gtk_widget_set_tooltip_text(c.block_offset, "Shift the block shadow right and down by this many logical pixels");
    gtk_widget_set_tooltip_text(c.wire_size, "0 disables cable shadows; size multiplies the parent cable stroke");
    gtk_widget_set_tooltip_text(c.wire_offset, "Shift cable shadows right and down by this many logical pixels");

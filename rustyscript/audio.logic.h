@@ -158,6 +158,29 @@ static inline bool rr_gate_evaluate_voltage_block(rr_gate_kind_t kind, unsigned 
    if (present != expected || (sampled && !scratch)) {
       goto fail;
    }
+   /* NOT doubles as the unipolar CV inverter. For a shared input,
+    * take the highest voltage (the analogue equivalent of wired OR).
+    * Clamp at the CV rails; missing/invalid input still fails low.
+    * The Boolean evaluator below is unchanged for the other gates. */
+   if (kind == RR_GATE_NOT) {
+      double inverted = RR_VOLTAGE_LOW;
+      for (size_t i = 0; i < (sampled ? frames : 1); i++) {
+         double input = RR_VOLTAGE_LOW;
+         for (size_t w = 0; w < wire_count; w++) {
+            double value;
+            if (!rr_voltage_read(&wires[w].signal, i, &value)) {
+               goto fail;
+            }
+            input = fmax(input, value);
+         }
+         inverted = RR_VOLTAGE_HIGH - fmin(input, RR_VOLTAGE_HIGH);
+         if (sampled) {
+            scratch[i] = (float)inverted;
+         }
+      }
+      *result = sampled ? rr_voltage_samples(scratch, frames, 1.0) : rr_voltage_constant(true, inverted);
+      return true;
+   }
    bool high = false;
    for (size_t i = 0; i < (sampled ? frames : 1); i++) {
       rr_gate_state_t gate = {.kind = kind, .inputs = inputs, .present = present};

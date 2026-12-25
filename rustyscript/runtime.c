@@ -2114,7 +2114,7 @@ static bool foreach_variable(eval_t *e, const char *name) {
    e->vars = v;
    return true;
 }
-static void foreach_cleanup(eval_t *e, variable_t *saved) {
+static void loop_cleanup(eval_t *e, variable_t *saved) {
    while (e->vars != saved) {
       variable_t *v = e->vars;
       e->vars = v->next;
@@ -2172,9 +2172,13 @@ static bool statement(eval_t *e) {
             rrs_vm_raise(e->vm, message);
             return false;
          }
+         variable_t *iteration = e->vars;
          e->loop_depth++;
          bool ok = execute_block(e, true);
          e->loop_depth--;
+         /* Each pass owns its new declarations. Keep mutations of outer
+          * bindings, but retire locals even on break, continue or error. */
+         loop_cleanup(e, iteration);
          if (!ok) {
             return false;
          }
@@ -2317,9 +2321,11 @@ static bool statement(eval_t *e) {
          e->pos = body_pos;
          e->line = body_line;
          if (ok) {
+            variable_t *iteration = e->vars;
             e->loop_depth++;
             ok = execute_block(e, true);
             e->loop_depth--;
+            loop_cleanup(e, iteration);
          }
          if (e->returning) break;
          if (e->flow == RRS_FLOW_BREAK) {
@@ -2342,9 +2348,11 @@ static bool statement(eval_t *e) {
          e->pos = body_pos;
          e->line = body_line;
          if (ok) {
+            variable_t *iteration = e->vars;
             e->loop_depth++;
             ok = execute_block(e, true);
             e->loop_depth--;
+            loop_cleanup(e, iteration);
          }
          if (e->returning) break;
          if (e->flow == RRS_FLOW_BREAK) {
@@ -2353,7 +2361,7 @@ static bool statement(eval_t *e) {
          }
          if (e->flow == RRS_FLOW_CONTINUE) e->flow = RRS_FLOW_NONE;
       }
-      foreach_cleanup(e, saved);
+      loop_cleanup(e, saved);
       rrs_value_free(snapshot);
       e->pos = after_pos;
       e->line = after_line;

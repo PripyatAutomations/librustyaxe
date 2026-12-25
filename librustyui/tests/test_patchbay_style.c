@@ -34,6 +34,13 @@ int main(void) {
    rrui_patch_rgb_t red = rrui_patch_signal_rgb(RRUI_PATCH_PTT);
    rrui_patch_rgb_t yellow = rrui_patch_signal_rgb(RRUI_PATCH_COS);
    assert(red.r > red.g && yellow.r > yellow.b);
+   rrui_patch_rgb_t iq = rrui_patch_signal_rgb(RRUI_PATCH_IQ);
+   rrui_patch_rgb_t i = rrui_patch_signal_rgb(RRUI_PATCH_I);
+   rrui_patch_rgb_t q = rrui_patch_signal_rgb(RRUI_PATCH_Q);
+   assert(fabs(iq.r - iq.g) < .1 && fabs(iq.g - iq.b) < .1);
+   assert(i.g > i.r && i.b > i.r);
+   assert(q.r > q.g && q.b > q.g);
+   assert(i.g > q.g && q.r > i.r);
    assert(rrui_patch_signal_rgb(RRUI_PATCH_AUDIO_L).b > rrui_patch_signal_rgb(RRUI_PATCH_AUDIO_L).r);
    assert(rrui_patch_direction_rgb(true).b > rrui_patch_direction_rgb(false).b);
    double x = -1., y = -1.;
@@ -54,8 +61,20 @@ int main(void) {
    assert(input.label_x > input.chevron_x);
    assert(output.label_x < output.chevron_x);
    assert(input.signal_color.g == output.signal_color.g);
-   rrui_patch_port_layout_t face = rrui_patch_face_port_layout(10., 50., 40., RRUI_PATCH_NUMBER, false, true, false);
-   assert(face.bounds.x == 10. && face.bounds.w == 102.);
+   rrui_patch_port_layout_t face = rrui_patch_face_port_layout(21.6, 50., 40., RRUI_PATCH_NUMBER, false, true, false);
+   assert(face.bounds.x == 21.6 && face.bounds.w == 88.);
+   rrui_patch_port_layout_t inset_output = rrui_patch_face_port_layout(
+      218.4, 50., 500., RRUI_PATCH_AUDIO_L, true, true, false);
+   assert(fabs(inset_output.bounds.x - 124.4) < .001 && inset_output.bounds.w == 94.);
+   assert(inset_output.label_width == 64.);
+   assert(inset_output.bounds.x > face.bounds.x + face.bounds.w);
+   rrui_patch_port_layout_t wide_input = rrui_patch_face_port_layout(
+      21.6, 50., 500., RRUI_PATCH_NUMBER, false, true, false);
+   assert(wide_input.bounds.w == 94.);
+   assert(inset_output.bounds.x - (wide_input.bounds.x + wide_input.bounds.w) >= 8.);
+   rrui_patch_port_layout_t wide_external = rrui_patch_face_port_layout(
+      240., 50., 500., RRUI_PATCH_NUMBER, true, false, false);
+   assert(wide_external.bounds.w == 114. && wide_external.bounds.x == 126.);
    face = rrui_patch_face_port_layout(170., 50., 40., RRUI_PATCH_NUMBER, true, false, true);
    /* The 108px external tab keeps MONO OUT on one line and mates at the socket. */
    assert(face.bounds.x == 62. && face.bounds.w == 108.);

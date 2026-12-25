@@ -72,7 +72,7 @@ void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
       // rrserver's hostlog callback sends binary media while handling Log().
       forwarded++;
       event_emit_binary("protocol.media.send", NULL, message, strlen(message));
-      event_profile_dump(); // Re-entry must retain the five-minute limit.
+      event_profile_dump(); // Re-entry must retain the fifteen-minute limit.
    }
 }
 
@@ -89,20 +89,20 @@ int main(void) {
 
    forward_logs = true;
    remove_listener = true;
-   test_now += 300;
+   test_now += 900;
    event_emit_binary("protocol.media.send", NULL, "frame", 5);
    assert(dumps == 2 && removed_row_logged);
-   assert(strstr(header, "uptime=5m"));
+   assert(strstr(header, "uptime=15m"));
    assert(received == forwarded + 1);
 
-   test_now += 299;
+   test_now += 899;
    event_profile_dump();
    assert(dumps == 2);
    test_now++;
    event_profile_dump();
    assert(dumps == 3 && received == forwarded + 1);
 
-   test_now += 300;
+   test_now += 900;
    event_emit("profile.text", NULL, "next");
    assert(dumps == 4 && text_received == 3 && received == forwarded + 1);
    forward_logs = false;

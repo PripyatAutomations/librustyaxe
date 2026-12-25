@@ -21,7 +21,9 @@ typedef enum {
    RRUI_PATCH_SERIAL,
    RRUI_PATCH_SPECTRUM,
    RRUI_PATCH_TEXT,
-   RRUI_PATCH_REAL /* sampled I or Q component, not CV */
+   RRUI_PATCH_REAL, /* generic sampled real stream, not CV */
+   RRUI_PATCH_I,
+   RRUI_PATCH_Q
 } rrui_patch_signal_t;
 static inline rrui_patch_rgb_t rrui_patch_signal_rgb(rrui_patch_signal_t type) {
    switch (type) {
@@ -36,9 +38,13 @@ static inline rrui_patch_rgb_t rrui_patch_signal_rgb(rrui_patch_signal_t type) {
       case RRUI_PATCH_NUMBER:
          return (rrui_patch_rgb_t){.29, .84, .46};
       case RRUI_PATCH_IQ:
-         return (rrui_patch_rgb_t){.80, .52, .98};
+         return (rrui_patch_rgb_t){.48, .51, .55};
       case RRUI_PATCH_REAL:
          return (rrui_patch_rgb_t){.18, .76, .72};
+      case RRUI_PATCH_I:
+         return (rrui_patch_rgb_t){.38, .68, .75};
+      case RRUI_PATCH_Q:
+         return (rrui_patch_rgb_t){.68, .53, .72};
       case RRUI_PATCH_BYPASS:
          return (rrui_patch_rgb_t){.96, .65, .27};
       case RRUI_PATCH_SERIAL:
@@ -215,14 +221,15 @@ static inline const char *rrui_patch_audio_device_label(rrui_patch_audio_device_
 static inline bool rrui_patch_block_visible(bool show_inactive, bool stale, bool failed) {
    return show_inactive || (!stale && !failed);
 }
-/* Shared faceplate tab widths. Inset utility pins need shorter labels
- * and are clipped to their shaped node; standard ports stay at the
- * actual outer wall. Pango supplies text measurement, not placement. */
+/* Shared faceplate tab widths. Measure text but clamp to a single
+ * column so opposite socket strips never meet. The 240-unit face has
+ * 196.8 units between inset sockets and 240 between outer sockets. */
 static inline rrui_patch_port_layout_t rrui_patch_face_port_layout(double socket_x, double socket_y, double label_advance, rrui_patch_signal_t signal,
                                                                    bool output, bool inset, bool full_height) {
    rrui_patch_port_layout_t tab = rrui_patch_port_layout(socket_x, socket_y, label_advance, signal, output);
-   /* External output tabs need enough room for MONO OUT without wrapping. */
-   double width = inset ? (output ? 72. : 102.) : 108.;
+   const double advance = isfinite(label_advance) ? fmax(0., label_advance) : 0.;
+   const double width = inset ? fmax(88., fmin(94., advance + 30.)) :
+                                fmax(108., fmin(114., advance + 30.));
    if (inset || tab.bounds.w < width) {
       tab.bounds.x = output ? socket_x - width : socket_x;
       tab.bounds.w = width;
