@@ -515,6 +515,19 @@ typedef struct {
    gboolean on_port;
 } rr_gtk_graph_hit_t;
 gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes, guint count, double x, double y, double radius, rr_gtk_graph_hit_t *hit);
+/* Normalize either drag direction before handing it to a host adapter.
+ * A spare trunk socket borrows its direction from the concrete peer;
+ * the host still validates page, route and authorization. */
+gboolean rr_gtk_graph_wire_pair(const rr_gtk_graph_node_t *nodes, guint count,
+   rr_gtk_graph_hit_t a, rr_gtk_graph_hit_t b,
+   rr_gtk_graph_hit_t *source, rr_gtk_graph_hit_t *destination);
+/* Common nearest terminal geometry. A competing socket can win even
+ * if the host ultimately rejects its signal type; never snap through it. */
+static inline double rr_gtk_graph_port_distance(double node_x, double node_y,
+   const rr_gtk_graph_port_t *port, double x, double y) {
+   if (!port || (port->disabled && !port->allow_inactive_patch)) return INFINITY;
+   return hypot(node_x + port->x - x, node_y + port->y - y);
+}
 /* Transactional block shove: selected boxes translate as a rigid group.
  * Collisions displace neighbors recursively in the drag direction.
  * On failure (wall/invalid geometry), no box is changed. This is a pure

@@ -1694,10 +1694,31 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
    }
 }
 
+gboolean rr_gtk_graph_wire_pair(const rr_gtk_graph_node_t *nodes, guint count,
+   rr_gtk_graph_hit_t a, rr_gtk_graph_hit_t b,
+   rr_gtk_graph_hit_t *source, rr_gtk_graph_hit_t *destination) {
+   if (!nodes || !source || !destination || !a.on_port || !b.on_port ||
+       a.node >= count || b.node >= count || a.node == b.node ||
+       nodes[a.node].hidden || nodes[b.node].hidden ||
+       !nodes[a.node].ports || !nodes[b.node].ports ||
+       a.port >= nodes[a.node].port_count || b.port >= nodes[b.node].port_count)
+      return FALSE;
+   const rr_gtk_graph_port_t *pa = &nodes[a.node].ports[a.port], *pb = &nodes[b.node].ports[b.port];
+   if ((pa->disabled && !pa->allow_inactive_patch) ||
+       (pb->disabled && !pb->allow_inactive_patch) || (pa->unbound && pb->unbound)) return FALSE;
+   gboolean a_out = pa->unbound ? !pb->output : pa->output;
+   gboolean b_out = pb->unbound ? !pa->output : pb->output;
+   if (a_out == b_out) return FALSE;
+   *source = a_out ? a : b;
+   *destination = a_out ? b : a;
+   return TRUE;
+}
 gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes, guint count, double x, double y, double radius, rr_gtk_graph_hit_t *hit) {
    if (!nodes || !hit || radius < 0.) {
       return FALSE;
    }
+   double nearest = radius;
+   gboolean found_pin = FALSE;
    for (guint n = count; n > 0; n--) {
       const guint i = n - 1;
       const rr_gtk_graph_node_t *node = &nodes[i];
@@ -1715,12 +1736,16 @@ gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes, guint count, double 
          const gboolean spare_row = node->trunk_rows && port->unbound &&
             x >= node->x - radius && x <= node->x + RR_GTK_GRAPH_NODE_W + radius &&
             fabs(node->y + port->y - y) <= MIN(radius, RRUI_TRUNK_ROW_HEIGHT * .5);
-         if (spare_row || hypot(node->x + port->x - x, node->y + port->y - y) <= radius) {
+         const double distance = spare_row ? fabs(node->y + port->y - y) :
+            rr_gtk_graph_port_distance(node->x, node->y, port, x, y);
+         if (distance <= nearest && (!found_pin || distance < nearest)) {
+            nearest = distance;
+            found_pin = TRUE;
             *hit = (rr_gtk_graph_hit_t){.node = i, .port = p, .on_port = TRUE};
-            return TRUE;
          }
       }
    }
+   if (found_pin) return TRUE;
    for (guint n = count; n > 0; n--) {
       guint i = n - 1;
       const rr_gtk_graph_node_t *node = &nodes[i];
