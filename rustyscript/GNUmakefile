@@ -30,16 +30,16 @@ PC_FILE := $(BUILD_DIR)/librustyscript.pc
 all: $(REAL_LIB) $(PC_FILE)
 $(BUILD_DIR):
 	mkdir -p $@
-$(BUILD_DIR)/%.o: %.c rrscript.h runtime.h audio.logic.h control.graph.h patchbay.h script.block.h remote.pin.h | $(BUILD_DIR)
+$(BUILD_DIR)/%.o: %.c rrscript.h runtime.h audio.logic.h control.graph.h patchbay.h script.block.h remote.pin.h signal.gate.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -c $< -o $@
-$(REAL_LIB): $(OBJECTS)
+$(REAL_LIB): $(OBJECTS) GNUmakefile
 ifeq ($(MSYSTEM),UCRT64)
-	$(CC) $(LDFLAGS) -shared -Wl,--out-implib,$(IMPORT_LIB) -o $@ $(OBJECTS) -L$(AXE_BUILD_DIR) -lrustyaxe
+	$(CC) $(LDFLAGS) -shared -Wl,--out-implib,$(IMPORT_LIB) -o $@ $(OBJECTS) -L$(AXE_BUILD_DIR) -lrustyaxe -lm
 else ifeq ($(DARWIN_HOST),Darwin)
-	$(CC) $(LDFLAGS) -dynamiclib -Wl,-install_name,@rpath/$(SONAME) -o $@ $(OBJECTS) -L$(AXE_BUILD_DIR) -lrustyaxe
+	$(CC) $(LDFLAGS) -dynamiclib -Wl,-install_name,@rpath/$(SONAME) -o $@ $(OBJECTS) -L$(AXE_BUILD_DIR) -lrustyaxe -lm
 	ln -sfn $(notdir $@) $(BUILD_DIR)/librustyscript.dylib
 else
-	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $(OBJECTS) -L$(AXE_BUILD_DIR) -lrustyaxe
+	$(CC) $(LDFLAGS) -shared -Wl,-soname,$(SONAME) -o $@ $(OBJECTS) -L$(AXE_BUILD_DIR) -lrustyaxe -lm
 	ln -sfn $(notdir $@) $(BUILD_DIR)/$(SONAME)
 	ln -sfn $(SONAME) $(BUILD_DIR)/librustyscript.so
 endif
@@ -54,10 +54,10 @@ $(BUILD_DIR)/test_syntax: rrscript.c tests/test_syntax.c rrscript.h | $(BUILD_DI
 	$(CC) $(CPPFLAGS) $(CFLAGS) rrscript.c tests/test_syntax.c -o $@
 $(BUILD_DIR)/test_runtime: runtime.c rrscript.c tests/test_runtime.c runtime.h rrscript.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) runtime.c rrscript.c tests/test_runtime.c -o $@
-$(BUILD_DIR)/test_audio_logic: audio.logic.c tests/test_audio_logic.c audio.logic.h | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) audio.logic.c tests/test_audio_logic.c -o $@
-$(BUILD_DIR)/test_control_graph: control.graph.c audio.logic.c tests/test_control_graph.c control.graph.h audio.logic.h | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) control.graph.c audio.logic.c tests/test_control_graph.c -o $@
+$(BUILD_DIR)/test_audio_logic: audio.logic.c tests/test_audio_logic.c audio.logic.h signal.gate.h GNUmakefile | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) audio.logic.c tests/test_audio_logic.c -lm -o $@
+$(BUILD_DIR)/test_control_graph: control.graph.c audio.logic.c tests/test_control_graph.c control.graph.h audio.logic.h signal.gate.h GNUmakefile | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) control.graph.c audio.logic.c tests/test_control_graph.c -lm -o $@
 $(BUILD_DIR)/test_patchbay: patchbay.c tests/test_patchbay.c patchbay.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) patchbay.c tests/test_patchbay.c -o $@
 $(BUILD_DIR)/test_script_block: script.block.c script.block.patch.c patchbay.c runtime.c rrscript.c tests/test_script_block.c script.block.h runtime.h rrscript.h patchbay.h | $(BUILD_DIR)
