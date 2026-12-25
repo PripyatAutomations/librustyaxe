@@ -534,9 +534,10 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count) {
                                                 {"THRESHOLD", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 104., FALSE},
                                                 {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE},
                                                 {"COS", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 104., FALSE}},
-                                    filter[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
-                                                {"FREQ", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 82., FALSE},
-                                                {"Q", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 104., FALSE},
+                                    filter[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 56., FALSE},
+                                                {"FREQ", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 77., FALSE},
+                                                {"Q", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 98., FALSE},
+                                                {"ATTEN_DB", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 119., FALSE},
                                                 {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE}},
                                     /* Reserve two clear header lines for detector state and frequency.
                                      * Socket rows begin below both readouts. */
