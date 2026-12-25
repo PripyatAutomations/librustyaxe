@@ -88,6 +88,40 @@ void rrui_gtk_patch_view_menu(GtkWidget *menu,
    rrui_gtk_patch_menu_item(menu,"Page Properties…",0,page,user);
 }
 
+gboolean rrui_gtk_patch_page_delete_dialog(GtkWidget *owner,
+      rrui_gtk_patch_page_edit_result_t *result) {
+   if (!result) {
+      return FALSE;
+   }
+   *result = (rrui_gtk_patch_page_edit_result_t){0};
+   GtkWidget *top = GTK_IS_WIDGET(owner) ? gtk_widget_get_toplevel(owner) : NULL;
+   GtkWidget *confirm = gtk_message_dialog_new(
+      GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
+      GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE,
+      "Delete this patchbay page?");
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(confirm),
+      "Without the option below, only an empty page can be deleted. "
+      "Deleting blocks also removes their connections; protected hardware, "
+      "rig-owned objects and cross-page trunks must be removed separately. "
+      "Some live Routing changes cannot be undone.");
+   GtkWidget *delete_blocks = gtk_check_button_new_with_label(
+      "Delete removable blocks with this page (including connections)");
+   gtk_widget_set_tooltip_text(delete_blocks,
+      "Leave unchecked to delete an empty page only. Check to delete "
+      "removable blocks and their wires along with the page.");
+   gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(confirm))),
+                      delete_blocks, FALSE, FALSE, 8);
+   gtk_dialog_add_buttons(GTK_DIALOG(confirm), "_Cancel", GTK_RESPONSE_CANCEL,
+                          "_Delete Page", GTK_RESPONSE_ACCEPT, NULL);
+   gtk_widget_show_all(gtk_dialog_get_content_area(GTK_DIALOG(confirm)));
+   const gboolean accepted = rrui_gtk_patch_dialog_run(GTK_DIALOG(confirm), owner) == GTK_RESPONSE_ACCEPT;
+   result->delete_requested = accepted;
+   result->delete_blocks = accepted &&
+      gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(delete_blocks));
+   gtk_widget_destroy(confirm);
+   return accepted;
+}
+
 gboolean rrui_gtk_patch_page_edit_dialog(
       GtkWidget *owner, gboolean create,
       const char *current_name, const char *current_description,
@@ -129,30 +163,7 @@ gboolean rrui_gtk_patch_page_edit_dialog(
    const gint response = rrui_gtk_patch_dialog_run(GTK_DIALOG(dialog), owner);
    gboolean accepted = response == GTK_RESPONSE_ACCEPT;
    if (response == GTK_RESPONSE_REJECT && !create && allow_delete) {
-      GtkWidget *confirm = gtk_message_dialog_new(
-         GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
-         GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE,
-         "Delete this patchbay page?");
-      gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(confirm),
-         "Without the option below, only an empty page can be deleted. "
-         "Deleting blocks also removes their connections; protected hardware, "
-         "rig-owned objects and cross-page trunks must be removed separately. "
-         "Some live Routing changes cannot be undone.");
-      GtkWidget *delete_blocks = gtk_check_button_new_with_label(
-         "Delete removable blocks with this page (including connections)");
-      gtk_widget_set_tooltip_text(delete_blocks,
-         "Leave unchecked to delete an empty page only. Check to delete "
-         "removable blocks and their wires along with the page.");
-      gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(confirm))),
-                         delete_blocks, FALSE, FALSE, 8);
-      gtk_dialog_add_buttons(GTK_DIALOG(confirm), "_Cancel", GTK_RESPONSE_CANCEL,
-                             "_Delete Page", GTK_RESPONSE_ACCEPT, NULL);
-      gtk_widget_show_all(gtk_dialog_get_content_area(GTK_DIALOG(confirm)));
-      accepted = rrui_gtk_patch_dialog_run(GTK_DIALOG(confirm), owner) == GTK_RESPONSE_ACCEPT;
-      result->delete_requested = accepted;
-      result->delete_blocks = accepted &&
-         gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(delete_blocks));
-      gtk_widget_destroy(confirm);
+      accepted = rrui_gtk_patch_page_delete_dialog(owner, result);
    }
    if (accepted && !result->delete_requested) {
       result->name = g_strdup(gtk_entry_get_text(GTK_ENTRY(name)));
