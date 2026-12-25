@@ -46,12 +46,6 @@ static void graph_scale_pango_font(PangoFontDescription *font) {
       pango_font_description_set_size(font, (int)round(size * graph_text_scale));
    }
 }
-static gboolean graph_secondary_text_visible(cairo_t *cr, double size) {
-   double dx = 0., dy = size * graph_text_scale;
-   cairo_user_to_device_distance(cr, &dx, &dy);
-   return hypot(dx, dy) >= 7.;
-}
-
 
 /* Align text to physical pixels without moving sockets or block geometry.
  * Surface scale matters on GTK HiDPI displays. Keep the existing CTM
@@ -1792,11 +1786,6 @@ static void graph_node_caption_font(cairo_t *cr, const char *text, double text_x
    if (!isfinite(size) || size < 5. || size > 40.) {
       size = 10.;
    }
-   if ((technical || size < 12. * graph_text_scale) &&
-       !graph_secondary_text_visible(cr, size / graph_text_scale)) {
-      cairo_restore(cr);
-      return;
-   }
    /* Pango supplies proper UTF-8 shaping, font fallback and readable
     * ellipses; Cairo's toy text API clipped glyphs at random positions. */
    PangoLayout *layout = pango_cairo_create_layout(cr);
@@ -1871,8 +1860,7 @@ static void graph_pcm_footer_caption(cairo_t *cr, const rr_gtk_graph_node_t *n,
 static double graph_wrapped_caption(cairo_t *cr, const char *value,
                                     double x, double y, double width, double height,
                                     double size, gboolean bold, gboolean complete) {
-   if (!value || !*value || width <= 0. || height <= 0. ||
-       (!bold && size <= 11. && !graph_secondary_text_visible(cr, size))) {
+   if (!value || !*value || width <= 0. || height <= 0.) {
       return 0.;
    }
    PangoLayout *layout = pango_cairo_create_layout(cr);
