@@ -1130,30 +1130,7 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
       cairo_restore(cr);
       return;
    }
-   rrui_patch_signal_t type = RRUI_PATCH_AUDIO_L;
-   if (p->disabled) {
-      type = RRUI_PATCH_DISABLED;
-   } else if (p->signal == RR_GTK_GRAPH_SIGNAL_NUMBER) {
-      type = RRUI_PATCH_NUMBER;
-   } else if (p->signal == RR_GTK_GRAPH_SIGNAL_IQ) {
-      type = RRUI_PATCH_IQ;
-   } else if (p->signal == RR_GTK_GRAPH_SIGNAL_REAL) {
-      type = p->color_variant == RR_GTK_GRAPH_PORT_COLOR_I ? RRUI_PATCH_I :
-             p->color_variant == RR_GTK_GRAPH_PORT_COLOR_Q ? RRUI_PATCH_Q : RRUI_PATCH_REAL;
-   } else if (p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN) {
-      type = (p->role == RRUI_GTK_PORT_ROLE_COS || !strcmp(p->name, "COS")) ? RRUI_PATCH_COS : RRUI_PATCH_PTT;
-   } else if (p->signal == RR_GTK_GRAPH_SIGNAL_SERIAL) {
-      type = RRUI_PATCH_SERIAL;
-   } else if (p->signal == RR_GTK_GRAPH_SIGNAL_SPECTRUM) {
-      type = RRUI_PATCH_SPECTRUM;
-   } else if (p->signal == RR_GTK_GRAPH_SIGNAL_TEXT) {
-      type = RRUI_PATCH_TEXT;
-   } else if (p->signal == RR_GTK_GRAPH_SIGNAL_AUDIO && 
-              (p->name[0] == 'R' || !strcmp(p->name, "FR") || !strcmp(p->name, "SR"))) {
-      /* Physical speaker channel names are FL/FR, RL/RR, SL/SR.
-       * FR and SR are right channels too, not generic cyan audio. */
-      type = RRUI_PATCH_AUDIO_R;
-   }
+   const rrui_patch_signal_t type = rr_gtk_graph_port_style(p);
    rrui_patch_rgb_t color = rrui_patch_signal_rgb(type);
    double r = color.r, g = color.g, b = color.b;
    if (!p->disabled && p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN && p->show_boolean_state) {
@@ -2638,13 +2615,15 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
                cairo_set_source_rgb(cr, color.r, color.g, color.b);
                break;
             }
-            case RR_GTK_GRAPH_SIGNAL_BOOLEAN:
-               if ((ap && ap->role == RRUI_GTK_PORT_ROLE_COS) || (bp && bp->role == RRUI_GTK_PORT_ROLE_COS)) {
-                  cairo_set_source_rgb(cr, 1., .87, .13);
-               } else {
-                  cairo_set_source_rgb(cr, .96, .20, .20);
-               }
+            case RR_GTK_GRAPH_SIGNAL_BOOLEAN: {
+               const guint ar = rr_gtk_graph_port_role(ap), br = rr_gtk_graph_port_role(bp);
+               const rrui_patch_signal_t style =
+                  ar == RRUI_GTK_PORT_ROLE_PTT || br == RRUI_GTK_PORT_ROLE_PTT ? RRUI_PATCH_PTT :
+                  ar == RRUI_GTK_PORT_ROLE_COS || br == RRUI_GTK_PORT_ROLE_COS ? RRUI_PATCH_COS : RRUI_PATCH_NUMBER;
+               const rrui_patch_rgb_t rgb = rrui_patch_signal_rgb(style);
+               cairo_set_source_rgb(cr, rgb.r, rgb.g, rgb.b);
                break;
+            }
             case RR_GTK_GRAPH_SIGNAL_SERIAL:
                cairo_set_source_rgb(cr, .98, .64, .32);
                break;
@@ -2941,8 +2920,12 @@ static void graph_draw_wire_markers(cairo_t *cr, const rr_gtk_graph_node_t *node
                ap->color_variant == RR_GTK_GRAPH_PORT_COLOR_Q ? RRUI_PATCH_Q : RRUI_PATCH_REAL;
             const rrui_patch_rgb_t color = rrui_patch_signal_rgb(color_type);
             cairo_set_source_rgb(cr, color.r, color.g, color.b);
-         } else if (ap->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN) {
-            cairo_set_source_rgb(cr, .96, .20, .20);
+         } else {
+            const rr_gtk_graph_port_t *color_port =
+               ap->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN && bp &&
+               rr_gtk_graph_port_role(ap) == RRUI_GTK_PORT_ROLE_GENERIC ? bp : ap;
+            const rrui_patch_rgb_t rgb = rrui_patch_signal_rgb(rr_gtk_graph_port_style(color_port));
+            cairo_set_source_rgb(cr, rgb.r, rgb.g, rgb.b);
          }
       }
       const double sx = a->x + (ap ? ap->x : RR_GTK_GRAPH_NODE_W);
@@ -2992,7 +2975,9 @@ static void graph_redraw_sockets(cairo_t *cr, const rr_gtk_graph_node_t *nodes, 
                cairo_set_source_rgb(cr, color.r, color.g, color.b);
                pin(cr, n->x + p->x, n->y + p->y, FALSE, !p->output);
             } else {
-               rr_gtk_graph_typed_port_draw(cr, n->x + p->x, n->y + p->y, p->signal, p->output);
+               const rrui_patch_rgb_t rgb = rrui_patch_signal_rgb(rr_gtk_graph_port_style(p));
+               cairo_set_source_rgb(cr, rgb.r, rgb.g, rgb.b);
+               pin(cr, n->x + p->x, n->y + p->y, FALSE, !p->output);
             }
          }
       } else if (!n->ports_only) {

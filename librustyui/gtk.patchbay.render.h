@@ -12,6 +12,8 @@
 #include <math.h>
 #include <librustyui/patchbay.trunk.h>
 #include <librustyui/patchbay.wire.h>
+#include <librustyui/patchbay.style.h>
+#include <string.h>
 #include <librustyui/schematic.h>
 void rr_gtk_graph_set_wire_style(gboolean rackbay, rrui_wire_style_t style);
 rrui_wire_style_t rr_gtk_graph_wire_style(gboolean rackbay);
@@ -141,6 +143,49 @@ typedef struct {
    gboolean allow_inactive_patch; /* Permanently wired socket; grey while source unavailable. */
    rr_gtk_graph_port_color_t color_variant; /* Visual-only I/Q component identity; signal remains REAL. */
 } rr_gtk_graph_port_t;
+
+/* Shared visual classification, not a connection authorization decision.
+ * Do not infer a PTT command from ordinary Boolean/status/control pins. */
+static inline guint rr_gtk_graph_port_role(const rr_gtk_graph_port_t *p) {
+   if (!p || p->signal != RR_GTK_GRAPH_SIGNAL_BOOLEAN) {
+      return RRUI_GTK_PORT_ROLE_GENERIC;
+   }
+   if (p->role || !p->name) {
+      return p->role;
+   }
+   if (!g_ascii_strcasecmp(p->name, "COS")) {
+      return RRUI_GTK_PORT_ROLE_COS;
+   }
+   if (!g_ascii_strcasecmp(p->name, "PTT") ||
+       !g_ascii_strcasecmp(p->name, "PTT IN") ||
+       !g_ascii_strcasecmp(p->name, "PTT OUT") ||
+       !g_ascii_strcasecmp(p->name, "AUTHORIZED")) {
+      return RRUI_GTK_PORT_ROLE_PTT;
+   }
+   return RRUI_GTK_PORT_ROLE_GENERIC;
+}
+static inline rrui_patch_signal_t rr_gtk_graph_port_style(const rr_gtk_graph_port_t *p) {
+   if (!p || p->unbound || p->disabled) {
+      return RRUI_PATCH_DISABLED;
+   }
+   switch (p->signal) {
+      case RR_GTK_GRAPH_SIGNAL_BOOLEAN:
+         return rr_gtk_graph_port_role(p) == RRUI_GTK_PORT_ROLE_COS ? RRUI_PATCH_COS :
+                rr_gtk_graph_port_role(p) == RRUI_GTK_PORT_ROLE_PTT ? RRUI_PATCH_PTT : RRUI_PATCH_NUMBER;
+      case RR_GTK_GRAPH_SIGNAL_NUMBER: return RRUI_PATCH_NUMBER;
+      case RR_GTK_GRAPH_SIGNAL_SERIAL: return RRUI_PATCH_SERIAL;
+      case RR_GTK_GRAPH_SIGNAL_SPECTRUM: return RRUI_PATCH_SPECTRUM;
+      case RR_GTK_GRAPH_SIGNAL_TEXT: return RRUI_PATCH_TEXT;
+      case RR_GTK_GRAPH_SIGNAL_IQ: return RRUI_PATCH_IQ;
+      case RR_GTK_GRAPH_SIGNAL_REAL:
+         return p->color_variant == RR_GTK_GRAPH_PORT_COLOR_I ? RRUI_PATCH_I :
+                p->color_variant == RR_GTK_GRAPH_PORT_COLOR_Q ? RRUI_PATCH_Q : RRUI_PATCH_REAL;
+      case RR_GTK_GRAPH_SIGNAL_AUDIO:
+         return p->name && (p->name[0] == 'R' || !strcmp(p->name, "FR") ||
+                            !strcmp(p->name, "SR")) ? RRUI_PATCH_AUDIO_R : RRUI_PATCH_AUDIO_L;
+   }
+   return RRUI_PATCH_DISABLED;
+}
 
 /* Shared semantic pin spacing: reserve one row per socket on each side,
  * irrespective of pin type, and let node_height() grow around the final

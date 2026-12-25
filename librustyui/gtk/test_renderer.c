@@ -125,6 +125,14 @@ int main(void) {
        rr_gtk_graph_ports_compatible(&number_out, &resolved)) {
       return 34;
    }
+   rr_gtk_graph_port_t cos_port = {.name="COS", .signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN, .output=TRUE};
+   rr_gtk_graph_port_t serial_port = {.name="DATA", .signal=RR_GTK_GRAPH_SIGNAL_SERIAL};
+   if (rr_gtk_graph_port_style(&bool_out) != RRUI_PATCH_NUMBER ||
+       rr_gtk_graph_port_style(&ptt_in) != RRUI_PATCH_PTT ||
+       rr_gtk_graph_port_style(&cos_port) != RRUI_PATCH_COS ||
+       rr_gtk_graph_port_style(&serial_port) != RRUI_PATCH_SERIAL) {
+      return 35;
+   }
    number_in.disabled=TRUE;
    if (rr_gtk_graph_ports_compatible(&number_out,&number_in)) return 9;
    /*
