@@ -999,23 +999,9 @@ void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y, rr_gtk_graph_
       return;
    }
    cairo_save(cr);
-   switch (signal) {
-      case RR_GTK_GRAPH_SIGNAL_BOOLEAN:
-         cairo_set_source_rgb(cr, .96, .20, .20);
-         break;
-      case RR_GTK_GRAPH_SIGNAL_NUMBER:
-         cairo_set_source_rgb(cr, .29, .84, .46);
-         break;
-      case RR_GTK_GRAPH_SIGNAL_IQ:
-         cairo_set_source_rgb(cr, .48, .51, .55);
-         break;
-      case RR_GTK_GRAPH_SIGNAL_REAL:
-         cairo_set_source_rgb(cr, .18, .76, .72);
-         break;
-      default:
-         cairo_set_source_rgb(cr, .34, .78, .93);
-         break;
-   }
+   const rr_gtk_graph_port_t port = {.signal = signal, .output = output};
+   const rrui_patch_rgb_t rgb = rrui_patch_signal_rgb(rr_gtk_graph_port_style(&port));
+   cairo_set_source_rgb(cr, rgb.r, rgb.g, rgb.b);
    pin(cr, x, y, FALSE, !output);
    cairo_restore(cr);
 }
