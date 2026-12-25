@@ -1061,11 +1061,7 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
                  !p->boolean_valid ? '?' : p->boolean_high ? '1' : '0');
       caption = state_caption;
    }
-   char numeric_caption[128];
-   if (p->signal == RR_GTK_GRAPH_SIGNAL_NUMBER && p->value_text[0]) {
-      g_snprintf(numeric_caption, sizeof(numeric_caption), "%s %s", caption, p->value_text);
-      caption = numeric_caption;
-   }
+   /* Live value metadata belongs to the host's wire annotation layer. */
    if (p->unbound) {
       /* An unassigned trunk circuit is a *connectable* neutral socket,
        * not a disabled one or a fixed-direction input/output. Use an
