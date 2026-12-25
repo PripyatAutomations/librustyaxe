@@ -142,6 +142,7 @@ typedef struct {
    gboolean gain_slider; /* Explicit slider-bearing socket gets tall strip. */
    gboolean allow_inactive_patch; /* Permanently wired socket; grey while source unavailable. */
    rr_gtk_graph_port_color_t color_variant; /* Visual-only I/Q component identity; signal remains REAL. */
+   char value_text[24]; /* Optional host-supplied live numeric readback; never a socket ID. */
 } rr_gtk_graph_port_t;
 
 /* Shared visual classification, not a connection authorization decision.
