@@ -105,6 +105,25 @@ int main(void) {
        rr_gtk_graph_ports_compatible(&number_out, &bool_in) ||
        rr_gtk_graph_ports_compatible(&bool_out, &ptt_in))
       return 8;
+   /* Two socket hit circles overlap at reduced zoom. The actual closest
+    * NUMBER socket wins and disabled rows retain direction ordinals. */
+   rr_gtk_graph_port_t close_pins[] = {
+      {.name="PCM", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO, .x=0., .y=60.},
+      {.name="FREQ", .signal=RR_GTK_GRAPH_SIGNAL_NUMBER, .x=0., .y=82.},
+      {.name="OUT", .signal=RR_GTK_GRAPH_SIGNAL_AUDIO, .output=TRUE, .x=240., .y=60.},
+      {.name="Q", .signal=RR_GTK_GRAPH_SIGNAL_NUMBER, .x=0., .y=104.}
+   };
+   guint input_ordinal = 0;
+   if (rr_gtk_graph_nearest_port(close_pins, G_N_ELEMENTS(close_pins),
+         0., 0., 0., 104., 32., &input_ordinal, NULL) != 3 || input_ordinal != 2)
+      return 36;
+   close_pins[1].disabled = TRUE;
+   if (rr_gtk_graph_nearest_port(close_pins, G_N_ELEMENTS(close_pins),
+         0., 0., 0., 104., 32., &input_ordinal, NULL) != 3 || input_ordinal != 2)
+      return 37;
+   rr_gtk_graph_port_t named_ptt = {.name="PTT INPUT", .signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN};
+   if (rr_gtk_graph_ports_compatible(&bool_out, &named_ptt))
+      return 38;
    rr_gtk_graph_port_t resolved = {0};
    rr_gtk_graph_node_t numeric = {.title="control.test", .io=RR_GTK_GRAPH_IO_SOURCE};
    rr_gtk_graph_node_t oscillator = {.title="osc.1", .io=RR_GTK_GRAPH_IO_SOURCE, .stereo_pins=TRUE};

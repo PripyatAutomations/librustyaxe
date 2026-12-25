@@ -643,9 +643,11 @@ gboolean rr_gtk_graph_ports_compatible(const rr_gtk_graph_port_t *source,
       return FALSE;
    /* Role permissions are evaluated separately by the executor. This
     * UI predicate must not cause a generic boolean to become a PTT line. */
-   if ((source->role == RRUI_GTK_PORT_ROLE_PTT ||
-        target->role == RRUI_GTK_PORT_ROLE_PTT) &&
-       source->role != target->role)
+   const guint source_role = rr_gtk_graph_port_role(source);
+   const guint target_role = rr_gtk_graph_port_role(target);
+   if ((source_role == RRUI_GTK_PORT_ROLE_PTT ||
+        target_role == RRUI_GTK_PORT_ROLE_PTT) &&
+       source_role != target_role)
       return FALSE;
    return TRUE;
 }
@@ -666,21 +668,11 @@ static gboolean graph_suggestion_port(const rr_gtk_graph_node_t *n,
          if (p->output != output) {
             continue;
          }
-         const gboolean ptt = p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
-            (p->role == RRUI_GTK_PORT_ROLE_PTT ||
-             (p->name && (!g_ascii_strcasecmp(p->name, "PTT") ||
-                          !g_ascii_strcasecmp(p->name, "PTT IN") ||
-                          !g_ascii_strcasecmp(p->name, "PTT OUT") ||
-                          !g_ascii_strcasecmp(p->name, "AUTHORIZED"))));
-         has_ptt |= ptt;
+         const guint role = rr_gtk_graph_port_role(p);
+         has_ptt |= role == RRUI_GTK_PORT_ROLE_PTT;
          if (!ordinal) {
             *resolved = *p;
-            if (ptt) {
-               resolved->role = RRUI_GTK_PORT_ROLE_PTT;
-            } else if (p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
-                       !g_strcmp0(p->name, "COS")) {
-               resolved->role = RRUI_GTK_PORT_ROLE_COS;
-            }
+            resolved->role = role;
             return !p->unbound && (!p->disabled || p->allow_inactive_patch);
          }
          ordinal--;

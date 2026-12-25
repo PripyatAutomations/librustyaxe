@@ -160,6 +160,8 @@ static inline guint rr_gtk_graph_port_role(const rr_gtk_graph_port_t *p) {
    if (!g_ascii_strcasecmp(p->name, "PTT") ||
        !g_ascii_strcasecmp(p->name, "PTT IN") ||
        !g_ascii_strcasecmp(p->name, "PTT OUT") ||
+       !g_ascii_strcasecmp(p->name, "PTT INPUT") ||
+       !g_ascii_strcasecmp(p->name, "PTT OUTPUT") ||
        !g_ascii_strcasecmp(p->name, "AUTHORIZED")) {
       return RRUI_GTK_PORT_ROLE_PTT;
    }
@@ -573,6 +575,37 @@ static inline double rr_gtk_graph_port_distance(double node_x, double node_y,
    const rr_gtk_graph_port_t *port, double x, double y) {
    if (!port || (port->disabled && !port->allow_inactive_patch)) return INFINITY;
    return hypot(node_x + port->x - x, node_y + port->y - y);
+}
+/* Pick the actual nearest socket, before checking its type. At low zoom
+ * the snap circles overlap; first-match selection can choose PCM over Q
+ * or PTT over another Boolean. Direction ordinals count all sockets,
+ * including temporarily disabled ones, so their identity never shifts. */
+static inline gint rr_gtk_graph_nearest_port(const rr_gtk_graph_port_t *ports, guint count,
+   double node_x, double node_y, double x, double y, double radius,
+   guint *ordinal, double *distance) {
+   gint hit = -1;
+   double best = radius;
+   for (guint i = 0; ports && i < count; i++) {
+      const double d = rr_gtk_graph_port_distance(node_x, node_y, &ports[i], x, y);
+      if (isfinite(d) && d <= best && (hit < 0 || d < best)) {
+         hit = (gint)i;
+         best = d;
+      }
+   }
+   if (hit >= 0) {
+      if (ordinal) {
+         *ordinal = 0;
+         for (gint i = 0; i < hit; i++) {
+            if (ports[i].output == ports[hit].output) {
+               (*ordinal)++;
+            }
+         }
+      }
+      if (distance) {
+         *distance = best;
+      }
+   }
+   return hit;
 }
 /* Transactional block shove: selected boxes translate as a rigid group.
  * Collisions displace neighbors recursively in the drag direction.
