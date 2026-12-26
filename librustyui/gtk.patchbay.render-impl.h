@@ -2612,6 +2612,11 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             case RR_GTK_GRAPH_SIGNAL_TEXT:
                cairo_set_source_rgb(cr, .70, .83, .86);
                break;
+            case RR_GTK_GRAPH_SIGNAL_MESSAGE: {
+               const rrui_patch_rgb_t color=rrui_patch_signal_rgb(RRUI_PATCH_MESSAGE);
+               cairo_set_source_rgb(cr,color.r,color.g,color.b);
+               break;
+            }
             default:
                break;
          }
