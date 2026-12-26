@@ -3396,22 +3396,9 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                graph_node_body_path(cr, n);
                cairo_stroke(cr);
                cairo_restore(cr);
-               /* The silhouette still identifies the block kind. Two subdued
-                * directional I/O strips live INSIDE its original shape. */
-               cairo_save(cr);
-               graph_node_body_path(cr, n);
-               cairo_clip(cr);
-               rrui_patch_rgb_t in = rrui_patch_direction_rgb(false);
-               rrui_patch_rgb_t out = rrui_patch_direction_rgb(true);
-               rrui_patch_rect_t left = rrui_patch_io_band(n->x, n->y, RR_GTK_GRAPH_NODE_W, node_h, false);
-               rrui_patch_rect_t right = rrui_patch_io_band(n->x, n->y, RR_GTK_GRAPH_NODE_W, node_h, true);
-               cairo_set_source_rgba(cr, in.r, in.g, in.b, .46);
-               cairo_rectangle(cr, left.x, left.y, left.w, left.h);
-               cairo_fill(cr);
-               cairo_set_source_rgba(cr, out.r, out.g, out.b, .50);
-               cairo_rectangle(cr, right.x, right.y, right.w, right.h);
-               cairo_fill(cr);
-               cairo_restore(cr);
+               /* Direction is already encoded by typed pin glyphs and cable colors.
+                * Rectangular I/O bands look like stray blue traces on shaped
+                * faceplates and obscure the controls and telemetry. */
                cairo_save(cr);
                graph_node_body_path(cr, n);
                cairo_clip(cr);
