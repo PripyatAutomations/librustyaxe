@@ -86,7 +86,8 @@ typedef enum {
    RR_GTK_GRAPH_SIGNAL_SERIAL,
    RR_GTK_GRAPH_SIGNAL_SPECTRUM,
    RR_GTK_GRAPH_SIGNAL_TEXT,
-   RR_GTK_GRAPH_SIGNAL_REAL
+   RR_GTK_GRAPH_SIGNAL_REAL,
+   RR_GTK_GRAPH_SIGNAL_MESSAGE /* addressed event, not PCM/serial/text */
 } rr_gtk_graph_signal_t;
 /* Graph/trunk signal catalog IDs are wire-neutral, not DSP payloads.
  * Keep these numeric values aligned with rr_signal_type_t (checked by CI).
@@ -100,7 +101,8 @@ typedef enum {
    RRUI_GTK_SIGNAL_SPECTRUM = 5,
    RRUI_GTK_SIGNAL_STRING = 6,
    RRUI_GTK_SIGNAL_IQ = 7,
-   RRUI_GTK_SIGNAL_REAL = 8
+   RRUI_GTK_SIGNAL_REAL = 8,
+   RRUI_GTK_SIGNAL_MESSAGE = 9
 } rrui_gtk_trunk_signal_t;
 /* Renderer-only semantic role values. The stable numeric IDs match the
  * control-signal schema but the painter need not include the script runtime. */
