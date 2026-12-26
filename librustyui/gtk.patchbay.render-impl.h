@@ -1478,8 +1478,13 @@ static gboolean graph_health_position(cairo_t *cr, const rr_gtk_graph_node_t *n,
 }
 static void graph_health_icon(cairo_t *cr, const rr_gtk_graph_node_t *n) {
    guint8 state = n->health_icon;
-   if (n->failed || n->stale || n->runtime_led == 4)
-      state = 3; /* An inactive block is not a healthy running processor. */
+   /* Explicit neutral = configured but not connected/observed.
+    * Do not paint every dormant transport red: red is reserved for a
+    * failure, while a saved unobserved route is neither online nor broken. */
+   if (n->failed)
+      state = 3;
+   else if (n->stale || n->runtime_led == 4)
+      state = 4;
    else if (!state)
       state = n->runtime_led == 1 ? 1 : n->runtime_led == 2 ? 2 :
               n->runtime_led == 3 ? 3 : 0;
