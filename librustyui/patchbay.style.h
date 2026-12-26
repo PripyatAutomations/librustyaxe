@@ -23,7 +23,8 @@ typedef enum {
    RRUI_PATCH_TEXT,
    RRUI_PATCH_REAL, /* generic sampled real stream, not CV */
    RRUI_PATCH_I,
-   RRUI_PATCH_Q
+   RRUI_PATCH_Q,
+   RRUI_PATCH_MESSAGE
 } rrui_patch_signal_t;
 static inline rrui_patch_rgb_t rrui_patch_signal_rgb(rrui_patch_signal_t type) {
    switch (type) {
@@ -53,6 +54,8 @@ static inline rrui_patch_rgb_t rrui_patch_signal_rgb(rrui_patch_signal_t type) {
          return (rrui_patch_rgb_t){.71, .51, .96};
       case RRUI_PATCH_TEXT:
          return (rrui_patch_rgb_t){.70, .83, .86};
+      case RRUI_PATCH_MESSAGE:
+         return (rrui_patch_rgb_t){.91, .66, .23};
       default:
          return (rrui_patch_rgb_t){.43, .45, .48};
    }
