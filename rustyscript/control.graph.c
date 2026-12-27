@@ -60,7 +60,16 @@ struct rr_control_graph {
    control_node_t nodes[RR_CONTROL_MAX_GATES + RR_CONTROL_MAX_SOURCES];
    control_wire_t wires[RR_CONTROL_MAX_WIRES];
    unsigned n_nodes, n_wires, n_gates, n_sources;
+   rr_control_gate_processor_fn gate_processor;
+   void *gate_processor_user;
 };
+void rr_control_graph_set_gate_processor(rr_control_graph_t *graph,
+                                          rr_control_gate_processor_fn processor,
+                                          void *user) {
+   if (!graph) return;
+   graph->gate_processor = processor;
+   graph->gate_processor_user = processor ? user : NULL;
+}
 static int lookup(const rr_control_graph_t *g, const char *name) {
    if (!g || !name) {
       return -1;
@@ -425,8 +434,13 @@ bool rr_control_graph_process(const rr_control_graph_t *g, rr_voltage_clock_t cl
          }
       } else {
          rr_voltage_signal_t signal;
-         if (rr_gate_evaluate_voltage_block(node->kind, node->inputs, wires, count,
-                                            RR_VOLTAGE_LOGIC_THRESHOLD, frames, buffer, &signal)) {
+         if ((g->gate_processor ?
+            g->gate_processor(g->gate_processor_user, node->kind, node->inputs,
+                              wires, count, RR_VOLTAGE_LOGIC_THRESHOLD,
+                              frames, buffer, &signal) :
+            rr_gate_evaluate_voltage_block(node->kind, node->inputs, wires,
+                                           count, RR_VOLTAGE_LOGIC_THRESHOLD,
+                                           frames, buffer, &signal))) {
             result->signal = signal;
          }
       }
