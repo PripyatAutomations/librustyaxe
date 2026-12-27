@@ -181,6 +181,7 @@ static inline rrui_patch_signal_t rr_gtk_graph_port_style(const rr_gtk_graph_por
       case RR_GTK_GRAPH_SIGNAL_SERIAL: return RRUI_PATCH_SERIAL;
       case RR_GTK_GRAPH_SIGNAL_SPECTRUM: return RRUI_PATCH_SPECTRUM;
       case RR_GTK_GRAPH_SIGNAL_TEXT: return RRUI_PATCH_TEXT;
+      case RR_GTK_GRAPH_SIGNAL_MESSAGE: return RRUI_PATCH_MESSAGE;
       case RR_GTK_GRAPH_SIGNAL_IQ: return RRUI_PATCH_IQ;
       case RR_GTK_GRAPH_SIGNAL_REAL:
          return p->color_variant == RR_GTK_GRAPH_PORT_COLOR_I ? RRUI_PATCH_I :
