@@ -419,18 +419,13 @@ bool rrui_patch_group_motion(rrui_patch_group_t *g, double px, double py,
                  clear_offset(g, g->last_dx, dy)) {
          dx = g->last_dx;
       } else {
-         int side = g->glide_side;
-         if (!side) side = g->glide_side = target_dy < g->last_dy ? -1 : 1;
-         double nudge = fmin(step, fmax(8., fabs(sx) + fabs(sy)));
-         if (clear_offset(g, g->last_dx, g->last_dy + side * nudge)) {
-            dx = g->last_dx; dy = g->last_dy + side * nudge;
-         } else if (clear_offset(g, g->last_dx + side * nudge, g->last_dy)) {
-            dx = g->last_dx + side * nudge; dy = g->last_dy;
-         } else if (clear_offset(g, g->last_dx, g->last_dy - side * nudge)) {
-            dx = g->last_dx; dy = g->last_dy - side * nudge; g->glide_side = -side;
-         } else {
-            dx = g->last_dx; dy = g->last_dy;
-         }
+         /* Do not invent perpendicular travel to get around an obstacle.
+          * In Avoid-then-Shove the former automatic +/-Y nudge ran on
+          * every blocked motion event, so repeated horizontal drags could
+          * walk a block all the way down the canvas. Follow only the
+          * pointer's requested axes; pressure may eventually shove. */
+         dx = g->last_dx;
+         dy = g->last_dy;
       }
    } else {
       g->push_pressure = 0.;
