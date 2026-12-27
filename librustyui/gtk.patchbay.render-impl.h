@@ -2051,13 +2051,9 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
       const unsigned other_port = exact ? other->to_port : other->dst_pin;
       const unsigned this_port = exact ? e->to_port : e->dst_pin;
       if (other_port != this_port) continue;
-      const gboolean other_inactive = other->pending ||
-         nodes[other->from].stale || nodes[other->from].failed ||
-         nodes[other->to].stale || nodes[other->to].failed;
-      const gboolean this_inactive = e->pending ||
-         nodes[e->from].stale || nodes[e->from].failed ||
-         nodes[e->to].stale || nodes[e->to].failed;
-      if (other_inactive != this_inactive) continue;
+      /* An offline remembered wire and a live wire still compete for
+       * the same L/R input corridor. Rank them together so neither
+       * overlays the other in the final approach to the socket. */
       const rr_gtk_graph_node_t *oa = &nodes[other->from];
       const rr_gtk_graph_node_t *ea = &nodes[e->from];
       const unsigned other_source = (other->exact_ports || other->exact_from) ?
