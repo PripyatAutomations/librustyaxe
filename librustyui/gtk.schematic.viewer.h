@@ -880,7 +880,6 @@ static inline bool rrui_schematic_viewer_refresh(rrui_schematic_viewer_t *v,
       g_hash_table_insert(previous,g_strdup(v->nodes[i].id),pos);
    }
    rrui_schematic_viewer_clear_graph(v);
-   v->preview_without_wires=false;
    v->nodes=g_new0(rrui_schematic_node_t,count);
    v->specs=g_new0(rrui_schematic_spec_t,count);
    v->blocks=g_new0(rrui_patch_block_t,count);
