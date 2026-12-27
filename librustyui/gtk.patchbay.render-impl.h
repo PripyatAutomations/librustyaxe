@@ -569,7 +569,15 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count) {
                                     demux[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
                                                {"SELECT", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 104., FALSE},
                                                {"A", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE},
-                                               {"B", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 104., FALSE}};
+                                               {"B", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 104., FALSE}},
+                                    /* Multiway switch output sockets are separate child
+                                     * nodes. Do not invent the generic OUT port here.
+                                     * The selector face occupies y=52..80; reserve
+                                     * distinct rows for its input and SELECT CV. */
+                                    multiway[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE,
+                                                    (RR_GTK_GRAPH_NODE_W * .09), 115., FALSE},
+                                                  {"SELECT", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE,
+                                                    (RR_GTK_GRAPH_NODE_W * .09), 153., FALSE}};
    const rr_gtk_graph_port_t *p = basic;
    guint n = G_N_ELEMENTS(basic);
    switch (kind) {
@@ -626,6 +634,11 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count) {
       case 'D':
          p = demux;
          n = G_N_ELEMENTS(demux);
+         break;
+      case 'Z':
+      case 'J':
+         p = multiway;
+         n = G_N_ELEMENTS(multiway);
          break;
       default:
          break;
