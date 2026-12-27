@@ -48,7 +48,9 @@ static void crossing_symbol_test(void) {
    cairo_set_line_width(cr,1.6);
    rrui_schematic_wire_with_bridges(cr,&horizontal,&vertical,edges,1);
    assert(cairo_status(cr)==CAIRO_STATUS_SUCCESS);
-   assert(ink_at(surface,10,50) && ink_at(surface,90,50));
+   /* Cairo butt caps end at the specified coordinate; inspect the drawn
+    * segment interior instead of pixels straddling the cap boundary. */
+   assert(ink_at(surface,12,50) && ink_at(surface,88,50));
    assert(!ink_at(surface,50,50)); /* Independent net is not connected. */
    assert(ink_at(surface,50,45)); /* Raised semicircular jump. */
    cairo_destroy(cr);cairo_surface_destroy(surface);
