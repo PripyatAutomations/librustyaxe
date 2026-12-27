@@ -2028,6 +2028,28 @@ static void graph_route_cache_put(GBytes *key,const rrui_wire_route_t *route) {
    graph_route_cache_bytes+=bytes;
 }
 #include <librustyui/gtk.patchbay.route-aisles.h>
+/* Never join control, I/Q or other typed signals just because their
+ * destination geometry overlaps. Only PCM sockets may share this visual
+ * terminal lead. Legacy untyped NORMAL edges are PCM by contract. */
+static gboolean graph_edge_pcm(const rr_gtk_graph_node_t *nodes,
+      guint count, const rr_gtk_graph_edge_t *e) {
+   if (!nodes || !e || e->kind != RR_GTK_GRAPH_NORMAL ||
+       e->from >= count || e->to >= count) return FALSE;
+   const rr_gtk_graph_node_t *from=&nodes[e->from], *to=&nodes[e->to];
+   if (e->exact_ports || e->exact_from) {
+      if (!from->ports || e->from_port >= from->port_count ||
+          !from->ports[e->from_port].output ||
+          from->ports[e->from_port].signal != RR_GTK_GRAPH_SIGNAL_AUDIO)
+         return FALSE;
+   }
+   if (e->exact_ports || e->exact_to) {
+      if (!to->ports || e->to_port >= to->port_count ||
+          to->ports[e->to_port].output ||
+          to->ports[e->to_port].signal != RR_GTK_GRAPH_SIGNAL_AUDIO)
+         return FALSE;
+   }
+   return TRUE;
+}
 /* Assign stable, distinct arrival lanes to separate producers feeding
  * the same input socket. Sorting by source geometry keeps the lanes stable
  * when the graph snapshot changes edge enumeration order. */
@@ -2036,14 +2058,14 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
       guint index, double *offset, double *x_offset) {
    if (!nodes || !edges || index >= edge_count || !offset || !x_offset) return FALSE;
    const rr_gtk_graph_edge_t *e = &edges[index];
-   if (e->to >= count) return FALSE;
+   if (!graph_edge_pcm(nodes,count,e)) return FALSE;
    const gboolean exact = e->exact_ports || e->exact_to;
    unsigned rank = 0, total = 0;
    for (guint j = 0; j < edge_count; j++) {
       const rr_gtk_graph_edge_t *other = &edges[j];
       if (other->trunk_pair || other->kind != e->kind ||
-          other->to != e->to || other->from >= count ||
-          other->to >= count || nodes[other->from].hidden ||
+          other->to != e->to || !graph_edge_pcm(nodes,count,other) ||
+          nodes[other->from].hidden ||
           nodes[other->to].hidden ||
           (other->exact_ports || other->exact_to) != exact) {
          continue;
@@ -2271,7 +2293,9 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
       route_lane += middle*separation;
    }
    double arrival_offset = 0., arrival_x_offset = 0.;
-   const gboolean fanin_approach = sd == 1 && td == -1 && x1 - x0 >= 48. &&
+   /* A cramped gap cannot fit the splice lead and two forward turns.
+    * Let the normal obstacle router handle close blocks instead. */
+   const gboolean fanin_approach = sd == 1 && td == -1 && x1 - x0 >= 112. &&
       graph_wire_fanin_approach(nodes, count, edges, edge_count, index,
                                 &arrival_offset, &arrival_x_offset);
    double bottom = MAX(a->y+rr_gtk_graph_node_height(a),b->y+rr_gtk_graph_node_height(b));
@@ -2773,7 +2797,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       gboolean input_splice=FALSE;
       rrui_wire_point_t input_junction={0};
       if (route.count >= 3 && !graph_highlight_paint &&
-          e->kind == RR_GTK_GRAPH_NORMAL) {
+          graph_edge_pcm(nodes,n_nodes,e)) {
          /* One short terminal lead is drawn once. Other branches stop
           * at its splice point; each retains an independent graph edge. */
          const rrui_wire_point_t end=route.p[route.count-1];
@@ -2784,6 +2808,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             if (i==j || o->trunk_pair || o->from>=n_nodes ||
                 o->to>=n_nodes || nodes[o->from].hidden ||
                 nodes[o->to].hidden ||
+                !graph_edge_pcm(nodes,n_nodes,o) ||
                 !graph_edge_same_destination_socket(e,o))
                continue;
             const gboolean other_inactive=o->pending ||
