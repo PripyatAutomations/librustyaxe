@@ -2040,6 +2040,28 @@ static void graph_route_cache_put(GBytes *key,const rrui_wire_route_t *route) {
    graph_route_cache_bytes+=bytes;
 }
 #include <librustyui/gtk.patchbay.route-aisles.h>
+/* Never join control, I/Q or other typed signals just because their
+ * destination geometry overlaps. Only PCM sockets may share this visual
+ * terminal lead. Legacy untyped NORMAL edges are PCM by contract. */
+static gboolean graph_edge_pcm(const rr_gtk_graph_node_t *nodes,
+      guint count, const rr_gtk_graph_edge_t *e) {
+   if (!nodes || !e || e->kind != RR_GTK_GRAPH_NORMAL ||
+       e->from >= count || e->to >= count) return FALSE;
+   const rr_gtk_graph_node_t *from=&nodes[e->from], *to=&nodes[e->to];
+   if (e->exact_ports || e->exact_from) {
+      if (!from->ports || e->from_port >= from->port_count ||
+          !from->ports[e->from_port].output ||
+          from->ports[e->from_port].signal != RR_GTK_GRAPH_SIGNAL_AUDIO)
+         return FALSE;
+   }
+   if (e->exact_ports || e->exact_to) {
+      if (!to->ports || e->to_port >= to->port_count ||
+          to->ports[e->to_port].output ||
+          to->ports[e->to_port].signal != RR_GTK_GRAPH_SIGNAL_AUDIO)
+         return FALSE;
+   }
+   return TRUE;
+}
 /* Assign stable, distinct arrival lanes to separate producers feeding
  * the same input socket. Sorting by source geometry keeps the lanes stable
  * when the graph snapshot changes edge enumeration order. */
@@ -2048,14 +2070,14 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
       guint index, double *offset, double *x_offset) {
    if (!nodes || !edges || index >= edge_count || !offset || !x_offset) return FALSE;
    const rr_gtk_graph_edge_t *e = &edges[index];
-   if (e->to >= count) return FALSE;
+   if (!graph_edge_pcm(nodes,count,e)) return FALSE;
    const gboolean exact = e->exact_ports || e->exact_to;
    unsigned rank = 0, total = 0;
    for (guint j = 0; j < edge_count; j++) {
       const rr_gtk_graph_edge_t *other = &edges[j];
       if (other->trunk_pair || other->kind != e->kind ||
-          other->to != e->to || other->from >= count ||
-          other->to >= count || nodes[other->from].hidden ||
+          other->to != e->to || !graph_edge_pcm(nodes,count,other) ||
+          nodes[other->from].hidden ||
           nodes[other->to].hidden ||
           (other->exact_ports || other->exact_to) != exact) {
          continue;
@@ -2084,9 +2106,11 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
     * they must not look like one merged net. Widen both approach lanes
     * so an inactive/red route cannot hide under another producer. */
    *offset = ((double)rank - ((double)total - 1.) * .5) * 24.;
-   /* Keep the last convergence near the destination socket, with
-    * separate vertical stubs for each independently owned producer. */
-   *x_offset = (double)rank * 15.;
+   /* The input is one electrical/PCM destination net: distinct
+    * producers branch into ONE explicit splice, not independent final
+    * stubs drawn over each other. Leave a short common terminal lead.
+    * L and R have separate target sockets and never share this splice. */
+   *x_offset = 34.;
    return TRUE;
 }
 /* Compare the actual output socket, not a legacy channel hint.
@@ -2113,6 +2137,18 @@ static gboolean graph_edge_same_source_socket(const rr_gtk_graph_node_t *nodes,
       TRUE, RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE);
    if (ap || bp) return ap && ap == bp;
    return a->src_pin == b->src_pin;
+}
+/* Only cables ending on the same physical input socket can share a
+ * destination trunk. A coincident crossing or adjacent L/R input
+ * is never a splice. */
+static gboolean graph_edge_same_destination_socket(
+      const rr_gtk_graph_edge_t *a, const rr_gtk_graph_edge_t *b) {
+   if (!a || !b || a->to != b->to || a->kind != b->kind)
+      return FALSE;
+   const gboolean a_exact = a->exact_ports || a->exact_to;
+   const gboolean b_exact = b->exact_ports || b->exact_to;
+   if (a_exact != b_exact) return FALSE;
+   return a_exact ? a->to_port == b->to_port : a->dst_pin == b->dst_pin;
 }
 rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guint count,
     const rr_gtk_graph_edge_t *edges, guint edge_count, guint index) {
@@ -2226,7 +2262,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
       route_lane = -route_lane;
    }
    double midpoint = 0.;
-   if (!inactive && graph_wire_forward_audio_midpoint(nodes, count, e, &midpoint)) {
+   if (!inactive && graph_wire_forward_audio_midpoint(nodes, count, e, &midpoint, NULL, NULL)) {
       const double gap = x1 - x0;
       /* Keep remembered/inactive cables in their separate dashed lanes.
        * For live audio, preserve at least 24px of straight cable at both
@@ -2265,7 +2301,9 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
       route_lane += middle*separation;
    }
    double arrival_offset = 0., arrival_x_offset = 0.;
-   const gboolean fanin_approach = sd == 1 && td == -1 && x1 - x0 >= 48. &&
+   /* A cramped gap cannot fit the splice lead and two forward turns.
+    * Let the normal obstacle router handle close blocks instead. */
+   const gboolean fanin_approach = sd == 1 && td == -1 && x1 - x0 >= 112. &&
       graph_wire_fanin_approach(nodes, count, edges, edge_count, index,
                                 &arrival_offset, &arrival_x_offset);
    double bottom = MAX(a->y+rr_gtk_graph_node_height(a),b->y+rr_gtk_graph_node_height(b));
@@ -2337,18 +2375,19 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    if (!route.count && !rrui_wire_curve_clear(x0,y0,x1,y1,graph_wire_sag,boxes,intervening))
       route=rrui_wire_route(RRUI_WIRE_ROUTED,x0,y0,x1,y1,sd,td,bottom,route_lane);
    if (route.count) {
-      /* Multiple producers can feed one input socket. Keep their paths
-       * separate right up to the destination by giving each a short,
-       * vertically distinct final approach instead of overlapping
-       * collinear horizontal runs. */
+      /* Multiple producers of one input socket join at a deliberate
+       * splice just before the input. Independent upstream lanes remain
+       * separate, and all members share only the final short terminal
+       * segment. This removes accidental coincident approaches. */
       if (fanin_approach) {
          const double gap = x1 - x0;
          const double mid = x0 + CLAMP(gap * .5 + route_lane, 24., gap - 24.);
-         const double arrival_x = x1 - arrival_x_offset;
+         const double junction_x = x1 - arrival_x_offset;
          rrui_wire_route_t approach = {
             .p = {{x0,y0}, {mid,y0}, {mid,y1 + arrival_offset},
-                  {arrival_x,y1 + arrival_offset}, {arrival_x,y1}, {x1,y1}},
-            .count = arrival_x_offset > .01 ? 6 : 5
+                  {junction_x,y1 + arrival_offset},
+                  {junction_x,y1}, {x1,y1}},
+            .count = 6
          };
          if (rrui_wire_route_clear(&approach, boxes, used)) {
             route = approach;
@@ -2818,6 +2857,46 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             }
          }
       }
+      gboolean input_splice=FALSE;
+      rrui_wire_point_t input_junction={0};
+      if (route.count >= 3 && !graph_highlight_paint &&
+          graph_edge_pcm(nodes,n_nodes,e)) {
+         /* One short terminal lead is drawn once. Other branches stop
+          * at its splice point; each retains an independent graph edge. */
+         const rrui_wire_point_t end=route.p[route.count-1];
+         const rrui_wire_point_t junction=route.p[route.count-2];
+         gboolean first=TRUE, matching=FALSE;
+         for (guint j=0;j<n_edges;j++) {
+            const rr_gtk_graph_edge_t *o=&edges[j];
+            if (i==j || o->trunk_pair || o->from>=n_nodes ||
+                o->to>=n_nodes || nodes[o->from].hidden ||
+                nodes[o->to].hidden ||
+                !graph_edge_pcm(nodes,n_nodes,o) ||
+                !graph_edge_same_destination_socket(e,o))
+               continue;
+            const gboolean other_inactive=o->pending ||
+                nodes[o->from].stale || nodes[o->from].failed ||
+                nodes[o->to].stale || nodes[o->to].failed;
+            if (other_inactive!=inactive) continue;
+            rrui_wire_route_t peer=rr_gtk_graph_wire_route(
+               nodes,n_nodes,edges,n_edges,j);
+            if (peer.count<3) continue;
+            rrui_wire_point_t peer_end=peer.p[peer.count-1];
+            rrui_wire_point_t peer_join=peer.p[peer.count-2];
+            if (hypot(peer_end.x-end.x,peer_end.y-end.y)>.01 ||
+                hypot(peer_join.x-junction.x,peer_join.y-junction.y)>.01)
+               continue;
+            matching=TRUE;
+            if (j<i) first=FALSE;
+         }
+         if (matching) {
+            if (!first) route.count--;
+            else {
+               input_splice=TRUE;
+               input_junction=junction;
+            }
+         }
+      }
       if (route.count) {
          /* A fanout is one net until it diverges. Give live routes
           * ownership of the shared stem, then use edge order to avoid
@@ -2912,6 +2991,14 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             cairo_stroke(cr);
          } else {
             cairo_stroke(cr);
+         }
+         if (input_splice && !graph_highlight_paint) {
+            cairo_save(cr);
+            cairo_set_dash(cr,NULL,0,0);
+            cairo_set_source_rgb(cr,splice_r,splice_g,splice_b);
+            cairo_arc(cr,input_junction.x,input_junction.y,3.8,0.,2.*G_PI);
+            cairo_fill(cr);
+            cairo_restore(cr);
          }
          if (branch_junction && !graph_highlight_paint) {
             cairo_save(cr);
@@ -3730,14 +3817,21 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                cairo_restore(cr);
             }
             if (n->deleted || n->stale || n->runtime_led == 4) {
-               /* A saved block whose implementation is unavailable is
-                * preserved, never marked for deletion. */
-               const char *status = n->deleted ? "MISSING" : "INACTIVE";
+               /* A retained saved topology whose runtime provider is absent
+                * is MISSING, not DELETED: the operator can reinstall its
+                * module and restore the same identity and saved wiring.
+                * Explicitly deleted nodes remain a different condition. */
+               const gboolean missing =
+                  n->deleted && n->detail &&
+                  g_str_has_prefix(n->detail, "MISSING");
+               const char *status = missing ? "MISSING" :
+                                    n->deleted ? "DELETED" : "INACTIVE";
                cairo_save(cr);
                cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
                graph_cairo_font_size(cr, 10.);
                cairo_set_source_rgb(cr, .99, .25, .27);
-               cairo_move_to(cr, n->x + RR_GTK_GRAPH_NODE_W - (n->deleted ? 65. : 69.), n->y + 24.);
+               cairo_move_to(cr, n->x + RR_GTK_GRAPH_NODE_W -
+                             (missing ? 68. : n->deleted ? 65. : 69.), n->y + 24.);
                cairo_show_text(cr, status);
                cairo_restore(cr);
             }

@@ -222,12 +222,17 @@ int main(void) {
        MAX(aisles[2].p[1].x, aisles[3].p[1].x) < 16.) {
       return 19;
    }
-   /* Two independent producers feeding the same L input must not share
-    * their final horizontal run. Each gets a distinct vertical arrival. */
-   if (aisles[0].count != 5 || aisles[2].count != 6 ||
-       fabs(aisles[0].p[3].y - aisles[2].p[4].y) < 10. ||
-       fabs(aisles[0].p[3].x - aisles[2].p[4].x) < 7. ||
-       fabs(aisles[2].p[4].x - aisles[2].p[5].x) > 8.01) {
+   /* Distinct producers approach along separate aisles, then meet
+    * at ONE physical splice 34 logical units before the L or R input.
+    * The shared terminal lead is painted once, not once per producer. */
+   if (aisles[0].count != 6 || aisles[2].count != 6 ||
+       fabs(aisles[0].p[3].y - aisles[2].p[3].y) < 10. ||
+       fabs(aisles[0].p[4].x - aisles[2].p[4].x) > .01 ||
+       fabs(aisles[0].p[4].y - aisles[2].p[4].y) > .01 ||
+       fabs(aisles[0].p[5].x - aisles[2].p[5].x) > .01 ||
+       fabs(aisles[0].p[4].x - aisles[0].p[5].x) < 25. ||
+       !graph_edge_same_destination_socket(&stereo_edges[0],&stereo_edges[2]) ||
+       graph_edge_same_destination_socket(&stereo_edges[0],&stereo_edges[3])) {
       return 21;
    }
    rr_gtk_graph_edge_t reordered[] = {
@@ -238,6 +243,66 @@ int main(void) {
    if (unchanged.count != aisles[0].count ||
        fabs(unchanged.p[1].x - aisles[0].p[1].x) > .01) {
       return 20;
+   }
+   /* Typed CV/IQ sockets cannot inherit PCM splice routing just because
+    * a pair of edges reaches the same node. */
+   rr_gtk_graph_port_t cv_out = {
+      .name="CV", .signal=RR_GTK_GRAPH_SIGNAL_NUMBER,
+      .output=TRUE, .x=RR_GTK_GRAPH_NODE_W, .y=90.
+   };
+   rr_gtk_graph_port_t cv_in = {
+      .name="SELECT", .signal=RR_GTK_GRAPH_SIGNAL_NUMBER,
+      .x=0., .y=90.
+   };
+   rr_gtk_graph_node_t cv_nodes[] = {
+      {.x=0., .y=0., .ports=&cv_out, .port_count=1},
+      {.x=0., .y=240., .ports=&cv_out, .port_count=1},
+      {.x=500., .y=0., .ports=&cv_in, .port_count=1}
+   };
+   rr_gtk_graph_edge_t cv_edges[] = {
+      {.from=0, .to=2, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=0, .to_port=0},
+      {.from=1, .to=2, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=0, .to_port=0}
+   };
+   double cv_offset=0., cv_x=0.;
+   if (graph_edge_pcm(cv_nodes, G_N_ELEMENTS(cv_nodes), &cv_edges[0]) ||
+       graph_wire_fanin_approach(cv_nodes, G_N_ELEMENTS(cv_nodes),
+           cv_edges, G_N_ELEMENTS(cv_edges), 0, &cv_offset, &cv_x))
+      return 41;
+   /* Different destination columns can still share a long cable aisle.
+    * Their midpoints differ by >38px, so comparing centers alone misses
+    * the collision until a block is nudged sideways. */
+   rr_gtk_graph_node_t offset_columns[] = {
+      {.x=0., .y=0., .title="local.playback",
+       .ports=outputs, .port_count=G_N_ELEMENTS(outputs)},
+      {.x=80., .y=220., .title="local.ui.sounds",
+       .ports=outputs, .port_count=G_N_ELEMENTS(outputs)},
+      {.x=550., .y=180., .title="local.mix.rx.lq",
+       .ports=inputs, .port_count=G_N_ELEMENTS(inputs)},
+      {.x=650., .y=0., .title="local.ui.sounds.hq",
+       .ports=inputs, .port_count=G_N_ELEMENTS(inputs)}
+   };
+   rr_gtk_graph_edge_t offset_links[] = {
+      {.from=0, .to=2, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=0, .to_port=0},
+      {.from=1, .to=3, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=0, .to_port=0}
+   };
+   double offset_mid=0.;
+   if (!graph_wire_forward_audio_midpoint(offset_columns,
+           G_N_ELEMENTS(offset_columns), &offset_links[0],
+           &offset_mid, NULL, NULL) ||
+       graph_wire_bundle_shift(offset_columns, G_N_ELEMENTS(offset_columns),
+           offset_links, G_N_ELEMENTS(offset_links), 0, offset_mid) < 20.) {
+      return 39;
+   }
+   /* Moving either source a small horizontal amount must not collapse the
+    * independent routes into one visually connected cable. */
+   offset_columns[1].x += 3.;
+   if (graph_wire_bundle_shift(offset_columns, G_N_ELEMENTS(offset_columns),
+           offset_links, G_N_ELEMENTS(offset_links), 0, offset_mid) < 20.) {
+      return 40;
    }
    /* One mono output feeding both ears is one source socket. The
     * two destination edges must share their initial cable stem. */

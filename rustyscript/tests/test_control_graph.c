@@ -156,6 +156,42 @@ static void test_sampled_control_graph(void) {
    assert(rr_control_graph_output_voltage(g, "multiply", &valid, &volts) && valid && volts == -2.);
    rr_control_graph_free(g);
 }
+/* A module-backed evaluator is authoritative, including its failure mode:
+ * never fall through to the built-in algorithm and accidentally key PTT. */
+static bool test_module_gate(void *user, rr_gate_kind_t kind, unsigned pins,
+                             const rr_voltage_wire_t *wires, size_t wire_count,
+                             double threshold, size_t frames, float *scratch,
+                             rr_voltage_signal_t *out) {
+   unsigned *calls = user;
+   (*calls)++;
+   (void)kind; (void)pins; (void)wires; (void)wire_count;
+   (void)threshold; (void)frames; (void)scratch;
+   *out = rr_voltage_constant(false, 0.);
+   return false;
+}
+static void test_module_gate_dispatch(void) {
+   rr_control_graph_t *graph = rr_control_graph_new();
+   assert(graph);
+   assert(rr_control_graph_source_add(graph, "source"));
+   assert(rr_control_graph_source_set(graph, "source", true, true));
+   assert(rr_control_graph_gate_add(graph, "gate", RR_GATE_AND, 2));
+   assert(rr_control_graph_connect(graph, "source", "gate", 0));
+   assert(rr_control_graph_connect(graph, "source", "gate", 1));
+   bool valid = false, high = false;
+   assert(rr_control_graph_output(graph, "gate", &valid, &high) && valid && high);
+   unsigned calls = 0;
+   rr_control_graph_set_gate_processor(graph, test_module_gate, &calls);
+   assert(rr_control_graph_output(graph, "gate", &valid, &high));
+   assert(calls == 1 && !valid && !high);
+   rr_control_graph_t *copy = rr_control_graph_copy(graph);
+   assert(copy);
+   assert(rr_control_graph_output(copy, "gate", &valid, &high));
+   assert(calls == 2 && !valid && !high);
+   rr_control_graph_set_gate_processor(copy, NULL, NULL);
+   assert(rr_control_graph_output(copy, "gate", &valid, &high) && valid && high);
+   rr_control_graph_free(copy);
+   rr_control_graph_free(graph);
+}
 static unsigned module_calls;
 static bool module_gate_test(void *user,rr_gate_kind_t kind,unsigned pins,
    const rr_voltage_wire_t *wires,size_t count,double threshold,
@@ -192,6 +228,7 @@ static void test_module_processor(void) {
    rr_control_graph_free(g);
 }
 int main(void) {
+   test_module_gate_dispatch();
    test_module_processor();
    test_sampled_control_graph();
    test_voltage_graph();

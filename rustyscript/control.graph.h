@@ -24,6 +24,8 @@ typedef bool (*rr_control_gate_processor_t)(
    const rr_voltage_wire_t *wires, size_t wire_count,
    double threshold, size_t frames, float *scratch,
    rr_voltage_signal_t *result);
+/* Compatibility with the main-branch callback typedef spelling. */
+typedef rr_control_gate_processor_t rr_control_gate_processor_fn;
 void rr_control_graph_set_gate_processor(rr_control_graph_t *graph,
                                           rr_control_gate_processor_t processor,
                                           void *user);
