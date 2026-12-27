@@ -3659,14 +3659,21 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                cairo_restore(cr);
             }
             if (n->deleted || n->stale || n->runtime_led == 4) {
-               /* Absent saved topology is DELETED, while an existing
-                * stopped/idle runtime block is merely INACTIVE. */
-               const char *status = n->deleted ? "DELETED" : "INACTIVE";
+               /* A retained saved topology whose runtime provider is absent
+                * is MISSING, not DELETED: the operator can reinstall its
+                * module and restore the same identity and saved wiring.
+                * Explicitly deleted nodes remain a different condition. */
+               const gboolean missing =
+                  n->deleted && n->detail &&
+                  g_str_has_prefix(n->detail, "MISSING");
+               const char *status = missing ? "MISSING" :
+                                    n->deleted ? "DELETED" : "INACTIVE";
                cairo_save(cr);
                cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
                graph_cairo_font_size(cr, 10.);
                cairo_set_source_rgb(cr, .99, .25, .27);
-               cairo_move_to(cr, n->x + RR_GTK_GRAPH_NODE_W - (n->deleted ? 65. : 69.), n->y + 24.);
+               cairo_move_to(cr, n->x + RR_GTK_GRAPH_NODE_W -
+                             (missing ? 68. : n->deleted ? 65. : 69.), n->y + 24.);
                cairo_show_text(cr, status);
                cairo_restore(cr);
             }
