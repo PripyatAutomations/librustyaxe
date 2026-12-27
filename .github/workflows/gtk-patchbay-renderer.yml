@@ -1,6 +1,12 @@
 name: GTK schematic/editor smoke (only on renderer changes)
 
 on:
+  push:
+    branches: [v1.2.1-pre]
+    paths:
+      - 'librustyui/gtk.patchbay.render-impl.h'
+      - 'librustyui/gtk/**'
+      - '.github/workflows/gtk-patchbay-renderer.yml'
   workflow_dispatch:
 
 permissions:
