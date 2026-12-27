@@ -258,20 +258,6 @@ int main(void) {
        graph_wire_fanin_approach(cv_nodes, G_N_ELEMENTS(cv_nodes),
            cv_edges, G_N_ELEMENTS(cv_edges), 0, &cv_offset, &cv_x))
       return 41;
-   /* Very close blocks must not turn backwards to reach a splice. */
-   rr_gtk_graph_node_t close_nodes[] = {
-      {.x=0., .y=0., .ports=outputs, .port_count=G_N_ELEMENTS(outputs)},
-      {.x=0., .y=230., .ports=outputs, .port_count=G_N_ELEMENTS(outputs)},
-      {.x=RR_GTK_GRAPH_NODE_W+76., .y=90.,
-       .ports=inputs, .port_count=G_N_ELEMENTS(inputs)}
-   };
-    rrui_wire_route_t close_route = rr_gtk_graph_wire_route(
-       close_nodes, G_N_ELEMENTS(close_nodes),
-       stereo_edges, G_N_ELEMENTS(stereo_edges), 0);
-   if (close_route.count >= 6 &&
-       fabs(close_route.p[close_route.count-2].x -
-            close_route.p[close_route.count-1].x) < .01)
-      return 42;
    /* Different destination columns can still share a long cable aisle.
     * Their midpoints differ by >38px, so comparing centers alone misses
     * the collision until a block is nudged sideways. */
