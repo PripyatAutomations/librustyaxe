@@ -1481,7 +1481,7 @@ static void graph_health_icon(cairo_t *cr, const rr_gtk_graph_node_t *n) {
    /* Explicit neutral = configured but not connected/observed.
     * Do not paint every dormant transport red: red is reserved for a
     * failure, while a saved unobserved route is neither online nor broken. */
-   if (n->failed)
+   if (n->failed || n->deleted)
       state = 3;
    else if (n->stale || n->runtime_led == 4)
       state = 4;
@@ -3713,9 +3713,9 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                cairo_restore(cr);
             }
             if (n->deleted || n->stale || n->runtime_led == 4) {
-               /* Absent saved topology is DELETED, while an existing
-                * stopped/idle runtime block is merely INACTIVE. */
-               const char *status = n->deleted ? "DELETED" : "INACTIVE";
+               /* A saved block whose implementation is unavailable is
+                * preserved, never marked for deletion. */
+               const char *status = n->deleted ? "MISSING" : "INACTIVE";
                cairo_save(cr);
                cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
                graph_cairo_font_size(cr, 10.);
