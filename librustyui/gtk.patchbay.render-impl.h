@@ -1049,7 +1049,7 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
           !g_strcmp0(p->name, "AUDIO OUT") ||
           !g_strcmp0(p->name, "IN") ||
           !g_strcmp0(p->name, "OUT"))
-         caption = p->output ? "MONO OUT" : "MONO IN";
+         caption = p->output ? "L OUT" : "L IN";
       else if (!g_strcmp0(p->name, "MONO TAP")) caption = "TAP";
       else if (!g_strcmp0(p->name, "MONITOR")) caption = "MON";
    } else if (!strcmp(p->name, "NOTCH ACTIVE")) caption = "ACTIVE";
@@ -3254,7 +3254,10 @@ static void graph_pin_backing(cairo_t *cr, double x, double y, rrui_patch_signal
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
       graph_cairo_font_size(cr, 9.);
       cairo_set_source_rgba(cr, .98, .99, 1., .94);
-      const char *name = output ? "AUDIO OUT" : "AUDIO IN";
+      /* Gain-backed stereo sockets are independent mono L/R jacks.
+       * AUDIO is a signal class, not a useful pin name. */
+      const char *name = type == RRUI_PATCH_AUDIO_R ?
+         (output ? "R OUT" : "R IN") : (output ? "L OUT" : "L IN");
       cairo_move_to(cr, output ? x - w + 9. : x + 23., y + 3.);
       cairo_show_text(cr, name);
    }
@@ -3879,14 +3882,13 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             }
          } else {
             double py = pin_y(n, RR_GTK_GRAPH_PIN_DEFAULT, FALSE);
-            gboolean lv2 = n->title && !strncmp(n->title, "proc.lv2.", 9);
             if (n->io != RR_GTK_GRAPH_IO_SOURCE) {
-               rr_gtk_graph_port_t port = {.name = lv2 ? "MONO IN" : "IN", .signal = RR_GTK_GRAPH_SIGNAL_AUDIO, .output = FALSE, .x = 0., .y = py - n->y};
+               rr_gtk_graph_port_t port = {.name = "L IN", .signal = RR_GTK_GRAPH_SIGNAL_AUDIO, .output = FALSE, .x = 0., .y = py - n->y};
                graph_port_tab_node(cr, &port, n);
             }
             if (n->io != RR_GTK_GRAPH_IO_SINK) {
                rr_gtk_graph_port_t port = {
-                  .name = lv2 ? "MONO OUT" : "OUT", .signal = RR_GTK_GRAPH_SIGNAL_AUDIO, .output = TRUE, .x = RR_GTK_GRAPH_NODE_W, .y = py - n->y};
+                  .name = "L OUT", .signal = RR_GTK_GRAPH_SIGNAL_AUDIO, .output = TRUE, .x = RR_GTK_GRAPH_NODE_W, .y = py - n->y};
                graph_port_tab_node(cr, &port, n);
             }
          }
