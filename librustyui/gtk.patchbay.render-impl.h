@@ -2224,6 +2224,33 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
           graph_wire_bundle_shift(nodes, count, edges, edge_count, index, midpoint);
       route_lane = CLAMP(route_lane, 24. - gap * .5, gap * .5 - 24.);
    }
+   /* L/R from one module into one destination are separate physical
+    * source sockets. Assign them distinct vertical aisles at their own
+    * output pins; neither is a branch of the other's electrical net. */
+   guint socket_siblings=0, socket_rank=0;
+   if (e->kind==RR_GTK_GRAPH_NORMAL && sd==1 && td==-1) {
+      for(guint j=0;j<edge_count;j++) {
+         const rr_gtk_graph_edge_t *o=&edges[j];
+         if(o->trunk_pair || o->kind!=e->kind ||
+            o->from!=e->from || o->to!=e->to)continue;
+         const gboolean a_exact=e->exact_ports || e->exact_from;
+         const gboolean o_exact=o->exact_ports || o->exact_from;
+         if(a_exact!=o_exact)continue;
+         guint own=a_exact?e->from_port:e->src_pin;
+         guint peer=o_exact?o->from_port:o->src_pin;
+         if(own==peer)continue;
+         socket_siblings++;
+         if(peer<own)socket_rank++;
+      }
+   }
+   /* A forced alternate stem also survives when two otherwise independent
+    * routes would both choose the same obstacle-free middle corridor. */
+   if(socket_siblings) {
+      const double separation=22.;
+      const double middle=(double)socket_rank-
+         (double)socket_siblings*.5;
+      route_lane += middle*separation;
+   }
    double arrival_offset = 0., arrival_x_offset = 0.;
    const gboolean fanin_approach = sd == 1 && td == -1 && x1 - x0 >= 48. &&
       graph_wire_fanin_approach(nodes, count, edges, edge_count, index,
@@ -2311,6 +2338,21 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
          }
       } else {
          route=rrui_wire_avoid(route,x0,y0,x1,y1,sd,td,route_lane,boxes,intervening);
+      }
+      /* Prefer two explicit near-source branches for distinct L/R
+       * output pins. The normal router remains the fallback when another
+       * block occupies this corridor. */
+      if(socket_siblings && x1-x0>96. && sd==1 && td==-1) {
+         const double gap=x1-x0;
+         const double aisle=x0+clampd(gap*.5+
+            ((double)socket_rank-(double)socket_siblings*.5)*22.,
+            30.,gap-30.);
+         rrui_wire_route_t split={
+            .p={{x0,y0},{aisle,y0},{aisle,y1},{x1,y1}},
+            .count=4
+         };
+         if(rrui_wire_route_clear(&split,boxes,used))
+            route=split;
       }
       /* Include the endpoint faceplates in the maze. They are inset
        * relative to the wire tips so terminal leads remain legal.
