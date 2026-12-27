@@ -14,6 +14,19 @@
 bool rr_control_graph_port_name(bool output, unsigned index, char *buf, size_t size);
 bool rr_control_graph_port_index(const char *name, bool *output, unsigned *index);
 typedef struct rr_control_graph rr_control_graph_t;
+/* Host-supplied executable gate provider. A registered callback is
+ * authoritative: if unavailable or rejecting input, the gate stays invalid
+ * LOW; it must not silently revert to the built-in evaluator.
+ * User data must outlive this graph and every copy. Host serializes
+ * registration/replacement against evaluation. */
+typedef bool (*rr_control_gate_processor_fn)(
+   void *user, rr_gate_kind_t kind, unsigned pins,
+   const rr_voltage_wire_t *wires, size_t wire_count, double threshold,
+   size_t frames, float *scratch, rr_voltage_signal_t *out);
+void rr_control_graph_set_gate_processor(rr_control_graph_t *graph,
+                                          rr_control_gate_processor_fn processor,
+                                          void *user);
+
 /* A source can stand for PTT, COS or any other boolean value; type is
  * intentionally not encoded in its name. No sink can key the transmitter
  * without the independent, existing TX authorization/interlock checks. */
