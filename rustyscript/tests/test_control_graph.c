@@ -156,7 +156,43 @@ static void test_sampled_control_graph(void) {
    assert(rr_control_graph_output_voltage(g, "multiply", &valid, &volts) && valid && volts == -2.);
    rr_control_graph_free(g);
 }
+static unsigned module_calls;
+static bool module_gate_test(void *user,rr_gate_kind_t kind,unsigned pins,
+   const rr_voltage_wire_t *wires,size_t count,double threshold,
+   size_t frames,float *scratch,rr_voltage_signal_t *out) {
+   unsigned *calls=user;
+   ++*calls;
+   return rr_gate_evaluate_voltage_block(kind,pins,wires,count,threshold,
+                                          frames,scratch,out);
+}
+static void test_module_processor(void) {
+   rr_control_graph_t *g=rr_control_graph_new();
+   assert(g);
+   assert(rr_control_graph_source_add(g,"a"));
+   assert(rr_control_graph_source_add(g,"b"));
+   assert(rr_control_graph_gate_add(g,"mod",RR_GATE_AND,2));
+   assert(rr_control_graph_connect(g,"a","mod",0));
+   assert(rr_control_graph_connect(g,"b","mod",1));
+   assert(rr_control_graph_source_set(g,"a",true,true));
+   assert(rr_control_graph_source_set(g,"b",true,true));
+   rr_control_graph_set_gate_processor(g,module_gate_test,&module_calls);
+   rr_control_graph_t *copy=rr_control_graph_copy(g);
+   assert(copy);
+   bool valid=false,high=false;
+   assert(rr_control_graph_output(copy,"mod",&valid,&high));
+   assert(valid && high && module_calls==1);
+   assert(rr_control_graph_source_set(copy,"b",false,false));
+   assert(rr_control_graph_output(copy,"mod",&valid,&high));
+   assert(!valid && !high && module_calls==2);
+   rr_control_graph_set_gate_processor(copy,NULL,NULL);
+   assert(rr_control_graph_source_set(copy,"b",true,true));
+   assert(rr_control_graph_output(copy,"mod",&valid,&high));
+   assert(valid && high && module_calls==2);
+   rr_control_graph_free(copy);
+   rr_control_graph_free(g);
+}
 int main(void) {
+   test_module_processor();
    test_sampled_control_graph();
    test_voltage_graph();
    test_named_ports();
