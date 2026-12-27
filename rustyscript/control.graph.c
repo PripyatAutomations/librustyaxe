@@ -60,7 +60,18 @@ struct rr_control_graph {
    control_node_t nodes[RR_CONTROL_MAX_GATES + RR_CONTROL_MAX_SOURCES];
    control_wire_t wires[RR_CONTROL_MAX_WIRES];
    unsigned n_nodes, n_wires, n_gates, n_sources;
+   rr_control_gate_processor_t gate_processor;
+   void *gate_processor_user; /* borrowed; host owns generation lease */
 };
+void rr_control_graph_set_gate_processor(rr_control_graph_t *g,
+                                          rr_control_gate_processor_t processor,
+                                          void *user) {
+   if(!g)return;
+   /* Call only while the graph is quiescent. Copied graphs inherit the
+    * borrowed provider; host must keep its lease until all copies drain. */
+   g->gate_processor=processor;
+   g->gate_processor_user=processor ? user : NULL;
+}
 static int lookup(const rr_control_graph_t *g, const char *name) {
    if (!g || !name) {
       return -1;
@@ -425,10 +436,17 @@ bool rr_control_graph_process(const rr_control_graph_t *g, rr_voltage_clock_t cl
          }
       } else {
          rr_voltage_signal_t signal;
-         if (rr_gate_evaluate_voltage_block(node->kind, node->inputs, wires, count,
-                                            RR_VOLTAGE_LOGIC_THRESHOLD, frames, buffer, &signal)) {
-            result->signal = signal;
-         }
+         /* One provider per graph makes hot replacement transactional:
+          * a host swaps this pointer only after the graph and callbacks
+          * are drained. No module pointers are stored in saved profiles. */
+         const bool ok=g->gate_processor ?
+            g->gate_processor(g->gate_processor_user,node->kind,node->inputs,
+                              wires,count,RR_VOLTAGE_LOGIC_THRESHOLD,
+                              frames,buffer,&signal) :
+            rr_gate_evaluate_voltage_block(node->kind,node->inputs,wires,count,
+                                           RR_VOLTAGE_LOGIC_THRESHOLD,
+                                           frames,buffer,&signal);
+         if (ok) result->signal=signal;
       }
       if (sampled && !result->signal.valid) {
          for (size_t i = 0; i < frames; i++) {
