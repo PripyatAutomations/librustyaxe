@@ -2413,6 +2413,15 @@ static void graph_routed_path(cairo_t *cr, const rrui_wire_route_t *r) {
    }
    cairo_line_to(cr,r->p[r->count-1].x,r->p[r->count-1].y);
 }
+/* The common destination tail of two fan-ins is a physical junction,
+ * not an occasion to draw an inactive dashed line over the live PCM. */
+static void graph_wire_reverse_route(rrui_wire_route_t *r) {
+   for (unsigned i=0; i<r->count/2; i++) {
+      rrui_wire_point_t p=r->p[i];
+      r->p[i]=r->p[r->count-1-i];
+      r->p[r->count-1-i]=p;
+   }
+}
 /* Walk two orthogonal routes from their common source. A shorter
  * segment can end at a branch inside the other route's longer segment. */
 static double graph_wire_common_prefix(const rrui_wire_route_t *a,
@@ -2463,6 +2472,18 @@ static void graph_wire_trim_prefix(rrui_wire_route_t *r, double length) {
       memmove(r->p, r->p+i-1, (r->count-i+1)*sizeof(r->p[0]));
       r->count -= i-1;
    }
+}
+static double graph_wire_common_suffix(const rrui_wire_route_t *a,
+                                       const rrui_wire_route_t *b) {
+   rrui_wire_route_t x=*a, y=*b;
+   graph_wire_reverse_route(&x);
+   graph_wire_reverse_route(&y);
+   return graph_wire_common_prefix(&x,&y);
+}
+static void graph_wire_trim_suffix(rrui_wire_route_t *r,double length) {
+   graph_wire_reverse_route(r);
+   graph_wire_trim_prefix(r,length);
+   graph_wire_reverse_route(r);
 }
 static gboolean graph_highlight_paint;
 static const gboolean *graph_highlight_edge_mask;
@@ -2749,8 +2770,37 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       const double wire_sx = sx + (source_right ? 6. : -6.);
       const double wire_ex = ex + (target_right ? 6. : -6.);
       rrui_wire_route_t route = rr_gtk_graph_wire_route(nodes,n_nodes,edges,n_edges,i);
-      gboolean branch_junction=FALSE;
-      rrui_wire_point_t junction={0};
+      gboolean branch_junction=FALSE, fanin_junction=FALSE;
+      rrui_wire_point_t junction={0}, fanin_dot={0};
+      if (route.count && inactive) {
+         /* A missing source meets the same live input net at a visible
+          * splice. Only a matching destination socket can be joined.
+          * Never merge L with R or unrelated wires that merely cross. */
+         double common_tail=0.;
+         for (guint j=0;j<n_edges;++j) {
+            const rr_gtk_graph_edge_t *o=&edges[j];
+            if(j==i || o->trunk_pair || o->kind!=e->kind ||
+               o->to!=e->to || o->from>=n_nodes || nodes[o->from].hidden ||
+               (graph_highlight_edge_mask && !graph_highlight_edge_mask[j]))
+               continue;
+            if((o->exact_ports||o->exact_to)!=(e->exact_ports||e->exact_to) ||
+               ((e->exact_ports||e->exact_to) ?
+                  o->to_port!=e->to_port : o->dst_pin!=e->dst_pin))
+               continue;
+            if(o->pending || nodes[o->from].stale || nodes[o->from].failed ||
+               nodes[o->to].stale || nodes[o->to].failed)
+               continue;
+            rrui_wire_route_t other=rr_gtk_graph_wire_route(nodes,n_nodes,edges,n_edges,j);
+            common_tail=MAX(common_tail,graph_wire_common_suffix(&route,&other));
+         }
+         if(common_tail>12.) {
+            graph_wire_trim_suffix(&route,common_tail);
+            if(route.count>=2) {
+               fanin_junction=TRUE;
+               fanin_dot=route.p[route.count-1];
+            }
+         }
+      }
       if (route.count) {
          /* A fanout is one net until it diverges. Give live routes
           * ownership of the shared stem, then use edge order to avoid
@@ -2851,6 +2901,14 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             cairo_set_dash(cr,NULL,0,0);
             cairo_set_source_rgb(cr,splice_r,splice_g,splice_b);
             cairo_arc(cr,junction.x,junction.y,3.4,0.,2.*G_PI);
+            cairo_fill(cr);
+            cairo_restore(cr);
+         }
+         if (fanin_junction && !graph_highlight_paint) {
+            cairo_save(cr);
+            cairo_set_dash(cr,NULL,0,0);
+            cairo_set_source_rgb(cr,splice_r,splice_g,splice_b);
+            cairo_arc(cr,fanin_dot.x,fanin_dot.y,4.,0.,2.*G_PI);
             cairo_fill(cr);
             cairo_restore(cr);
          }
