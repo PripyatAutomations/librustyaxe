@@ -636,7 +636,6 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count) {
          n = G_N_ELEMENTS(demux);
          break;
       case 'Z':
-      case 'J':
          p = multiway;
          n = G_N_ELEMENTS(multiway);
          break;
