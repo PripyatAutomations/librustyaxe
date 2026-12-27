@@ -14,6 +14,19 @@
 bool rr_control_graph_port_name(bool output, unsigned index, char *buf, size_t size);
 bool rr_control_graph_port_index(const char *name, bool *output, unsigned *index);
 typedef struct rr_control_graph rr_control_graph_t;
+/* An executable module may replace the legacy gate evaluator without
+ * taking ownership of the graph, pins or wires. The host must pin the
+ * module generation for every live graph/copy and suspend graph workers
+ * before replacing/removing this provider. Missing or invalid inputs must
+ * fail closed. No runtime allocation/IO or graph mutation in this callback. */
+typedef bool (*rr_control_gate_processor_t)(
+   void *user, rr_gate_kind_t kind, unsigned pin_count,
+   const rr_voltage_wire_t *wires, size_t wire_count,
+   double threshold, size_t frames, float *scratch,
+   rr_voltage_signal_t *result);
+void rr_control_graph_set_gate_processor(rr_control_graph_t *graph,
+                                          rr_control_gate_processor_t processor,
+                                          void *user);
 /* A source can stand for PTT, COS or any other boolean value; type is
  * intentionally not encoded in its name. No sink can key the transmitter
  * without the independent, existing TX authorization/interlock checks. */
