@@ -120,6 +120,16 @@ int main(void) {
    cairo_destroy(cr);
    cairo_surface_destroy(surface);
    if(capture.seen!=3 || capture.dangling)return 6;
+   /* Live plus remembered/dashed sources feeding a common input must also
+    * retain the entire path rather than showing an unattached red stub. */
+   route_capture_t remembered={.nodes=nodes,.edges=edges,.count=4};
+   surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,1200,900);
+   cr=cairo_create(surface);
+   rr_gtk_graph_draw_cables_observe(cr,nodes,3,edges,4,
+                                    assert_full_wire,&remembered);
+   cairo_destroy(cr);
+   cairo_surface_destroy(surface);
+   if(remembered.seen!=4 || remembered.dangling)return 7;
    puts("PASS: distinct L/R live and missing mixer fan-in corridors");
    return 0;
 }
