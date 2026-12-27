@@ -2108,6 +2108,18 @@ static gboolean graph_edge_same_source_socket(const rr_gtk_graph_node_t *nodes,
    if (ap || bp) return ap && ap == bp;
    return a->src_pin == b->src_pin;
 }
+/* Only cables ending on the same physical input socket can share a
+ * destination trunk. A coincident crossing or adjacent L/R input
+ * is never a splice. */
+static gboolean graph_edge_same_destination_socket(
+      const rr_gtk_graph_edge_t *a, const rr_gtk_graph_edge_t *b) {
+   if (!a || !b || a->to != b->to || a->kind != b->kind)
+      return FALSE;
+   const gboolean a_exact = a->exact_ports || a->exact_to;
+   const gboolean b_exact = b->exact_ports || b->exact_to;
+   if (a_exact != b_exact) return FALSE;
+   return a_exact ? a->to_port == b->to_port : a->dst_pin == b->dst_pin;
+}
 rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guint count,
     const rr_gtk_graph_edge_t *edges, guint edge_count, guint index) {
    rrui_wire_route_t empty = {0};
@@ -2758,6 +2770,45 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       rrui_wire_route_t route = rr_gtk_graph_wire_route(nodes,n_nodes,edges,n_edges,i);
       gboolean branch_junction=FALSE;
       rrui_wire_point_t junction={0};
+      gboolean input_splice=FALSE;
+      rrui_wire_point_t input_junction={0};
+      if (route.count >= 3 && !graph_highlight_paint &&
+          e->kind == RR_GTK_GRAPH_NORMAL) {
+         /* One short terminal lead is drawn once. Other branches stop
+          * at its splice point; each retains an independent graph edge. */
+         const rrui_wire_point_t end=route.p[route.count-1];
+         const rrui_wire_point_t junction=route.p[route.count-2];
+         gboolean first=TRUE, matching=FALSE;
+         for (guint j=0;j<n_edges;j++) {
+            const rr_gtk_graph_edge_t *o=&edges[j];
+            if (i==j || o->trunk_pair || o->from>=n_nodes ||
+                o->to>=n_nodes || nodes[o->from].hidden ||
+                nodes[o->to].hidden ||
+                !graph_edge_same_destination_socket(e,o))
+               continue;
+            const gboolean other_inactive=o->pending ||
+                nodes[o->from].stale || nodes[o->from].failed ||
+                nodes[o->to].stale || nodes[o->to].failed;
+            if (other_inactive!=inactive) continue;
+            rrui_wire_route_t peer=rr_gtk_graph_wire_route(
+               nodes,n_nodes,edges,n_edges,j);
+            if (peer.count<3) continue;
+            rrui_wire_point_t peer_end=peer.p[peer.count-1];
+            rrui_wire_point_t peer_join=peer.p[peer.count-2];
+            if (hypot(peer_end.x-end.x,peer_end.y-end.y)>.01 ||
+                hypot(peer_join.x-junction.x,peer_join.y-junction.y)>.01)
+               continue;
+            matching=TRUE;
+            if (j<i) first=FALSE;
+         }
+         if (matching) {
+            if (!first) route.count--;
+            else {
+               input_splice=TRUE;
+               input_junction=junction;
+            }
+         }
+      }
       if (route.count) {
          /* A fanout is one net until it diverges. Give live routes
           * ownership of the shared stem, then use edge order to avoid
@@ -2852,6 +2903,14 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             cairo_stroke(cr);
          } else {
             cairo_stroke(cr);
+         }
+         if (input_splice && !graph_highlight_paint) {
+            cairo_save(cr);
+            cairo_set_dash(cr,NULL,0,0);
+            cairo_set_source_rgb(cr,splice_r,splice_g,splice_b);
+            cairo_arc(cr,input_junction.x,input_junction.y,3.8,0.,2.*G_PI);
+            cairo_fill(cr);
+            cairo_restore(cr);
          }
          if (branch_junction && !graph_highlight_paint) {
             cairo_save(cr);
