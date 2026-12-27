@@ -83,11 +83,11 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          cc -std=gnu2x -O1 -Wall -Wextra -Wno-unused-parameter \\
-             -ffunction-sections -fdata-sections -Wl,--gc-sections \\
-             -I. $(pkg-config --cflags gtk+-3.0 pangocairo) \\
-             librustyui/gtk/test_fanin_route.c librustyui/core/patchbay.wire.c \\
-             $(pkg-config --libs gtk+-3.0 pangocairo) -lm \\
+          cc -std=gnu2x -O1 -Wall -Wextra -Wno-unused-parameter \
+             -ffunction-sections -fdata-sections -Wl,--gc-sections \
+             -I. $(pkg-config --cflags gtk+-3.0 pangocairo) \
+             librustyui/gtk/test_fanin_route.c librustyui/core/patchbay.wire.c \
+             $(pkg-config --libs gtk+-3.0 pangocairo) -lm \
              -o /tmp/rrui-fanin-route-test
           /tmp/rrui-fanin-route-test
       - name: Execute schematic geometry and storage regression tests
