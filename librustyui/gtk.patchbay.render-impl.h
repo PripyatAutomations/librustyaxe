@@ -2344,7 +2344,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
        * block occupies this corridor. */
       if(socket_siblings && x1-x0>96. && sd==1 && td==-1) {
          const double gap=x1-x0;
-         const double aisle=x0+clampd(gap*.5+
+         const double aisle=x0+CLAMP(gap*.5+
             ((double)socket_rank-(double)socket_siblings*.5)*22.,
             30.,gap-30.);
          rrui_wire_route_t split={
