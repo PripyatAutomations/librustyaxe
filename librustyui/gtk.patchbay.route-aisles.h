@@ -18,7 +18,8 @@
  * their original route policy.
  */
 static gboolean graph_wire_forward_audio_midpoint(const rr_gtk_graph_node_t *nodes,
-    guint count, const rr_gtk_graph_edge_t *edge, double *mid) {
+    guint count, const rr_gtk_graph_edge_t *edge, double *mid,
+    double *begin, double *end) {
    if (!edge || edge->trunk_pair || edge->kind != RR_GTK_GRAPH_NORMAL ||
        edge->from >= count || edge->to >= count) {
       return FALSE;
@@ -62,6 +63,8 @@ static gboolean graph_wire_forward_audio_midpoint(const rr_gtk_graph_node_t *nod
       return FALSE;
    }
    *mid = (x0 + x1) * .5;
+   if (begin) *begin = x0;
+   if (end) *end = x1;
    return TRUE;
 }
 
@@ -74,6 +77,10 @@ static double graph_wire_bundle_shift(const rr_gtk_graph_node_t *nodes, guint co
    const double bottom = MAX(from->y + rr_gtk_graph_node_height(from),
                              to->y + rr_gtk_graph_node_height(to));
    int bias = 0;
+   double begin = 0., end = 0., actual_mid = 0.;
+   if (!graph_wire_forward_audio_midpoint(nodes, count, edge,
+                                          &actual_mid, &begin, &end))
+      return 0.;
 
    for (guint j = 0; j < edge_count; j++) {
       const rr_gtk_graph_edge_t *peer = &edges[j];
@@ -87,9 +94,14 @@ static double graph_wire_bundle_shift(const rr_gtk_graph_node_t *nodes, guint co
       /* Inactive topology has separate dashed lanes and cannot displace
        * live cables. Stereo pairs contribute two bounded votes. */
 
-      double peer_mid = 0.;
-      if (!graph_wire_forward_audio_midpoint(nodes, count, peer, &peer_mid) ||
-          fabs(midpoint - peer_mid) > 38.) {
+      double peer_mid = 0., peer_begin = 0., peer_end = 0.;
+      if (!graph_wire_forward_audio_midpoint(nodes, count, peer, &peer_mid,
+                                             &peer_begin, &peer_end) ||
+          /* Compare the corridors, not just their centers: two long
+           * cables may overlap even with midpoints more than 38px apart.
+           * Ignore remote intersections to avoid shifting unrelated nets. */
+          fabs(midpoint - peer_mid) > 120. ||
+          MIN(end, peer_end) - MAX(begin, peer_begin) < 40.) {
          continue;
       }
       const rr_gtk_graph_node_t *peer_from = &nodes[peer->from];
