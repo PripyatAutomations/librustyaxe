@@ -259,6 +259,31 @@ int main(void) {
    if (graph_wire_common_prefix(&mono_route_a, &mono_route_b) < 24.) {
       return 29;
    }
+   /* An unavailable second source is still a separate mixer input.
+    * It may meet the solid L/R net at a splice, but the inactive and live
+    * approach lanes must not run exactly on top of one another. */
+   stereo_edges[2].pending=TRUE;
+   stereo_edges[3].pending=TRUE;
+   crowded[1].stale=TRUE;
+   rrui_wire_route_t live_left=rr_gtk_graph_wire_route(crowded,3,stereo_edges,4,0);
+   rrui_wire_route_t dead_left=rr_gtk_graph_wire_route(crowded,3,stereo_edges,4,2);
+   rrui_wire_route_t live_right=rr_gtk_graph_wire_route(crowded,3,stereo_edges,4,1);
+   rrui_wire_route_t dead_right=rr_gtk_graph_wire_route(crowded,3,stereo_edges,4,3);
+   if(live_left.count<3 || dead_left.count<3 ||
+      live_right.count<3 || dead_right.count<3) return 33;
+   if(fabs(live_left.p[live_left.count-2].x-
+           dead_left.p[dead_left.count-2].x)<.01 &&
+      fabs(live_left.p[live_left.count-2].y-
+           dead_left.p[dead_left.count-2].y)<.01) return 34;
+   if(fabs(live_right.p[live_right.count-2].x-
+           dead_right.p[dead_right.count-2].x)<.01 &&
+      fabs(live_right.p[live_right.count-2].y-
+           dead_right.p[dead_right.count-2].y)<.01) return 35;
+   /* A shared destination tail is a true fan-in; L and R remain distinct. */
+   if(graph_wire_common_suffix(&live_left,&live_right)>.01) return 36;
+   stereo_edges[2].pending=FALSE;
+   stereo_edges[3].pending=FALSE;
+   crowded[1].stale=FALSE;
    rr_gtk_graph_set_wire_style(FALSE, RRUI_WIRE_AUTO);
    rr_gtk_graph_set_appearance("hybrid", "subtle");
    rr_gtk_graph_set_wire_sag(25.);
