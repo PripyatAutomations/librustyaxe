@@ -2366,7 +2366,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
       /* Prefer two explicit near-source branches for distinct L/R
        * output pins. The normal router remains the fallback when another
        * block occupies this corridor. */
-      if(socket_siblings && x1-x0>96. && sd==1 && td==-1) {
+      if(socket_siblings && !fanin_approach && x1-x0>96. && sd==1 && td==-1) {
          const double gap=x1-x0;
          const double aisle=x0+CLAMP(gap*.5+
             ((double)socket_rank-(double)socket_siblings*.5)*22.,
