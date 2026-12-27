@@ -88,6 +88,9 @@ jobs:
              -Wl,--gc-sections -I. $(pkg-config --cflags gtk+-3.0 pangocairo) \
              librustyui/gtk/test_schematic.c librustyui/gtk/schematic.c \
              librustyui/gtk/patchbay.editor.c \
+             librustyui/gtk/patchbay.controls.c \
+             librustyui/gtk/patchbay.page.c \
+             librustyui/gtk/patchbay.view.c \
              librustyui/gtk/renderer.c librustyui/core/shape.c \
              librustyui/core/schematic.c librustyui/core/patchbay.c \
              librustyui/core/patchbay.group.c librustyui/core/patchbay.wire.c \
