@@ -2218,7 +2218,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
       route_lane = -route_lane;
    }
    double midpoint = 0.;
-   if (!inactive && graph_wire_forward_audio_midpoint(nodes, count, e, &midpoint)) {
+   if (!inactive && graph_wire_forward_audio_midpoint(nodes, count, e, &midpoint, NULL, NULL)) {
       const double gap = x1 - x0;
       /* Keep remembered/inactive cables in their separate dashed lanes.
        * For live audio, preserve at least 24px of straight cable at both
