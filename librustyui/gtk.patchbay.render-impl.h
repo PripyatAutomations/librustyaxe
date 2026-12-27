@@ -2072,10 +2072,13 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
       total++;
    }
    if (total < 2) return FALSE;
-   *offset = ((double)rank - ((double)total - 1.) * .5) * 14.;
-   /* Keep each vertical arrival on its own x lane. The final horizontal
-    * lead is deliberately short so only the last few pixels converge. */
-   *x_offset = (double)rank * 8.;
+   /* Distinct producers may legitimately feed the same input, but
+    * they must not look like one merged net. Widen both approach lanes
+    * so an inactive/red route cannot hide under another producer. */
+   *offset = ((double)rank - ((double)total - 1.) * .5) * 24.;
+   /* Keep the last convergence near the destination socket, with
+    * separate vertical stubs for each independently owned producer. */
+   *x_offset = (double)rank * 15.;
    return TRUE;
 }
 /* Compare the actual output socket, not a legacy channel hint.
@@ -2139,7 +2142,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
     * Stable geometric ordering prevents cables jumping lanes when the
     * snapshot enumerates links in a different order. */
    const gboolean inactive = e->pending || a->stale || a->failed || b->stale || b->failed;
-   unsigned lane = 0, live = 0, pair_count = 0;
+   unsigned lane = 0, live = 0, pair_count = 0, source_fanout = 0;
    for (guint j=0; j<edge_count; j++) {
       const rr_gtk_graph_edge_t *other=&edges[j];
       if (other->trunk_pair || other->kind != e->kind ||
@@ -2164,6 +2167,8 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
       const gboolean other_inactive = other->pending ||
          nodes[other->from].stale || nodes[other->from].failed ||
          nodes[other->to].stale || nodes[other->to].failed;
+      if (j != index && source_match && other_inactive == inactive)
+         source_fanout++;
       if (!other_inactive) live++;
       /* Order the branches by their other endpoint's visual position.
        * Only ties require the stable node index or edge index. */
@@ -2338,6 +2343,23 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
          }
       } else {
          route=rrui_wire_avoid(route,x0,y0,x1,y1,sd,td,route_lane,boxes,intervening);
+      }
+      /* All consumers of ONE physical output are the same net.
+       * Prefer a short common source stem with visible branches rather
+       * than independently choosing slightly different near-source
+       * trajectories. An obstacle vetoes this candidate completely;
+       * generic obstacle routing remains the fallback. A separate L/R
+       * output never qualifies because its source socket ID differs. */
+      if (source_fanout && !fanin_approach &&
+          sd == 1 && td == -1 && x1-x0 > 100.) {
+         const double junction_x = x0 + MIN(42., (x1-x0)*.32);
+         rrui_wire_route_t branched = {
+            .p = {{x0,y0}, {junction_x,y0},
+                  {junction_x,y1}, {x1,y1}},
+            .count = 4
+         };
+         if (rrui_wire_route_clear(&branched,boxes,used))
+            route=branched;
       }
       /* Prefer two explicit near-source branches for distinct L/R
        * output pins. The normal router remains the fallback when another
@@ -2725,6 +2747,8 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       const double wire_sx = sx + (source_right ? 6. : -6.);
       const double wire_ex = ex + (target_right ? 6. : -6.);
       rrui_wire_route_t route = rr_gtk_graph_wire_route(nodes,n_nodes,edges,n_edges,i);
+      gboolean branch_junction=FALSE;
+      rrui_wire_point_t junction={0};
       if (route.count) {
          /* A fanout is one net until it diverges. Give live routes
           * ownership of the shared stem, then use edge order to avoid
@@ -2757,6 +2781,13 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          }
          if (shared > .01) {
             graph_wire_trim_prefix(&route, shared);
+            /* Draw a splice only at a genuine source-net branch, not at
+             * a coincidental crossing or two producers feeding a mixer.
+             * Do not create a dot on top of the source socket itself. */
+            if (shared > 10. && route.count >= 2) {
+               branch_junction=TRUE;
+               junction=route.p[0];
+            }
          }
          if (route.count < 2) {
             continue;
@@ -2812,6 +2843,14 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             cairo_stroke(cr);
          } else {
             cairo_stroke(cr);
+         }
+         if (branch_junction && !graph_highlight_paint) {
+            cairo_save(cr);
+            cairo_set_dash(cr,NULL,0,0);
+            cairo_set_source_rgb(cr,splice_r,splice_g,splice_b);
+            cairo_arc(cr,junction.x,junction.y,3.4,0.,2.*G_PI);
+            cairo_fill(cr);
+            cairo_restore(cr);
          }
          if (mixed_splice && !graph_highlight_paint) {
             cairo_save(cr);
