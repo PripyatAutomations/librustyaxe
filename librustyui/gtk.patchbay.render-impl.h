@@ -2110,7 +2110,13 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
     * producers branch into ONE explicit splice, not independent final
     * stubs drawn over each other. Leave a short common terminal lead.
     * L and R have separate target sockets and never share this splice. */
-   *x_offset = 34.;
+   /* A remembered/offline cable is a different visual state, not a
+    * continuation of the live PCM net. Keep its final approach separate
+    * so a red dashed lead cannot conceal the live cyan cable. */
+   const gboolean inactive=e->pending ||
+      nodes[e->from].stale || nodes[e->from].failed ||
+      nodes[e->to].stale || nodes[e->to].failed;
+   *x_offset = inactive ? 50. : 34.;
    return TRUE;
 }
 /* Compare the actual output socket, not a legacy channel hint.
