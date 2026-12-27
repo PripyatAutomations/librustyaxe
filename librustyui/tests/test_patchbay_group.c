@@ -126,6 +126,30 @@ static void bounded_workspace(void) {
    assert(!rrui_patch_shove(edge, 2, 20., 0., 0., 160., 100.));
    assert(edge[0].x == 100. && edge[1].x == 130.);
 }
+/* Repeated horizontal collision must never generate an unsolicited Y drift.
+ * The pointer's Y stays fixed while the hybrid policy waits to shove. */
+static void hybrid_no_vertical_drift(void) {
+   rrui_patch_box_t blocks[] = {
+      {20.,20.,20.,20.,true,false},
+      {45.,20.,20.,20.,false,false},
+      {70.,20.,20.,20.,false,false}
+   };
+   rrui_patch_group_policy_t p = {
+      .zoom=1.,.limit_x=500.,.limit_y=500.,.max_step_px=1000000.,
+      .obstacles=RRUI_PATCH_HYBRID,.push_threshold=100000.,
+      .hybrid_delay_us=500000,.jump_speed_px_s=1000000.
+   };
+   rrui_patch_group_t *g=rrui_patch_group_begin(blocks,3,0,20.,20.);
+   assert(g);
+   for(unsigned i=0;i<100;i++) {
+      assert(rrui_patch_group_motion(g,48.+i*.1,20.,false,
+                                    1000000+(int64_t)i*200000,&p));
+      double x,y;
+      assert(rrui_patch_group_position(g,0,&x,&y,NULL));
+      assert(y==20.);
+   }
+   rrui_patch_group_free(g);
+}
 static void magnetic_docking(void) {
    rrui_patch_box_t blocks[] = {
       {10, 20, 20, 20, true, false},
@@ -162,7 +186,7 @@ static void magnetic_docking(void) {
    rrui_patch_group_free(g);
 }
 int main(void) {
-   shove(); long_chain(); group(); jump(); pointer_locked_and_rack_grid(); bounded_workspace(); magnetic_docking();
+   shove(); long_chain(); group(); jump(); pointer_locked_and_rack_grid(); bounded_workspace(); magnetic_docking(); hybrid_no_vertical_drift();
    puts("PASS: shared patchbay grouped drag and transactional shove");
    return 0;
 }
