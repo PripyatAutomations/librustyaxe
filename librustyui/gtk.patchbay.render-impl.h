@@ -2794,10 +2794,15 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             common_tail=MAX(common_tail,graph_wire_common_suffix(&route,&other));
          }
          if(common_tail>12.) {
-            graph_wire_trim_suffix(&route,common_tail);
-            if(route.count>=2) {
+            /* Locate the true fan-in without deleting the visible upstream
+             * path. A previously painted cable may itself have had a stem
+             * elided; trimming both sides against the original route then
+             * leaves a floating terminal in otherwise empty canvas space. */
+            rrui_wire_route_t junction_probe=route;
+            graph_wire_trim_suffix(&junction_probe,common_tail);
+            if(junction_probe.count>=2) {
                fanin_junction=TRUE;
-               fanin_dot=route.p[route.count-1];
+               fanin_dot=junction_probe.p[junction_probe.count-1];
             }
          }
       }
@@ -2831,24 +2836,24 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
                live_shared = MAX(live_shared, prefix);
             }
          }
-         if (shared > .01) {
-            graph_wire_trim_prefix(&route, shared);
-            /* Draw a splice only at a genuine source-net branch, not at
-             * a coincidental crossing or two producers feeding a mixer.
-             * Do not create a dot on top of the source socket itself. */
-            if (shared > 10. && route.count >= 2) {
+         if (shared > 10.) {
+            /* Keep every cable continuous all the way to its source pin.
+             * Previous prefix suppression assumed that another full stem
+             * was still visible, which is not guaranteed once multiple
+             * fanouts, trunk proxies, and inactive routes share an aisle.
+             * The probe finds the physical divergence point without
+             * actually discarding the colored path segment. */
+            rrui_wire_route_t junction_probe=route;
+            graph_wire_trim_prefix(&junction_probe,shared);
+            if (junction_probe.count >= 2) {
+               junction=junction_probe.p[0];
                branch_junction=TRUE;
-               junction=route.p[0];
+               if (live_shared > .01 &&
+                   fabs(shared-live_shared) < .01) {
+                  mixed_splice=TRUE;
+                  splice=junction;
+               }
             }
-         }
-         if (route.count < 2) {
-            continue;
-         }
-         /* Only a real shared-source branch gets a splice, never an
-          * unrelated crossing or an entirely coincident route. */
-         if (live_shared > .01 && fabs(shared - live_shared) < .01) {
-            mixed_splice = TRUE;
-            splice = route.p[0];
          }
          graph_routed_path(cr,&route);
       } else {
