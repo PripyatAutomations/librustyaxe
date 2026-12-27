@@ -4,6 +4,46 @@
 #include <librustyui/gtk.patchbay.render-impl.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdbool.h>
+typedef struct {
+   const rr_gtk_graph_node_t *nodes;
+   const rr_gtk_graph_edge_t *edges;
+   unsigned count;
+   unsigned seen;
+   bool dangling;
+} route_capture_t;
+static void assert_full_wire(guint index,cairo_t *cr,gpointer user) {
+   route_capture_t *test=user;
+   cairo_path_t *path=cairo_copy_path_flat(cr);
+   if (!path || path->status != CAIRO_STATUS_SUCCESS || index>=test->count) {
+      test->dangling=true;
+      if(path)cairo_path_destroy(path);
+      return;
+   }
+   double start_x=0.,start_y=0.,end_x=0.,end_y=0.;
+   bool have_start=false;
+   for(int i=0;i<path->num_data;i+=path->data[i].header.length) {
+      const cairo_path_data_t *p=&path->data[i];
+      if(p->header.type!=CAIRO_PATH_MOVE_TO &&
+         p->header.type!=CAIRO_PATH_LINE_TO) continue;
+      if(!have_start) {
+         start_x=p[1].point.x;start_y=p[1].point.y;
+         have_start=true;
+      }
+      end_x=p[1].point.x;end_y=p[1].point.y;
+   }
+   const rr_gtk_graph_edge_t *edge=&test->edges[index];
+   const rr_gtk_graph_node_t *source=&test->nodes[edge->from];
+   const rr_gtk_graph_node_t *target=&test->nodes[edge->to];
+   const rr_gtk_graph_port_t *from=&source->ports[edge->from_port];
+   const rr_gtk_graph_port_t *to=&target->ports[edge->to_port];
+   if(!have_start ||
+      hypot(start_x-(source->x+from->x+6.),start_y-(source->y+from->y))>1. ||
+      hypot(end_x-(target->x+to->x-6.),end_y-(target->y+to->y))>1.)
+      test->dangling=true;
+   test->seen++;
+   cairo_path_destroy(path);
+}
 int main(void) {
    rr_gtk_graph_port_t outputs[] = {
       {.name="L OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
@@ -49,6 +89,37 @@ int main(void) {
    }
    if(graph_wire_common_suffix(&routes[0],&routes[1])>0.01)return 4;
    if(graph_wire_common_suffix(&routes[2],&routes[3])>0.01)return 5;
+   /* Regression: three destinations sharing one output must each draw a
+    * complete colored path. Trimming their common prefix produced isolated
+    * colored dots in the Local/Remote trunk -> speaker/meter layouts. */
+   rr_gtk_graph_port_t mono={
+      .name="OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,.output=TRUE,
+      .x=RR_GTK_GRAPH_NODE_W,.y=80.
+   };
+   rr_gtk_graph_port_t sink={
+      .name="IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,.x=0.,.y=80.
+   };
+   rr_gtk_graph_node_t fanout[]={
+      {.x=20.,.y=240.,.title="Trunk B",.ports=&mono,.port_count=1},
+      {.x=650.,.y=20.,.title="Meter",.ports=&sink,.port_count=1},
+      {.x=650.,.y=240.,.title="Speaker",.ports=&sink,.port_count=1},
+      {.x=650.,.y=500.,.title="AF Waterfall",.ports=&sink,.port_count=1}
+   };
+   rr_gtk_graph_edge_t branches[]={
+      {.from=0,.to=1,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0},
+      {.from=0,.to=2,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0},
+      {.from=0,.to=3,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0}
+   };
+   route_capture_t capture={.nodes=fanout,.edges=branches,.count=3};
+   cairo_surface_t *surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,1200,900);
+   cairo_t *cr=cairo_create(surface);
+   rr_gtk_graph_draw_cables_observe(cr,fanout,4,branches,3,assert_full_wire,&capture);
+   cairo_destroy(cr);
+   cairo_surface_destroy(surface);
+   if(capture.seen!=3 || capture.dangling)return 6;
    puts("PASS: distinct L/R live and missing mixer fan-in corridors");
    return 0;
 }
