@@ -302,10 +302,59 @@ void rrui_gtk_patch_editor_marquee_update(rrui_gtk_patch_editor_t *e) {
    }
 }
 
+/* Schematic documentation layout is independent of the executing graph.
+ * Arrow-key nudges use the same move_group/layout transaction as mouse drag,
+ * so connected routes redraw with the moved symbols and undo works. */
+static gboolean rrui_gtk_patch_editor_nudge(rrui_gtk_patch_editor_t *e,
+                                            GdkEventKey *event) {
+   if(e->kind!=RRUI_VIEW_SCHEMATIC || e->group || e->drag.action!=RRUI_PATCH_IDLE)
+      return FALSE;
+   if(event->state & (GDK_CONTROL_MASK|GDK_MOD1_MASK|GDK_SUPER_MASK))
+      return FALSE;
+   double dx=0.,dy=0.;
+   const double step=(e->view.snap && e->view.grid>0.)?e->view.grid:5.;
+   switch(event->keyval) {
+      case GDK_KEY_Left: dx=-step;break;
+      case GDK_KEY_Right:dx=step;break;
+      case GDK_KEY_Up:   dy=-step;break;
+      case GDK_KEY_Down: dy=step;break;
+      default:return FALSE;
+   }
+   if(!e->backend.nodes || (!e->backend.move_group && !e->backend.move))
+      return FALSE;
+   const rrui_patch_block_t *nodes=NULL;
+   size_t count=e->backend.nodes(e->user,&nodes), selected=0;
+   if(!nodes || count>4096)return FALSE;
+   for(size_t i=0;i<count;i++)
+      if(nodes[i].id && rrui_patch_selection_has(&e->selection,nodes[i].id))
+         selected++;
+   if(!selected)return FALSE;
+   rrui_patch_block_t *changed=g_new(rrui_patch_block_t,selected);
+   size_t n=0;
+   for(size_t i=0;i<count;i++) {
+      if(!nodes[i].id || !rrui_patch_selection_has(&e->selection,nodes[i].id))
+         continue;
+      changed[n]=nodes[i];
+      changed[n].x+=dx;
+      changed[n].y+=dy;
+      n++;
+   }
+   if(e->backend.layout_begin)e->backend.layout_begin(e->user);
+   gboolean moved=e->backend.move_group?
+      e->backend.move_group(changed,n,e->user):
+      (n==1 && e->backend.move(changed[0].id,changed[0].x,
+                               changed[0].y,e->user));
+   if(e->backend.layout_end)e->backend.layout_end(moved,e->user);
+   g_free(changed);
+   if(moved)rrui_gtk_patch_editor_redraw(e);
+   return moved;
+}
+
 gboolean rrui_gtk_patch_editor_key(GtkWidget *canvas,
                                                   GdkEventKey *event,gpointer data) {
    (void)canvas;
    rrui_gtk_patch_editor_t *e=data;
+   if(rrui_gtk_patch_editor_nudge(e,event))return TRUE;
    switch(rrui_gtk_patch_key_action(event)) {
       case RRUI_GTK_PATCH_KEY_CANCEL:
          e->marquee_active=FALSE;
