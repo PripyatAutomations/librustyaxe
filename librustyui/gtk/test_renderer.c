@@ -227,6 +227,40 @@ int main(void) {
        fabs(unchanged.p[1].x - aisles[0].p[1].x) > .01) {
       return 20;
    }
+   /* Different destination columns can still share a long cable aisle.
+    * Their midpoints differ by >38px, so comparing centers alone misses
+    * the collision until a block is nudged sideways. */
+   rr_gtk_graph_node_t offset_columns[] = {
+      {.x=0., .y=0., .title="local.playback",
+       .ports=outputs, .port_count=G_N_ELEMENTS(outputs)},
+      {.x=80., .y=220., .title="local.ui.sounds",
+       .ports=outputs, .port_count=G_N_ELEMENTS(outputs)},
+      {.x=550., .y=180., .title="local.mix.rx.lq",
+       .ports=inputs, .port_count=G_N_ELEMENTS(inputs)},
+      {.x=650., .y=0., .title="local.ui.sounds.hq",
+       .ports=inputs, .port_count=G_N_ELEMENTS(inputs)}
+   };
+   rr_gtk_graph_edge_t offset_links[] = {
+      {.from=0, .to=2, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=0, .to_port=0},
+      {.from=1, .to=3, .kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE, .from_port=0, .to_port=0}
+   };
+   double offset_mid=0.;
+   if (!graph_wire_forward_audio_midpoint(offset_columns,
+           G_N_ELEMENTS(offset_columns), &offset_links[0],
+           &offset_mid, NULL, NULL) ||
+       graph_wire_bundle_shift(offset_columns, G_N_ELEMENTS(offset_columns),
+           offset_links, G_N_ELEMENTS(offset_links), 0, offset_mid) < 20.) {
+      return 39;
+   }
+   /* Moving either source a small horizontal amount must not collapse the
+    * independent routes into one visually connected cable. */
+   offset_columns[1].x += 3.;
+   if (graph_wire_bundle_shift(offset_columns, G_N_ELEMENTS(offset_columns),
+           offset_links, G_N_ELEMENTS(offset_links), 0, offset_mid) < 20.) {
+      return 40;
+   }
    /* One mono output feeding both ears is one source socket. The
     * two destination edges must share their initial cable stem. */
    rr_gtk_graph_port_t mono_out = {
