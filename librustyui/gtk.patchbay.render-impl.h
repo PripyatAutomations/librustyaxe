@@ -2076,9 +2076,11 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
     * they must not look like one merged net. Widen both approach lanes
     * so an inactive/red route cannot hide under another producer. */
    *offset = ((double)rank - ((double)total - 1.) * .5) * 24.;
-   /* Keep the last convergence near the destination socket, with
-    * separate vertical stubs for each independently owned producer. */
-   *x_offset = (double)rank * 15.;
+   /* The input is one electrical/PCM destination net: distinct
+    * producers branch into ONE explicit splice, not independent final
+    * stubs drawn over each other. Leave a short common terminal lead.
+    * L and R have separate target sockets and never share this splice. */
+   *x_offset = 34.;
    return TRUE;
 }
 /* Compare the actual output socket, not a legacy channel hint.
@@ -2329,18 +2331,19 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    if (!route.count && !rrui_wire_curve_clear(x0,y0,x1,y1,graph_wire_sag,boxes,intervening))
       route=rrui_wire_route(RRUI_WIRE_ROUTED,x0,y0,x1,y1,sd,td,bottom,route_lane);
    if (route.count) {
-      /* Multiple producers can feed one input socket. Keep their paths
-       * separate right up to the destination by giving each a short,
-       * vertically distinct final approach instead of overlapping
-       * collinear horizontal runs. */
+      /* Multiple producers of one input socket join at a deliberate
+       * splice just before the input. Independent upstream lanes remain
+       * separate, and all members share only the final short terminal
+       * segment. This removes accidental coincident approaches. */
       if (fanin_approach) {
          const double gap = x1 - x0;
          const double mid = x0 + CLAMP(gap * .5 + route_lane, 24., gap - 24.);
-         const double arrival_x = x1 - arrival_x_offset;
+         const double junction_x = x1 - arrival_x_offset;
          rrui_wire_route_t approach = {
             .p = {{x0,y0}, {mid,y0}, {mid,y1 + arrival_offset},
-                  {arrival_x,y1 + arrival_offset}, {arrival_x,y1}, {x1,y1}},
-            .count = arrival_x_offset > .01 ? 6 : 5
+                  {junction_x,y1 + arrival_offset},
+                  {junction_x,y1}, {x1,y1}},
+            .count = 6
          };
          if (rrui_wire_route_clear(&approach, boxes, used)) {
             route = approach;
