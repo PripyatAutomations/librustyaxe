@@ -96,6 +96,18 @@ int main(void) {
    cairo_surface_destroy(wrap_surface);
    /* Plug-in ports use the same rules as built-in block ports.
     * Generic controls cannot silently drive PTT or convert numeric data. */
+   /* Multiway Output Switch is not an ordinary demux: its numbered output
+    * sockets are separate stable child nodes, so its parent must not
+    * accidentally paint a generic output over the face selector. */
+   guint switch_ports_count=0;
+   const rr_gtk_graph_port_t *switch_ports=
+      rr_gtk_graph_utility_ports('Z',&switch_ports_count);
+   if(switch_ports_count!=2 || !switch_ports ||
+      g_strcmp0(switch_ports[0].name,"IN") ||
+      g_strcmp0(switch_ports[1].name,"SELECT") ||
+      switch_ports[0].output || switch_ports[1].output ||
+      switch_ports[0].y<100. || switch_ports[1].y-switch_ports[0].y<32.)
+      return 39;
    rr_gtk_graph_port_t number_out = {.name="VALUE", .signal=RR_GTK_GRAPH_SIGNAL_NUMBER, .output=TRUE};
    rr_gtk_graph_port_t number_in = {.name="REDUCE dB", .signal=RR_GTK_GRAPH_SIGNAL_NUMBER};
    rr_gtk_graph_port_t bool_in = {.name="ENABLE", .signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN};
