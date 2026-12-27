@@ -2266,6 +2266,12 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
     * fanout, not a nest of large dashed cubic curves over live cables.
     * Respect explicit Curved user preference; AUTO alone is simplified. */
    if (inactive && style == RRUI_WIRE_AUTO) style = RRUI_WIRE_ROUTED;
+   /* AUTO may otherwise choose two independent cubic splines, which
+    * cannot form an unambiguous branch or distinct mixer-input aisles.
+    * Force orthogonal topology only where an actual fanout/fanin exists;
+    * explicit Curved preference remains untouched. */
+   if (style == RRUI_WIRE_AUTO && (source_fanout || fanin_approach))
+      style = RRUI_WIRE_ROUTED;
    if (style == RRUI_WIRE_CURVED) return empty;
    /* Adjacent, facing sockets with a clear horizontal corridor need no
     * maze, heap allocation or cache-key construction. Their normal cubic
