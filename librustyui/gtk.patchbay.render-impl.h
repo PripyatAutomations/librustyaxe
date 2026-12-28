@@ -782,6 +782,10 @@ void rr_gtk_graph_draw_pin_suggestions(cairo_t *cr,
    } ghosts[GHOST_LIMIT] = {{0}};
    guint ghost_count = 0;
    cairo_save(cr);
+   /* Cairo save/restore does not preserve or reset the current path.
+    * The preceding face painter may leave a text baseline current point;
+    * cairo_arc would join it to the first suggested pin by a straight line. */
+   cairo_new_path(cr);
    for (guint i = 0; i < node_count; i++) {
       const rr_gtk_graph_node_t *node = &nodes[i];
       if (i == origin_index || node->hidden || !isfinite(node->x) ||
@@ -810,10 +814,12 @@ void rr_gtk_graph_draw_pin_suggestions(cairo_t *cr,
             cairo_set_dash(cr, NULL, 0, 0.);
             cairo_set_source_rgba(cr, .66, .89, 1., .34);
             cairo_set_line_width(cr, 6.);
+            cairo_new_sub_path(cr);
             cairo_arc(cr, x, y, 11.5, 0., 2. * G_PI);
             cairo_stroke(cr);
             cairo_set_source_rgba(cr, .87, .96, 1., .90);
             cairo_set_line_width(cr, 1.8);
+            cairo_new_sub_path(cr);
             cairo_arc(cr, x, y, 11.5, 0., 2. * G_PI);
             cairo_stroke(cr);
          }
@@ -855,6 +861,7 @@ void rr_gtk_graph_draw_pin_suggestions(cairo_t *cr,
          /* Distinct from solid real cables: low-alpha dotted curve, no
           * endpoint arrowhead or network/activity status implication. */
          cairo_set_source_rgba(cr, .75, .88, 1., .31);
+         cairo_new_path(cr);
          cairo_move_to(cr, ax, ay);
          cairo_curve_to(cr, ax + (origin_output ? bend : -bend), ay,
                         bx + (origin_output ? -bend : bend), by, bx, by);
@@ -864,10 +871,12 @@ void rr_gtk_graph_draw_pin_suggestions(cairo_t *cr,
       for (guint i = 0; i < ghost_count; i++) {
          cairo_set_source_rgba(cr, .83, .94, 1., .65);
          cairo_set_line_width(cr, 1.4);
+         cairo_new_sub_path(cr);
          cairo_arc(cr, ghosts[i].x, ghosts[i].y, 5., 0., 2. * G_PI);
          cairo_stroke(cr);
       }
    }
+   cairo_new_path(cr);
    cairo_restore(cr);
 }
 const rr_gtk_graph_port_t *rr_gtk_graph_find_port(const rr_gtk_graph_port_t *ports, guint count, gboolean output, rr_gtk_graph_signal_t signal,
