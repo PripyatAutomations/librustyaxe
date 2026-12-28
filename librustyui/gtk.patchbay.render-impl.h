@@ -2126,7 +2126,8 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
           !graph_same_pcm_socket(nodes,e,other,FALSE)) {
          continue;
       }
-      if (j != index && graph_same_pcm_pair(nodes,count,e,other)) continue;
+      if (j != index && other->pending==e->pending &&
+          graph_same_pcm_pair(nodes,count,e,other)) continue;
       /* An offline remembered wire and a live wire still compete for
        * the same L/R input corridor. Rank them together so neither
        * overlays the other in the final approach to the socket. */
@@ -2261,7 +2262,8 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
           nodes[other->from].hidden || nodes[other->to].hidden) continue;
       const gboolean source_match = graph_edge_same_source_socket(nodes, e, other);
       const gboolean target_match = graph_edge_same_destination_socket(nodes,e,other);
-      if (j!=index && graph_same_pcm_pair(nodes,count,e,other)) continue;
+      if (j!=index && other->pending==e->pending &&
+          graph_same_pcm_pair(nodes,count,e,other)) continue;
       /* Distinct pins on the same pair of blocks still share a corridor;
         * reserve stable separate routes rather than overlapping stems. */
        /* Two destination ears fed by the same mono source socket are
@@ -2450,7 +2452,12 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
        * segment. This removes accidental coincident approaches. */
       if (fanin_approach) {
          const double gap = x1 - x0;
-         const double mid = x0 + CLAMP(gap * .5 + route_lane, 24., gap - 24.);
+         /* Fanout and fanin can coexist (e.g. a mono filter feeding
+          * both ears of a mixer). Give both branches the same source
+          * lead even when each destination has other producers. */
+         const double mid = source_fanout
+            ? x0 + MIN(42., gap * .32)
+            : x0 + CLAMP(gap * .5 + route_lane, 24., gap - 24.);
          const double junction_x = x1 - arrival_x_offset;
          rrui_wire_route_t approach = {
             .p = {{x0,y0}, {mid,y0}, {mid,y1 + arrival_offset},
@@ -2963,8 +2970,10 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             if (j<i) first=FALSE;
          }
          if (matching) {
-            if (!first) route.count--;
-            else {
+            /* Preserve complete paths for picking and highlighting.
+             * A shared terminal lead is coincident geometry, not an
+             * excuse to discard a branch's endpoint. */
+            if (first) {
                input_splice=TRUE;
                input_junction=junction;
             }
