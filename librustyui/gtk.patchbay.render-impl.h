@@ -1683,7 +1683,7 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
       cairo_restore(cr);
 
       if (n->shape != RR_GTK_GRAPH_SHAPE_RECT) {
-         for (guint p = 0; n->ports && p < n->port_count && p < 64; ++p) {
+         for (guint p = 0; n->ports && p < n->port_count && p < 256; ++p) {
             const rr_gtk_graph_port_t *port = &n->ports[p];
             if (port->x < 0 || port->x > RR_GTK_GRAPH_NODE_W || port->y < 0 || port->y > RR_GTK_GRAPH_NODE_H) {
                continue;
@@ -1971,7 +1971,7 @@ static void graph_wrapped_node_captions(cairo_t *cr,
        ((node->ports && node->port_count) || node->pcm_stats)) {
       const double footer_end = height - (node->pcm_stats ? 52. : 8.);
       double occupied = node->ports && node->port_count ? 0. : 142.;
-      for (guint i = 0; node->ports && i < node->port_count && i < 64; i++) {
+      for (guint i = 0; node->ports && i < node->port_count && i < 256; i++) {
          const double y = node->ports[i].y;
          if (isfinite(y) && y > 0. && y < 2048.) {
             occupied = MAX(occupied, y + 23.);
@@ -3278,7 +3278,7 @@ static void graph_redraw_sockets(cairo_t *cr, const rr_gtk_graph_node_t *nodes, 
          continue;
       }
       if (n->ports && n->port_count) {
-         for (guint j = 0; j < n->port_count && j < 64; j++) {
+         for (guint j = 0; j < n->port_count && j < 256; j++) {
             const rr_gtk_graph_port_t *p = &n->ports[j];
             if (p->x < 0 || p->x > RR_GTK_GRAPH_NODE_W || p->y < 0 || p->y > rr_gtk_graph_node_height(n)) {
                continue;
@@ -3607,7 +3607,7 @@ static double graph_node_detail_baseline(const rr_gtk_graph_node_t *node,
    }
    double first_top = G_MAXDOUBLE;
    double last_bottom = 0.;
-   for (guint i = 0; i < node->port_count && i < 64; i++) {
+   for (guint i = 0; i < node->port_count && i < 256; i++) {
       const rr_gtk_graph_port_t *port = &node->ports[i];
       if (!port->name || !isfinite(port->y) || port->y < 0. ||
           port->y > node_height) {
@@ -4016,7 +4016,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                /* Place detail in an unoccupied header/footer lane derived from
                 * actual socket geometry, never over a colored faceplate. */
                gboolean has_mute = FALSE;
-               for (guint p = 0; n->ports && p < n->port_count && p < 64; p++) {
+               for (guint p = 0; n->ports && p < n->port_count && p < 256; p++) {
                   const rr_gtk_graph_port_t *port = &n->ports[p];
                   if (!port->output && port->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
                       port->name && !g_ascii_strcasecmp(port->name, "MUTE")) {
@@ -4121,7 +4121,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             /* Rectangular DSP/PCM blocks also own explicit named ports.
              * Never replace those with fabricated default mono sockets. */
             gboolean has_typed_ptt_input = FALSE;
-            for (guint p = 0; n->ports && p < n->port_count && p < 64; ++p) {
+            for (guint p = 0; n->ports && p < n->port_count && p < 256; ++p) {
                const rr_gtk_graph_port_t *port = &n->ports[p];
                if (port->x < 0 || port->x > RR_GTK_GRAPH_NODE_W || port->y < 0 || port->y > node_h) {
                   continue;
