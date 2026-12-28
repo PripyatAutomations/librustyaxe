@@ -2201,8 +2201,18 @@ static gboolean graph_edge_same_destination_socket(
       const rr_gtk_graph_edge_t *a, const rr_gtk_graph_edge_t *b) {
    if (!a || !b || a->to != b->to || a->kind != b->kind)
       return FALSE;
-   if (a->kind==RR_GTK_GRAPH_NORMAL)
-      return graph_same_pcm_socket(nodes,a,b,FALSE);
+   /* NORMAL includes IQ/REAL and other exact typed edges too.
+    * Share terminal corridors only for actual PCM destination sockets. */
+   if (a->kind==RR_GTK_GRAPH_NORMAL) {
+      const rr_gtk_graph_port_t *ap=graph_pcm_port(&nodes[a->to],a,FALSE);
+      const rr_gtk_graph_port_t *bp=graph_pcm_port(&nodes[b->to],b,FALSE);
+      const gboolean a_pcm=!(a->exact_ports || a->exact_to) ||
+         (ap && ap->signal==RR_GTK_GRAPH_SIGNAL_AUDIO);
+      const gboolean b_pcm=!(b->exact_ports || b->exact_to) ||
+         (bp && bp->signal==RR_GTK_GRAPH_SIGNAL_AUDIO);
+      if (a_pcm && b_pcm)
+         return graph_same_pcm_socket(nodes,a,b,FALSE);
+   }
    const gboolean a_exact = a->exact_ports || a->exact_to;
    const gboolean b_exact = b->exact_ports || b->exact_to;
    if (a_exact != b_exact) return FALSE;
