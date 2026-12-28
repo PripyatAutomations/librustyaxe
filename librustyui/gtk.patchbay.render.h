@@ -322,7 +322,7 @@ static inline double rrui_gtk_rack_snap_y(double y, double origin) {
 static inline double rr_gtk_graph_status_panel_y(const rr_gtk_graph_node_t *node) {
    double y = 132.;
    if (node && node->ports) {
-      for (guint i = 0; i < node->port_count && i < 64; i++) {
+      for (guint i = 0; i < node->port_count && i < 256; i++) {
          const rr_gtk_graph_port_t *port = &node->ports[i];
          if ((port->disabled && !port->allow_inactive_patch) ||
              !isfinite(port->y) || port->y < 0. || port->y > 2048.)
@@ -339,7 +339,7 @@ static inline double rr_gtk_graph_caption_header_end(const rr_gtk_graph_node_t *
    double end = 67.;
    if (node && node->ports && node->port_count) {
       end = 76.;
-      for (guint i = 0; i < node->port_count && i < 64; i++) {
+      for (guint i = 0; i < node->port_count && i < 256; i++) {
          const rr_gtk_graph_port_t *p = &node->ports[i];
          if (isfinite(p->y) && p->y >= 0. && p->y < 2048.) {
             end = MIN(end, p->y - (p->gain_slider ? 17. : 9.5) - 3.);
@@ -398,7 +398,7 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
     * remain 168px high. Drawing, picking and wire endpoints share this. */
    gboolean mute_input = FALSE;
    double lowest_input = 0., lowest_port = 0.;
-   for (guint i = 0; node && node->ports && i < node->port_count && i < 64; i++) {
+   for (guint i = 0; node && node->ports && i < node->port_count && i < 256; i++) {
       const rr_gtk_graph_port_t *port = &node->ports[i];
       const double y = port->y;
       if (y > 0. && y < 2048. && y + 23. > height)
