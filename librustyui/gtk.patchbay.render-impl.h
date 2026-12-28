@@ -2071,6 +2071,42 @@ static gboolean graph_edge_pcm(const rr_gtk_graph_node_t *nodes,
    }
    return TRUE;
 }
+/* Compare actual PCM sockets rather than legacy L/R channel hints.
+ * In particular, the fallback R->mono descriptor is not a second pin. */
+static const rr_gtk_graph_port_t *graph_pcm_port(
+      const rr_gtk_graph_node_t *n, const rr_gtk_graph_edge_t *e,
+      gboolean output) {
+   const gboolean exact=e->exact_ports || (output ? e->exact_from : e->exact_to);
+   const guint pos=output ? e->from_port : e->to_port;
+   if (exact)
+      return n->ports && pos<n->port_count ? &n->ports[pos] : NULL;
+   const rr_gtk_graph_port_t *p=rr_gtk_graph_find_port(n->ports,n->port_count,
+      output,RR_GTK_GRAPH_SIGNAL_AUDIO,
+      (output ? e->src_pin : e->dst_pin)==RR_GTK_GRAPH_PIN_RIGHT);
+   return p ? p : rr_gtk_graph_find_port(n->ports,n->port_count,
+      output,RR_GTK_GRAPH_SIGNAL_AUDIO,0);
+}
+static gboolean graph_same_pcm_socket(const rr_gtk_graph_node_t *nodes,
+      const rr_gtk_graph_edge_t *a, const rr_gtk_graph_edge_t *b,
+      gboolean output) {
+   if ((output ? a->from : a->to)!=(output ? b->from : b->to))
+      return FALSE;
+   const rr_gtk_graph_node_t *n=&nodes[output ? a->from : a->to];
+   const rr_gtk_graph_port_t *ap=graph_pcm_port(n,a,output);
+   const rr_gtk_graph_port_t *bp=graph_pcm_port(n,b,output);
+   if (ap || bp) return ap && ap==bp;
+   if (a->exact_ports || b->exact_ports ||
+       (output ? a->exact_from || b->exact_from : a->exact_to || b->exact_to))
+      return FALSE;
+   return !n->stereo_pins ||
+      (output ? a->src_pin==b->src_pin : a->dst_pin==b->dst_pin);
+}
+static gboolean graph_same_pcm_pair(const rr_gtk_graph_node_t *nodes,
+      guint count, const rr_gtk_graph_edge_t *a, const rr_gtk_graph_edge_t *b) {
+   return graph_edge_pcm(nodes,count,a) && graph_edge_pcm(nodes,count,b) &&
+      graph_same_pcm_socket(nodes,a,b,TRUE) &&
+      graph_same_pcm_socket(nodes,a,b,FALSE);
+}
 /* Assign stable, distinct arrival lanes to separate producers feeding
  * the same input socket. Sorting by source geometry keeps the lanes stable
  * when the graph snapshot changes edge enumeration order. */
@@ -2080,7 +2116,6 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
    if (!nodes || !edges || index >= edge_count || !offset || !x_offset) return FALSE;
    const rr_gtk_graph_edge_t *e = &edges[index];
    if (!graph_edge_pcm(nodes,count,e)) return FALSE;
-   const gboolean exact = e->exact_ports || e->exact_to;
    unsigned rank = 0, total = 0;
    for (guint j = 0; j < edge_count; j++) {
       const rr_gtk_graph_edge_t *other = &edges[j];
@@ -2088,12 +2123,10 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
           other->to != e->to || !graph_edge_pcm(nodes,count,other) ||
           nodes[other->from].hidden ||
           nodes[other->to].hidden ||
-          (other->exact_ports || other->exact_to) != exact) {
+          !graph_same_pcm_socket(nodes,e,other,FALSE)) {
          continue;
       }
-      const unsigned other_port = exact ? other->to_port : other->dst_pin;
-      const unsigned this_port = exact ? e->to_port : e->dst_pin;
-      if (other_port != this_port) continue;
+      if (j != index && graph_same_pcm_pair(nodes,count,e,other)) continue;
       /* An offline remembered wire and a live wire still compete for
        * the same L/R input corridor. Rank them together so neither
        * overlays the other in the final approach to the socket. */
@@ -2134,6 +2167,12 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
 static gboolean graph_edge_same_source_socket(const rr_gtk_graph_node_t *nodes,
       const rr_gtk_graph_edge_t *a, const rr_gtk_graph_edge_t *b) {
    if (!nodes || !a || !b || a->from != b->from) return FALSE;
+   if (a->kind==RR_GTK_GRAPH_NORMAL && b->kind==RR_GTK_GRAPH_NORMAL &&
+       (!(a->exact_ports || a->exact_from) || (graph_pcm_port(&nodes[a->from],a,TRUE) &&
+        graph_pcm_port(&nodes[a->from],a,TRUE)->signal==RR_GTK_GRAPH_SIGNAL_AUDIO)) &&
+       (!(b->exact_ports || b->exact_from) || (graph_pcm_port(&nodes[b->from],b,TRUE) &&
+        graph_pcm_port(&nodes[b->from],b,TRUE)->signal==RR_GTK_GRAPH_SIGNAL_AUDIO)))
+      return graph_same_pcm_socket(nodes,a,b,TRUE);
    const gboolean a_exact = a->exact_ports || a->exact_from;
    const gboolean b_exact = b->exact_ports || b->exact_from;
    if (a_exact != b_exact) return FALSE;
@@ -2157,9 +2196,12 @@ static gboolean graph_edge_same_source_socket(const rr_gtk_graph_node_t *nodes,
  * destination trunk. A coincident crossing or adjacent L/R input
  * is never a splice. */
 static gboolean graph_edge_same_destination_socket(
+      const rr_gtk_graph_node_t *nodes,
       const rr_gtk_graph_edge_t *a, const rr_gtk_graph_edge_t *b) {
    if (!a || !b || a->to != b->to || a->kind != b->kind)
       return FALSE;
+   if (a->kind==RR_GTK_GRAPH_NORMAL)
+      return graph_same_pcm_socket(nodes,a,b,FALSE);
    const gboolean a_exact = a->exact_ports || a->exact_to;
    const gboolean b_exact = b->exact_ports || b->exact_to;
    if (a_exact != b_exact) return FALSE;
@@ -2201,6 +2243,16 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
     * Stable geometric ordering prevents cables jumping lanes when the
     * snapshot enumerates links in a different order. */
    const gboolean inactive = e->pending || a->stale || a->failed || b->stale || b->failed;
+   /* Reuse the first path for multiple legacy channel records resolving
+    * to the same physical sockets and state. Retain every graph record
+    * for the observer and disconnect operation. */
+   for (guint j=0;j<index;j++) {
+      const rr_gtk_graph_edge_t *o=&edges[j];
+      if (o->trunk_pair || !graph_same_pcm_pair(nodes,count,e,o)) continue;
+      const gboolean dormant=o->pending || a->stale || a->failed || b->stale || b->failed;
+      if (dormant==inactive)
+         return rr_gtk_graph_wire_route(nodes,count,edges,edge_count,j);
+   }
    unsigned lane = 0, live = 0, pair_count = 0, source_fanout = 0;
    for (guint j=0; j<edge_count; j++) {
       const rr_gtk_graph_edge_t *other=&edges[j];
@@ -2208,10 +2260,8 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
           other->from >= count || other->to >= count ||
           nodes[other->from].hidden || nodes[other->to].hidden) continue;
       const gboolean source_match = graph_edge_same_source_socket(nodes, e, other);
-      const gboolean target_match = other->to == e->to &&
-         (other->exact_ports || other->exact_to) == (e->exact_ports || e->exact_to) &&
-         ((e->exact_ports || e->exact_to) ?
-           other->to_port == e->to_port : other->dst_pin == e->dst_pin);
+      const gboolean target_match = graph_edge_same_destination_socket(nodes,e,other);
+      if (j!=index && graph_same_pcm_pair(nodes,count,e,other)) continue;
       /* Distinct pins on the same pair of blocks still share a corridor;
         * reserve stable separate routes rather than overlapping stems. */
        /* Two destination ears fed by the same mono source socket are
@@ -2299,7 +2349,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
             o->from!=e->from || o->to!=e->to)continue;
          const gboolean a_exact=e->exact_ports || e->exact_from;
          const gboolean o_exact=o->exact_ports || o->exact_from;
-         if(a_exact!=o_exact)continue;
+         if(a_exact!=o_exact || graph_edge_same_source_socket(nodes,e,o))continue;
          guint own=a_exact?e->from_port:e->src_pin;
          guint peer=o_exact?o->from_port:o->src_pin;
          if(own==peer)continue;
@@ -2378,6 +2428,10 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    graph_route_cache_append(key_bytes,&intervening,sizeof(intervening));
    graph_route_cache_append(key_bytes,&arrival_offset,sizeof(arrival_offset));
    graph_route_cache_append(key_bytes,&arrival_x_offset,sizeof(arrival_x_offset));
+   graph_route_cache_append(key_bytes,&source_fanout,sizeof(source_fanout));
+   graph_route_cache_append(key_bytes,&fanin_approach,sizeof(fanin_approach));
+   graph_route_cache_append(key_bytes,&socket_siblings,sizeof(socket_siblings));
+   graph_route_cache_append(key_bytes,&socket_rank,sizeof(socket_rank));
    GBytes *key=g_byte_array_free_to_bytes(key_bytes);
    g_bytes_unref(geometry);
    rrui_wire_route_t cached;
@@ -2569,15 +2623,20 @@ static gboolean graph_audio_source_right(const rr_gtk_graph_edge_t *edge,
          return TRUE;
       }
       if (!strcmp(n, "MONO OUT") || !strcmp(n, "MONO") ||
-          !strcmp(n, "AUDIO") || !strcmp(n, "AUDIO OUT")) {
+          !strcmp(n, "AUDIO") || !strcmp(n, "AUDIO OUT") ||
+          !strcmp(n, "L") || !strcmp(n, "L OUT") ||
+          !strcmp(n, "OUT L") || !strcmp(n, "LEFT") ||
+          !strcmp(n, "LEFT OUT") || !strcmp(n, "OUT_LEFT") ||
+          !strcmp(n, "OUT_L") || !strcmp(n, "L_OUT")) {
          return FALSE;
       }
    }
    return edge->src_pin == RR_GTK_GRAPH_PIN_RIGHT;
 }
 static void graph_audio_wire_color(cairo_t *cr, const rr_gtk_graph_edge_t *edge,
+                                    const rr_gtk_graph_node_t *node,
                                     const rr_gtk_graph_port_t *source) {
-   if (graph_audio_source_right(edge, source)) {
+   if ((source || node->stereo_pins) && graph_audio_source_right(edge, source)) {
       cairo_set_source_rgb(cr, .73, .48, 1.);
    } else {
       cairo_set_source_rgb(cr, .34, .78, .93);
@@ -2685,7 +2744,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          const double dash[] = {6, 5};
          cairo_set_dash(cr, dash, 2, 0);
       } else {
-         graph_audio_wire_color(cr, e, NULL);
+         graph_audio_wire_color(cr, e, a, NULL);
          cairo_set_dash(cr, NULL, 0, 0);
       }
       rr_gtk_graph_signal_t signal = number ? RR_GTK_GRAPH_SIGNAL_NUMBER : (control || cos) ? RR_GTK_GRAPH_SIGNAL_BOOLEAN : RR_GTK_GRAPH_SIGNAL_AUDIO;
@@ -2736,7 +2795,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
           * independent of the legacy edge category. */
          switch (typed->signal) {
             case RR_GTK_GRAPH_SIGNAL_AUDIO:
-               graph_audio_wire_color(cr, e, ap);
+               graph_audio_wire_color(cr, e, a, ap);
                break;
             case RR_GTK_GRAPH_SIGNAL_NUMBER:
                cairo_set_source_rgb(cr, .29, .84, .46);
@@ -2790,7 +2849,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       }
       if (!number && !control && !cos && !bypass &&
           (!ap || ap->signal == RR_GTK_GRAPH_SIGNAL_AUDIO)) {
-         graph_audio_wire_color(cr, e, ap);
+         graph_audio_wire_color(cr, e, a, ap);
       }
       /* Remember the signal color for a live-to-inactive splice marker. */
       double splice_r = .85, splice_g = .85, splice_b = .85, splice_a = 1.;
@@ -2849,9 +2908,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
                o->to!=e->to || o->from>=n_nodes || nodes[o->from].hidden ||
                (graph_highlight_edge_mask && !graph_highlight_edge_mask[j]))
                continue;
-            if((o->exact_ports||o->exact_to)!=(e->exact_ports||e->exact_to) ||
-               ((e->exact_ports||e->exact_to) ?
-                  o->to_port!=e->to_port : o->dst_pin!=e->dst_pin))
+            if(!graph_edge_same_destination_socket(nodes,e,o))
                continue;
             if(o->pending || nodes[o->from].stale || nodes[o->from].failed ||
                nodes[o->to].stale || nodes[o->to].failed)
@@ -2887,7 +2944,8 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
                 o->to>=n_nodes || nodes[o->from].hidden ||
                 nodes[o->to].hidden ||
                 !graph_edge_pcm(nodes,n_nodes,o) ||
-                !graph_edge_same_destination_socket(e,o))
+                !graph_edge_same_destination_socket(nodes,e,o) ||
+                graph_same_pcm_pair(nodes,n_nodes,e,o))
                continue;
             const gboolean other_inactive=o->pending ||
                 nodes[o->from].stale || nodes[o->from].failed ||
@@ -2925,7 +2983,8 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
                 (graph_highlight_edge_mask && !graph_highlight_edge_mask[j])) {
                continue;
             }
-            if (!graph_edge_same_source_socket(nodes, e, o) ||
+            if (graph_same_pcm_pair(nodes,n_nodes,e,o) ||
+                !graph_edge_same_source_socket(nodes, e, o) ||
                 (!(e->exact_ports || e->exact_from) && number &&
                  e->control_pin != o->control_pin)) {
                continue;
@@ -3154,11 +3213,11 @@ static void graph_draw_wire_markers(cairo_t *cr, const rr_gtk_graph_node_t *node
       } else if (bypass) {
          cairo_set_source_rgb(cr, .96, .65, .27);
       } else {
-         graph_audio_wire_color(cr, e, ap);
+         graph_audio_wire_color(cr, e, a, ap);
       }
       if ((e->exact_ports || e->exact_from) && ap) {
          if (ap->signal == RR_GTK_GRAPH_SIGNAL_AUDIO) {
-            graph_audio_wire_color(cr, e, ap);
+            graph_audio_wire_color(cr, e, a, ap);
          } else if (ap->signal == RR_GTK_GRAPH_SIGNAL_NUMBER) {
             cairo_set_source_rgb(cr, .29, .84, .46);
          } else if (ap->signal == RR_GTK_GRAPH_SIGNAL_IQ) {
