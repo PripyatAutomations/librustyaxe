@@ -21,11 +21,37 @@
 /* Pango resolves the ordered family list against the installed fonts. No
  * hard dependency on an application-bundled font or a particular OS. */
 #define GRAPH_UI_FAMILY "Inter, Noto Sans, Sans"
-/* PCM telemetry is numeric ASCII. Request the platform's guaranteed
- * generic monospace family: an unavailable/custom Iosevka face can map
- * every character to .notdef/tofu instead of readable status text.
- * Pango/fontconfig resolves Monospace to an installed font on each host. */
-#define GRAPH_DATA_FAMILY "Monospace"
+/* Technical captions prefer Iosevka, but font family fallback lists do
+ * not reliably select the next family when a missing face is substituted.
+ * Resolve the available face explicitly; use Pango's generic Monospace
+ * whenever Iosevka is absent or missing basic telemetry glyphs. */
+static const char *graph_data_font_family(PangoContext *context) {
+   PangoFontFamily **families = NULL;
+   int count = 0;
+   gboolean available = FALSE;
+   pango_context_list_families(context, &families, &count);
+   for (int i = 0; i < count; i++) {
+      if (g_ascii_strcasecmp(pango_font_family_get_name(families[i]), "Iosevka") == 0) {
+         available = TRUE;
+         break;
+      }
+   }
+   g_free(families);
+   if (!available) return "Monospace";
+   PangoFontDescription *desc = pango_font_description_from_string("Iosevka 10");
+   PangoFont *font = pango_context_load_font(context, desc);
+   pango_font_description_free(desc);
+   if (!font) return "Monospace";
+   const char *required = "QDU0123456789:/-";
+   for (const char *p = required; *p; p++) {
+      if (!pango_font_has_char(font, (gunichar)(guchar)*p)) {
+         g_object_unref(font);
+         return "Monospace";
+      }
+   }
+   g_object_unref(font);
+   return "Iosevka";
+}
 /* UI-only text scale. The embedding host persists this independently of graph state. */
 static double graph_text_scale = 1.;
 void rr_gtk_graph_set_text_scale(double scale) {
@@ -1831,7 +1857,7 @@ static void graph_node_caption_font(cairo_t *cr, const char *text, double text_x
     * ellipses; Cairo's toy text API clipped glyphs at random positions. */
    PangoLayout *layout = pango_cairo_create_layout(cr);
    PangoFontDescription *font = pango_font_description_new();
-   pango_font_description_set_family(font, technical ? GRAPH_DATA_FAMILY : GRAPH_UI_FAMILY);
+   pango_font_description_set_family(font, technical ? graph_data_font_family(pango_layout_get_context(layout)) : GRAPH_UI_FAMILY);
    pango_font_description_set_weight(font, technical ? PANGO_WEIGHT_MEDIUM :
       size >= 12. ? PANGO_WEIGHT_SEMIBOLD : PANGO_WEIGHT_MEDIUM);
    pango_font_description_set_absolute_size(font, size * PANGO_SCALE);
