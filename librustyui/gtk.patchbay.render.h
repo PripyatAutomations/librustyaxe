@@ -270,7 +270,7 @@ typedef struct {
    /* A compound/IC symbol is a presentation type, not a separate stream
     * processor. Its real external pins come from the ordinary typed ports. */
    gboolean compound_symbol;
-   double compound_height; /* Face controls may extend below trunk port rows. */
+   double compound_height; /* Minimum face height for supplemental controls/ports. */
    const rrs_patch_compound_face_control_t *face_controls; /* borrowed */
    guint face_control_count;
    double face_values[RRS_PATCH_COMPOUND_MAX_CONTROLS];
@@ -463,6 +463,11 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
          height = MAX(height, content_bottom + 32. + (node->pcm_stats ? 40. : 8.));
       }
    }
+   /* Some faces project additional sockets through supplemental nodes
+    * (e.g. output switches). Honor their minimum height for ordinary
+    * blocks too, before text scaling, telemetry and rack rounding. */
+   if (node && node->compound_height > height)
+      height = node->compound_height;
    /* Enlarged wrapped captions can use a second bottom text lane without
     * moving saved sockets. Height is common to painting, picking, cabling,
     * collision avoidance and automatic layout. Geometry is view-only. */
