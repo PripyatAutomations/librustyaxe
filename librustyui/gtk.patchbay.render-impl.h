@@ -21,7 +21,11 @@
 /* Pango resolves the ordered family list against the installed fonts. No
  * hard dependency on an application-bundled font or a particular OS. */
 #define GRAPH_UI_FAMILY "Inter, Noto Sans, Sans"
-#define GRAPH_DATA_FAMILY "Iosevka, Inter, Noto Sans, Sans"
+/* PCM telemetry is numeric ASCII. Request the platform's guaranteed
+ * generic monospace family: an unavailable/custom Iosevka face can map
+ * every character to .notdef/tofu instead of readable status text.
+ * Pango/fontconfig resolves Monospace to an installed font on each host. */
+#define GRAPH_DATA_FAMILY "Monospace"
 /* UI-only text scale. The embedding host persists this independently of graph state. */
 static double graph_text_scale = 1.;
 void rr_gtk_graph_set_text_scale(double scale) {
