@@ -150,7 +150,7 @@ static void rrui_gtk_patch_editor_collapse_action(GtkMenuItem *item,gpointer dat
    for(size_t i=0;i<count;i++)
       if (nodes[i].id && rrui_patch_selection_has(&e->selection,nodes[i].id))
          ids[n++]=nodes[i].id;
-   if (n>1 && e->backend.collapse_selection(ids,n,e->user)) {
+   if (n>0 && e->backend.collapse_selection(ids,n,e->user)) {
       rrui_patch_selection_clear(&e->selection);
       rrui_gtk_patch_editor_redraw(e);
    }
@@ -217,8 +217,9 @@ void rrui_gtk_patch_editor_menu(rrui_gtk_patch_editor_t *e,double sx,double sy,
       if (blocks && n<=4096) for (size_t i=0;i<n;i++)
          if (blocks[i].id && rrui_patch_selection_has(&e->selection,blocks[i].id))
             selected++;
-      if (selected>1) {
-         GtkWidget *collapse=gtk_menu_item_new_with_label("Collapse Selection into Compound…");
+      if (selected>0) {
+         GtkWidget *collapse=gtk_menu_item_new_with_label(selected==1?
+            "Create IC from Selected Block…":"Collapse Selection into Compound…");
          g_signal_connect(collapse,"activate",
                           G_CALLBACK(rrui_gtk_patch_editor_collapse_action),e);
          gtk_menu_shell_append(GTK_MENU_SHELL(menu),collapse);
