@@ -183,6 +183,37 @@ bool rrui_trunk_compound_page(rrs_patch_graph_t *g,
    rrs_patch_graph_free(candidate);
    return ok;
 }
+bool rrui_trunk_uncompound_page(rrs_patch_graph_t *g,
+   uint32_t child,char *error,size_t capacity) {
+   if(error && capacity) *error=0;
+   const rrs_patch_page_t *page=g?rrs_patch_page_find(g,child):NULL;
+   if(!page || !page->compound_parent_page) return false;
+   char a[RRS_PATCH_NAME_MAX],b[RRS_PATCH_NAME_MAX];
+   snprintf(a,sizeof(a),"%s",page->compound_trunk_a);
+   const char *peer=rrs_patch_trunk_peer(g,a);
+   if(!peer) return false;
+   snprintf(b,sizeof(b),"%s",peer);
+   /* No implicit disconnection. Wired ports must first be managed by the
+    * host using its user-reviewed dependency inventory. */
+   for(size_t i=0;i<rrs_patch_link_count(g);i++) {
+      const rrs_patch_link_t *wire=rrs_patch_link_at(g,i);
+      if(wire && (!strcmp(wire->from,a) || !strcmp(wire->to,a) ||
+                  !strcmp(wire->from,b) || !strcmp(wire->to,b))) {
+         if(error && capacity)
+            snprintf(error,capacity,"IC interface has connected wires");
+         return false;
+      }
+   }
+   rrs_patch_graph_t *draft=rrs_patch_graph_copy(g);
+   if(!draft) return false;
+   bool ok=rrs_patch_page_set_compound(draft,child,0,NULL) &&
+      rrs_patch_node_remove(draft,a) &&
+      rrs_patch_graph_restore(g,draft);
+   if(!ok && error && capacity)
+      snprintf(error,capacity,"IC interface could not be removed safely");
+   rrs_patch_graph_free(draft);
+   return ok;
+}
 bool rrui_trunk_send_to_page(rrs_patch_graph_t *g, const char *id, uint32_t destination) {
    return g && id && rrs_patch_trunk_peer(g, id) && rrs_patch_node_set_page(g, id, destination);
 }
