@@ -175,6 +175,8 @@ int main(void) {
    assert(rrui_trunk_uncompound_page(g,child,error,sizeof(error)));
    assert(rrs_patch_page_find(g,child) &&
       !rrs_patch_page_find(g,child)->compound_parent_page);
+   assert(rrs_patch_page_find(g,child)->compound_control_count==0);
+   assert(rrs_patch_page_find(g,child)->compound_shape==0);
    assert(!rrs_patch_node_find(g,a));
    assert(!rrui_trunk_uncompound_page(g,child,error,sizeof(error)));
    rrs_patch_graph_free(g);
