@@ -18,7 +18,7 @@ typedef bool (*axe_geojson_ring_fn)(void *user, size_t feature_index,
 /* Supports FeatureCollection, Feature, Polygon and MultiPolygon.
  * Ignores geometries that are explicitly null, and rejects malformed ones.
  * Returns false on invalid input, size/complexity limits or callback failure.
- * max input: 2 MiB; max 512 features, 512 rings per feature, 65536
+ * max input: 8 MiB; max 2048 features, 512 rings per feature, 131072
  * coordinates per document. Callback point storage is only valid until return. */
 bool axe_geojson_visit_polygons(const char *json, size_t length,
                                axe_geojson_ring_fn callback, void *user);
