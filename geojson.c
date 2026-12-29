@@ -11,6 +11,21 @@
 #define AXE_GEOJSON_MAX_RINGS 512u
 #define AXE_GEOJSON_MAX_POINTS 131072u
 
+/* Reject overlong dictionary paths instead of silently truncating them
+ * into a different valid key. The JSON decoder's flattened path length is
+ * bounded, but nested polygon indexes add suffixes at each recursion. */
+static bool indexed_key(char *out,size_t capacity,const char *base,
+                        size_t index,const char *suffix) {
+   if(!out || !capacity || !base || !suffix)return false;
+   int n=snprintf(out,capacity,"%s[%zu]%s",base,index,suffix);
+   return n>=0 && (size_t)n<capacity;
+}
+static bool geometry_key(char *out,size_t capacity,const char *base,
+                         const char *suffix) {
+   if(!out || !capacity || !base || !suffix)return false;
+   int n=snprintf(out,capacity,"%s%s",base,suffix);
+   return n>=0 && (size_t)n<capacity;
+}
 static bool string_is(dict *d,const char *key,const char *expected) {
    const char *v=dict_get(d,key,NULL);
    return v && !strcmp(v,expected);
@@ -34,15 +49,15 @@ static bool ring(dict *d,const char *base,size_t feature,size_t polygon,
    for(;n<AXE_GEOJSON_MAX_POINTS;n++) {
       char key[256];
       double lon,lat;
-      snprintf(key,sizeof(key),"%s[%zu][0]",base,n);
+      if(!indexed_key(key,sizeof(key),base,n,"[0]"))goto done;
       if(dict_get_type(d,key)==VAL_END)break;
       if(!coordinate(d,key,&lon))goto done;
-      snprintf(key,sizeof(key),"%s[%zu][1]",base,n);
+      if(!indexed_key(key,sizeof(key),base,n,"[1]"))goto done;
       if(!coordinate(d,key,&lat) || lon < -180. || lon > 180. ||
          lat < -90. || lat > 90.)goto done;
       /* GeoJSON positions may include altitude; ignore the optional
        * third element but reject arbitrary additional elements. */
-      snprintf(key,sizeof(key),"%s[%zu][3]",base,n);
+      if(!indexed_key(key,sizeof(key),base,n,"[3]"))goto done;
       if(dict_get_type(d,key)!=VAL_END)goto done;
       if(n==capacity) {
          size_t next=capacity?capacity*2:16;
@@ -67,9 +82,9 @@ static bool polygon(dict *d,const char *base,size_t feature,size_t index,
    size_t r=0;
    for(;r<AXE_GEOJSON_MAX_RINGS;r++) {
       char key[256];
-      snprintf(key,sizeof(key),"%s[%zu][0][0]",base,r);
+      if(!indexed_key(key,sizeof(key),base,r,"[0][0]"))return false;
       if(dict_get_type(d,key)==VAL_END)break;
-      snprintf(key,sizeof(key),"%s[%zu]",base,r);
+      if(!indexed_key(key,sizeof(key),base,r,""))return false;
       if(!ring(d,key,feature,index,r,cb,user,total))return false;
    }
    return r>0 && r<AXE_GEOJSON_MAX_RINGS;
@@ -77,17 +92,17 @@ static bool polygon(dict *d,const char *base,size_t feature,size_t index,
 static bool geometry(dict *d,const char *base,size_t feature,
                      axe_geojson_ring_fn cb,void *user,size_t *total) {
    char type[256],path[256];
-   snprintf(type,sizeof(type),"%s%s",*base?base:"",*base?".type":"type");
-   snprintf(path,sizeof(path),"%s%s",*base?base:"",*base?".coordinates":"coordinates");
+   if(!geometry_key(type,sizeof(type),base,*base?".type":"type"))return false;
+   if(!geometry_key(path,sizeof(path),base,*base?".coordinates":"coordinates"))return false;
    if(string_is(d,type,"Polygon"))
       return polygon(d,path,feature,0,cb,user,total);
    if(string_is(d,type,"MultiPolygon")) {
       size_t p=0;
       for(;p<AXE_GEOJSON_MAX_RINGS;p++) {
          char test[256],nested[256];
-         snprintf(test,sizeof(test),"%s[%zu][0][0][0]",path,p);
+         if(!indexed_key(test,sizeof(test),path,p,"[0][0][0]"))return false;
          if(dict_get_type(d,test)==VAL_END)break;
-         snprintf(nested,sizeof(nested),"%s[%zu]",path,p);
+         if(!indexed_key(nested,sizeof(nested),path,p,""))return false;
          if(!polygon(d,nested,feature,p,cb,user,total))return false;
       }
       return p>0 && p<AXE_GEOJSON_MAX_RINGS;
