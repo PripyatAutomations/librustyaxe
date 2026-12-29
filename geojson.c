@@ -6,10 +6,10 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
-#define AXE_GEOJSON_MAX_BYTES (2u*1024u*1024u)
-#define AXE_GEOJSON_MAX_FEATURES 512u
+#define AXE_GEOJSON_MAX_BYTES (8u*1024u*1024u)
+#define AXE_GEOJSON_MAX_FEATURES 2048u
 #define AXE_GEOJSON_MAX_RINGS 512u
-#define AXE_GEOJSON_MAX_POINTS 65536u
+#define AXE_GEOJSON_MAX_POINTS 131072u
 
 static bool string_is(dict *d,const char *key,const char *expected) {
    const char *v=dict_get(d,key,NULL);
