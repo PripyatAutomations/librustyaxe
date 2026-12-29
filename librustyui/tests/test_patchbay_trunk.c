@@ -154,6 +154,9 @@ int main(void) {
           av.count==0 && !strcmp(av.compound_title,"Inner Receiver"));
    peer=rrs_patch_trunk_peer(g,a);
    assert(peer && rrui_trunk_block(g,peer,&bv) && bv.count==1 && bv.pins[0].spare);
+   assert(!rrui_trunk_attach_terminal(g,a,"P1","outside.source","out",
+      7,0,true,1)); /* no pin creation from public A side */
+
    assert(rrs_patch_page_compound_shape_set(g,child,10));
    assert(rrui_trunk_block(g,a,&av) && av.compound_shape==10);
    assert(rrs_patch_page_update(g,child,"Receiver IC",""));
