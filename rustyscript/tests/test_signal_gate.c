@@ -51,6 +51,20 @@ int main(void) {
    result = rr_signal_ab_select(&state, source_a, source_b, selector);
    assert(!result.valid);
 
+   /* MIDI event streams are not raw serial payloads and cannot be
+    * silently connected to an untyped serial socket. */
+   const rr_signal_pin_t midi={RR_SIGNAL_MIDI,RR_SIGNAL_ROLE_GENERIC};
+   const rr_signal_pin_t serial={RR_SIGNAL_SERIAL,RR_SIGNAL_ROLE_GENERIC};
+   const rr_signal_pin_t numeric={RR_SIGNAL_NUMBER,RR_SIGNAL_ROLE_GENERIC};
+   assert(rr_signal_pin_compatible(midi,midi));
+   assert(!rr_signal_pin_compatible(midi,serial));
+   assert(!rr_signal_pin_compatible(midi,numeric));
+   uint8_t note_on[]={0x90,60,100};
+   rr_signal_value_t event={.pin=midi,.valid=true,
+                            .data=note_on,.bytes=sizeof(note_on)};
+   assert(rr_signal_gate(event,true,true).valid);
+   assert(!rr_signal_gate(event,true,false).valid);
+
    rr_noise_gate_state_t gate = rr_noise_gate_default();
    int16_t low[] = {100, 200, -300};
    int16_t high[] = {100, 4000, -500};
