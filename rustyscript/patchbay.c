@@ -280,6 +280,12 @@ bool rrs_patch_page_set_compound(rrs_patch_graph_t *g,
       if (!g->pages[ci].compound_parent_page) return true;
       g->pages[ci].compound_parent_page=0;
       g->pages[ci].compound_trunk_a[0]=0;
+      /* The IC faceplate is no longer part of a normal page. Do not
+       * resurrect hidden knobs/labels if this page is converted again. */
+      g->pages[ci].compound_shape=0;
+      memset(g->pages[ci].compound_controls,0,
+         sizeof(g->pages[ci].compound_controls));
+      g->pages[ci].compound_control_count=0;
       g->revision++;
       return true;
    }
