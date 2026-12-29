@@ -37,6 +37,13 @@ int main(void) {
    s=(seen_t){0};
    assert(axe_geojson_visit_polygons(collection,strlen(collection),visit,&s));
    assert(s.rings==2 && s.features==1);
+   const char *with_hole=
+      "{\"type\":\"Polygon\",\"coordinates\":["
+      "[[-80,30],[-70,30],[-70,40],[-80,40],[-80,30]],"
+      "[[-78,32],[-72,32],[-72,38],[-78,38],[-78,32]]]}";
+   s=(seen_t){0};
+   assert(axe_geojson_visit_polygons(with_hole,strlen(with_hole),visit,&s));
+   assert(s.rings==2 && s.holes==1);
    assert(!axe_geojson_visit_polygons(raw,strlen(raw),reject,NULL));
    const char *bad[]={
      "{\"type\":\"Polygon\",\"coordinates\":[[[181,0],[1,0],[1,1],[181,0]]]}",
