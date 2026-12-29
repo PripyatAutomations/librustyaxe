@@ -98,6 +98,11 @@ bool rrui_trunk_compound_page(rrs_patch_graph_t *graph,
    double outside_x, double outside_y, double inside_x, double inside_y,
    char outer_id[RRS_PATCH_NAME_MAX]);
 
+/* Remove the paired IC interface but retain the inside page and every
+ * ordinary block/wire. Refuse wired interfaces: the host must enumerate
+ * external IC instances and obtain deletion consent separately. */
+bool rrui_trunk_uncompound_page(rrs_patch_graph_t *graph,
+   uint32_t child_page,char *error,size_t error_capacity);
 /* Reusable validation for labels on client and server trunk pairs. */
 bool rrui_trunk_label_valid(const char *label);
 #endif
