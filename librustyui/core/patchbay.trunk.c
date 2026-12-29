@@ -227,6 +227,14 @@ bool rrui_trunk_attach_terminal(rrs_patch_graph_t *g, const char *trunk_id, cons
    if (!trunk || trunk->page_id != terminal_page) {
       return false;
    }
+   /* IC public pins are instantiated from INSIDE only. An already
+    * assigned outside socket may be connected normally. */
+   rrui_trunk_block_t face={0};
+   if(rrui_trunk_block(g,trunk_id,&face) && face.compound && face.outside)
+      for(size_t i=0;i<trunk->port_count;i++)
+         if(!strcmp(trunk->ports[i].id,trunk_pin) &&
+            trunk->ports[i].direction==RRS_PATCH_UNBOUND)
+            return false;
    rrs_patch_graph_t *candidate = rrs_patch_graph_copy(g);
    if (!candidate) {
       return false;
