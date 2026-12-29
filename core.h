@@ -34,6 +34,7 @@
 #include <librustyaxe/io.socket.h>
 #include <librustyaxe/irc.format.h>
 #include <librustyaxe/json.h>
+#include <librustyaxe/geojson.h>
 #include <librustyaxe/list.h>
 #include <librustyaxe/logger.h>
 #include <librustyaxe/maidenhead.h>
