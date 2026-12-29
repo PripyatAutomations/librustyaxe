@@ -166,6 +166,12 @@ int main(void) {
    assert(rrui_trunk_detach_terminal(g,peer,"P1","inside.source","out",true));
 
    assert(rrs_patch_page_compound_shape_set(g,child,10));
+   rrs_patch_compound_face_control_t old_face={.kind=RRS_PATCH_FACE_KNOB,
+      .x=48.,.y=180.};
+   strcpy(old_face.id,"old.face.knob");
+   strcpy(old_face.label,"Temporary IC Gain");
+   assert(rrs_patch_page_compound_control_put(g,child,&old_face));
+   assert(rrs_patch_page_find(g,child)->compound_control_count==1);
    assert(rrui_trunk_block(g,a,&av) && av.compound_shape==10);
    assert(rrs_patch_page_update(g,child,"Receiver IC",""));
    assert(rrui_trunk_block(g,a,&av) && !strcmp(av.compound_title,"Receiver IC"));
