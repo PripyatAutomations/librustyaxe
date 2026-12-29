@@ -20,11 +20,8 @@ static bool coordinate(dict *d,const char *key,double *number) {
    if(type!=VAL_DOUBLE && type!=VAL_FLOAT && type!=VAL_INT &&
       type!=VAL_UINT && type!=VAL_LONG && type!=VAL_ULONG &&
       type!=VAL_LLONG && type!=VAL_ULLONG) return false;
-   const char *v=dict_get(d,key,NULL);
-   if(!v)return false;
-   char *end=NULL;
-   double n=strtod(v,&end);
-   if(end==v || !end || *end || !isfinite(n))return false;
+   double n=dict_get_double(d,key,NAN);
+   if(!isfinite(n))return false;
    *number=n;
    return true;
 }
@@ -80,8 +77,8 @@ static bool polygon(dict *d,const char *base,size_t feature,size_t index,
 static bool geometry(dict *d,const char *base,size_t feature,
                      axe_geojson_ring_fn cb,void *user,size_t *total) {
    char type[256],path[256];
-   snprintf(type,sizeof(type),"%s.type",base);
-   snprintf(path,sizeof(path),"%s.coordinates",base);
+   snprintf(type,sizeof(type),"%s%s",*base?base:"",*base?".type":"type");
+   snprintf(path,sizeof(path),"%s%s",*base?base:"",*base?".coordinates":"coordinates");
    if(string_is(d,type,"Polygon"))
       return polygon(d,path,feature,0,cb,user,total);
    if(string_is(d,type,"MultiPolygon")) {
