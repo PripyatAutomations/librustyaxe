@@ -14,17 +14,28 @@
 /* Reject overlong dictionary paths instead of silently truncating them
  * into a different valid key. The JSON decoder's flattened path length is
  * bounded, but nested polygon indexes add suffixes at each recursion. */
-static bool indexed_key(char *out,size_t capacity,const char *base,
-                        size_t index,const char *suffix) {
-   if(!out || !capacity || !base || !suffix)return false;
-   int n=snprintf(out,capacity,"%s[%zu]%s",base,index,suffix);
-   return n>=0 && (size_t)n<capacity;
-}
 static bool geometry_key(char *out,size_t capacity,const char *base,
                          const char *suffix) {
    if(!out || !capacity || !base || !suffix)return false;
-   int n=snprintf(out,capacity,"%s%s",base,suffix);
-   return n>=0 && (size_t)n<capacity;
+   const size_t prefix=strlen(base),tail=strlen(suffix);
+   if(prefix>=capacity || tail>=capacity-prefix)return false;
+   memcpy(out,base,prefix);
+   memcpy(out+prefix,suffix,tail+1);
+   return true;
+}
+static bool indexed_key(char *out,size_t capacity,const char *base,
+                        size_t index,const char *suffix) {
+   char number[32];
+   int length=snprintf(number,sizeof(number),"[%zu]",index);
+   if(length<0 || (size_t)length>=sizeof(number))return false;
+   const size_t prefix=strlen(base),tail=strlen(suffix);
+   const size_t digits=(size_t)length;
+   if(prefix>=capacity || digits>=capacity-prefix ||
+      tail>=capacity-prefix-digits)return false;
+   memcpy(out,base,prefix);
+   memcpy(out+prefix,number,digits);
+   memcpy(out+prefix+digits,suffix,tail+1);
+   return true;
 }
 static bool string_is(dict *d,const char *key,const char *expected) {
    const char *v=dict_get(d,key,NULL);
