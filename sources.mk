@@ -18,6 +18,7 @@ librustyaxe_objs += io.o
 librustyaxe_objs += io.serial.o
 librustyaxe_objs += irc.format.o
 librustyaxe_objs += json.o
+librustyaxe_objs += geojson.o # Bounded GeoJSON geometry atop native JSON
 librustyaxe_objs += list.o
 librustyaxe_objs += logger.o
 librustyaxe_objs += log-queue.o
