@@ -160,6 +160,12 @@ int main(void) {
    assert(rrui_trunk_block(g,a,&av) && !strcmp(av.compound_title,"Receiver IC"));
    assert(!rrs_patch_page_set_compound(g,child,child,a)); /* recursive hierarchy */
    assert(!rrs_patch_node_set_page(g,a,child)); /* protect live IC */
+   /* Unwrap exactly the inside interface; page and independent nodes remain. */
+   assert(rrui_trunk_uncompound_page(g,child,error,sizeof(error)));
+   assert(rrs_patch_page_find(g,child) &&
+      !rrs_patch_page_find(g,child)->compound_parent_page);
+   assert(!rrs_patch_node_find(g,a));
+   assert(!rrui_trunk_uncompound_page(g,child,error,sizeof(error)));
    rrs_patch_graph_free(g);
 
    g=rrs_patch_graph_new();
