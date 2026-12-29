@@ -156,6 +156,14 @@ int main(void) {
    assert(peer && rrui_trunk_block(g,peer,&bv) && bv.count==1 && bv.pins[0].spare);
    assert(!rrui_trunk_attach_terminal(g,a,"P1","outside.source","out",
       7,0,true,1)); /* no pin creation from public A side */
+   assert(rrui_trunk_attach_terminal(g,peer,"P1","inside.source","out",
+      7,0,true,child)); /* B-side publishes the pin */
+   assert(rrui_trunk_block(g,a,&av) && av.count==1 && !av.pins[0].spare);
+   assert(rrui_trunk_attach_terminal(g,a,"P1","outside.sink","in",
+      7,0,false,1)); /* established A-side pin remains connectable */
+   assert(!rrui_trunk_uncompound_page(g,child,error,sizeof(error)));
+   assert(rrui_trunk_detach_terminal(g,a,"P1","outside.sink","in",false));
+   assert(rrui_trunk_detach_terminal(g,peer,"P1","inside.source","out",true));
 
    assert(rrs_patch_page_compound_shape_set(g,child,10));
    assert(rrui_trunk_block(g,a,&av) && av.compound_shape==10);
