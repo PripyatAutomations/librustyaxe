@@ -366,7 +366,7 @@ clean:
 
 # Build only the independently versioned librustyaxe Debian binaries.
 deb:
-	dpkg-buildpackage -b -us -uc
+	dpkg-buildpackage $(if $(filter 1,$(RRPK_INCREMENTAL_PACKAGE)),-nc,) -b -us -uc
 	sh debian/clean-generated.sh
 
 # Return the checkout to source-distribution condition. Do not delete the
