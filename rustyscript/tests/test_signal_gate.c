@@ -59,6 +59,27 @@ int main(void) {
    assert(rr_signal_pin_compatible(midi,midi));
    assert(!rr_signal_pin_compatible(midi,serial));
    assert(!rr_signal_pin_compatible(midi,numeric));
+   /* A true ANY socket resolves independently for each cable. Neither
+    * the connection nor its payload remains ANY after negotiation. */
+   const rr_signal_port_t polymorphic={
+      .id="event-out",.pin={RR_SIGNAL_ANY,RR_SIGNAL_ROLE_GENERIC},
+      .direction=RR_SIGNAL_OUTPUT};
+   const rr_signal_port_t midi_sink={
+      .id="midi-in",.pin={RR_SIGNAL_MIDI,RR_SIGNAL_ROLE_GENERIC},
+      .direction=RR_SIGNAL_INPUT};
+   const rr_signal_port_t pcm_sink={
+      .id="pcm-in",.pin={RR_SIGNAL_PCM,RR_SIGNAL_ROLE_GENERIC},
+      .direction=RR_SIGNAL_INPUT};
+   const rr_signal_port_t another_any={
+      .id="any-in",.pin={RR_SIGNAL_ANY,RR_SIGNAL_ROLE_GENERIC},
+      .direction=RR_SIGNAL_INPUT};
+   rr_signal_pin_t resolved={0};
+   assert(rr_signal_patch_resolve(&polymorphic,&midi_sink,&resolved) &&
+          resolved.type==RR_SIGNAL_MIDI);
+   assert(rr_signal_patch_resolve(&polymorphic,&pcm_sink,&resolved) &&
+          resolved.type==RR_SIGNAL_PCM);
+   assert(!rr_signal_patch_resolve(&polymorphic,&another_any,&resolved));
+   assert(!rr_signal_patch_resolve(&pcm_sink,&polymorphic,&resolved));
    uint8_t note_on[]={0x90,60,100};
    rr_signal_value_t event={.pin=midi,.valid=true,
                             .data=note_on,.bytes=sizeof(note_on)};
