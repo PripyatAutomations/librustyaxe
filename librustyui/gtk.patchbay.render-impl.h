@@ -1078,6 +1078,23 @@ static void graph_connector_chevrons(cairo_t *cr, double x, double y, gboolean o
 /* RustyRig socket tabs: the actual connection point stays at the original
  * coordinates, but the legible label belongs to the port, not the cable.
  * Color is inherited from the existing signal classes. */
+/* Multiple accepted types are a HEADLESS pin contract projected into this
+ * view. An amber rim is not the concrete wire color and never authorizes
+ * a cast or changes the hit target. Unassigned paired-trunk spares use
+ * their existing separate double-ring renderer. */
+static void graph_port_multitype_rim(cairo_t *cr, const rr_gtk_graph_port_t *p,
+                                    double ox, double oy) {
+   if (!p || p->unbound || p->disabled ||
+       !p->accepted_types ||
+       !(p->accepted_types & (p->accepted_types - 1u))) return;
+   cairo_save(cr);
+   cairo_new_sub_path(cr);
+   cairo_arc(cr,ox+p->x,oy+p->y,10.,0.,2.*G_PI);
+   cairo_set_source_rgb(cr,1.,.58,.11);
+   cairo_set_line_width(cr,2.);
+   cairo_stroke(cr);
+   cairo_restore(cr);
+}
 static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double ox, double oy, gboolean full_height, const rr_gtk_graph_node_t *face) {
    if (!p || !p->name) {
       return;
@@ -1204,6 +1221,7 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
       cairo_set_source_rgba(cr, .91, .94, .96, p->disabled ? .5 : .93);
       cairo_move_to(cr, p->output ? x - 12. - ext.x_advance : x + 12., y + 3.);
       cairo_show_text(cr, caption);
+      graph_port_multitype_rim(cr,p,ox,oy);
       cairo_restore(cr);
       return;
    }
@@ -1303,6 +1321,7 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    cairo_restore(cr); /* end colored body/label clip */
    /* Connector symbols are distinct from connected-wire endpoints. */
    graph_connector_chevrons(cr, ox + p->x, oy + p->y, p->output, p->x >= RR_GTK_GRAPH_NODE_W * .5, p->disabled ? .48 : .98);
+   graph_port_multitype_rim(cr,p,ox,oy);
    /* No vertical | cap: an actual cable gets a single source/dest
     * arrow in the foreground wire pass. Unconnected tabs keep >>>/<<<. */
    cairo_restore(cr);
