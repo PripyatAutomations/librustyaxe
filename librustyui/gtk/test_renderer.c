@@ -44,7 +44,10 @@ int main(void) {
       trunk_ports[0].unbound || !trunk_ports[0].output ||
       !trunk_ports[1].unbound ||
       trunk_ports[1].x!=trunk.pins[1].x ||
-      trunk_ports[1].y!=trunk.pins[1].y) return 25;
+      trunk_ports[1].y!=trunk.pins[1].y ||
+      rr_gtk_graph_port_style(&trunk_ports[0])!=RRUI_PATCH_MESSAGE ||
+      rr_gtk_graph_ports_compatible(&trunk_ports[0],&trunk_ports[1]))
+      return 25;
    rr_gtk_graph_node_t baseline = {.title = "Basic block"};
    if (rr_gtk_graph_node_height(&baseline) != RR_GTK_GRAPH_COMPACT_H) {
       return 22;
