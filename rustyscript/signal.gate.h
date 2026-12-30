@@ -96,6 +96,86 @@ static inline bool rr_signal_patch_resolve(const rr_signal_port_t *source, const
    return rr_signal_pin_resolve(source->pin, sink->pin, resolved);
 }
 
+/* A module may advertise several concrete payloads without admitting all
+ * possible signal types. This headless contract is shared by GTK, TUI,
+ * scripts and server; renderers never decide compatibility.
+ *
+ * A fixed pin has a concrete pin.type and may leave accepted_types zero.
+ * An ANY pin MUST explicitly enumerate its accepted types. Zero is never
+ * an executable signal. Resolution is per cable, not per module instance.
+ * Multi-type intersections require an explicit requested concrete type. */
+#define RR_SIGNAL_TYPE_BIT(type) (UINT32_C(1) << (unsigned)(type))
+#define RR_SIGNAL_CONCRETE_TYPES ((RR_SIGNAL_TYPE_BIT(RR_SIGNAL_MIDI) << 1) - 2u)
+typedef struct {
+   rr_signal_port_t port;
+   uint32_t accepted_types; /* bit N = RR_SIGNAL_* value N; no ANY bit */
+} rr_signal_port_contract_t;
+
+static inline uint32_t rr_signal_contract_types(const rr_signal_port_contract_t *c) {
+   if (!c || !c->port.id || !*c->port.id ||
+       c->port.pin.type < RR_SIGNAL_ANY ||
+       c->port.pin.type > RR_SIGNAL_MIDI ||
+       c->port.pin.role > RR_SIGNAL_ROLE_COS ||
+       (c->port.pin.role != RR_SIGNAL_ROLE_GENERIC &&
+        c->port.pin.type != RR_SIGNAL_ANY &&
+        c->port.pin.type != RR_SIGNAL_BOOL) ||
+       (c->accepted_types & ~RR_SIGNAL_CONCRETE_TYPES))
+      return 0;
+   const uint32_t concrete = c->port.pin.type == RR_SIGNAL_ANY ? 0 :
+      RR_SIGNAL_TYPE_BIT(c->port.pin.type);
+   const uint32_t mask = c->accepted_types ? c->accepted_types : concrete;
+   /* A declared concrete pin cannot silently turn into a wildcard. */
+   if (!mask || (concrete && mask != concrete) ||
+       (c->port.pin.role != RR_SIGNAL_ROLE_GENERIC &&
+        mask != RR_SIGNAL_TYPE_BIT(RR_SIGNAL_BOOL)))
+      return 0;
+   return mask;
+}
+
+/* requested=ANY means infer only an unambiguous single-type intersection;
+ * when several types intersect the user/host must choose a real type.
+ * The resolved type belongs on the *wire*, not the wildcard endpoint.
+ * Hardware PTT authorization remains a separate backend responsibility. */
+static inline bool rr_signal_contract_resolve(
+   const rr_signal_port_contract_t *source,
+   const rr_signal_port_contract_t *sink,
+   rr_signal_type_t requested, rr_signal_pin_t *resolved) {
+   if (!source || !sink || !resolved ||
+       source->port.direction != RR_SIGNAL_OUTPUT ||
+       sink->port.direction != RR_SIGNAL_INPUT ||
+       requested < RR_SIGNAL_ANY || requested > RR_SIGNAL_MIDI)
+      return false;
+   uint32_t common = rr_signal_contract_types(source) &
+                     rr_signal_contract_types(sink);
+   if (!common) return false;
+   if (requested == RR_SIGNAL_ANY) {
+      if (common & (common - 1u)) return false;
+   } else {
+      const uint32_t selected = RR_SIGNAL_TYPE_BIT(requested);
+      if (!(common & selected)) return false;
+      common = selected;
+   }
+   rr_signal_type_t type = RR_SIGNAL_ANY;
+   for (unsigned i = RR_SIGNAL_BOOL; i <= RR_SIGNAL_MIDI; ++i)
+      if (common == RR_SIGNAL_TYPE_BIT(i)) {
+         type = (rr_signal_type_t)i;
+         break;
+      }
+   if (type == RR_SIGNAL_ANY) return false;
+   const rr_signal_role_t a = source->port.pin.role;
+   const rr_signal_role_t b = sink->port.pin.role;
+   if (a != RR_SIGNAL_ROLE_GENERIC && b != RR_SIGNAL_ROLE_GENERIC &&
+       a != b)
+      return false; /* PTT must never silently become COS. */
+   *resolved = (rr_signal_pin_t){
+      .type = type,
+      .role = type == RR_SIGNAL_BOOL ?
+              (a != RR_SIGNAL_ROLE_GENERIC ? a : b) :
+              RR_SIGNAL_ROLE_GENERIC
+   };
+   return true;
+}
+
 /* A gate forwards a borrowed payload unchanged. Closed means absent,
  * not a fabricated numeric value or a buffered packet. Consumers choose
  * silence/invalid/deassertion as appropriate for their type. */

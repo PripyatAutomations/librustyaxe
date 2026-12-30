@@ -59,6 +59,76 @@ int main(void) {
    assert(rr_signal_pin_compatible(midi,midi));
    assert(!rr_signal_pin_compatible(midi,serial));
    assert(!rr_signal_pin_compatible(midi,numeric));
+   /* A true ANY socket resolves independently for each cable. Neither
+    * the connection nor its payload remains ANY after negotiation. */
+   const rr_signal_port_t polymorphic={
+      .id="event-out",.pin={RR_SIGNAL_ANY,RR_SIGNAL_ROLE_GENERIC},
+      .direction=RR_SIGNAL_OUTPUT};
+   const rr_signal_port_t midi_sink={
+      .id="midi-in",.pin={RR_SIGNAL_MIDI,RR_SIGNAL_ROLE_GENERIC},
+      .direction=RR_SIGNAL_INPUT};
+   const rr_signal_port_t pcm_sink={
+      .id="pcm-in",.pin={RR_SIGNAL_PCM,RR_SIGNAL_ROLE_GENERIC},
+      .direction=RR_SIGNAL_INPUT};
+   const rr_signal_port_t another_any={
+      .id="any-in",.pin={RR_SIGNAL_ANY,RR_SIGNAL_ROLE_GENERIC},
+      .direction=RR_SIGNAL_INPUT};
+   rr_signal_pin_t resolved={0};
+   assert(rr_signal_patch_resolve(&polymorphic,&midi_sink,&resolved) &&
+          resolved.type==RR_SIGNAL_MIDI);
+   assert(rr_signal_patch_resolve(&polymorphic,&pcm_sink,&resolved) &&
+          resolved.type==RR_SIGNAL_PCM);
+   assert(!rr_signal_patch_resolve(&polymorphic,&another_any,&resolved));
+   assert(!rr_signal_patch_resolve(&pcm_sink,&polymorphic,&resolved));
+   /* The GTK/TUI/server-facing contract restricts ANY to advertised
+    * types; ambiguous intersections require a selected type. */
+   const rr_signal_port_contract_t poly={
+      .port={.id="poly",.pin={RR_SIGNAL_ANY,RR_SIGNAL_ROLE_GENERIC},
+             .direction=RR_SIGNAL_OUTPUT},
+      .accepted_types=RR_SIGNAL_TYPE_BIT(RR_SIGNAL_PCM) |
+                      RR_SIGNAL_TYPE_BIT(RR_SIGNAL_MIDI)
+   };
+   const rr_signal_port_contract_t poly_sink={
+      .port={.id="poly-in",.pin={RR_SIGNAL_ANY,RR_SIGNAL_ROLE_GENERIC},
+             .direction=RR_SIGNAL_INPUT},
+      .accepted_types=RR_SIGNAL_TYPE_BIT(RR_SIGNAL_PCM) |
+                      RR_SIGNAL_TYPE_BIT(RR_SIGNAL_MIDI)
+   };
+   rr_signal_pin_t contract_wire={0};
+   assert(!rr_signal_contract_resolve(&poly,&poly_sink,RR_SIGNAL_ANY,&contract_wire));
+   assert(rr_signal_contract_resolve(&poly,&poly_sink,RR_SIGNAL_MIDI,&contract_wire) &&
+          contract_wire.type==RR_SIGNAL_MIDI);
+   assert(rr_signal_contract_resolve(&poly,&poly_sink,RR_SIGNAL_PCM,&contract_wire) &&
+          contract_wire.type==RR_SIGNAL_PCM);
+   assert(!rr_signal_contract_resolve(&poly,&poly_sink,RR_SIGNAL_BOOL,&contract_wire));
+   const rr_signal_port_contract_t fixed_pcm={
+      .port={.id="pcm",.pin={RR_SIGNAL_PCM,RR_SIGNAL_ROLE_GENERIC},
+             .direction=RR_SIGNAL_INPUT}
+   };
+   assert(rr_signal_contract_resolve(&poly,&fixed_pcm,RR_SIGNAL_ANY,&contract_wire) &&
+          contract_wire.type==RR_SIGNAL_PCM);
+   const rr_signal_port_contract_t undeclared={
+      .port={.id="wildcard",.pin={RR_SIGNAL_ANY,RR_SIGNAL_ROLE_GENERIC},
+             .direction=RR_SIGNAL_OUTPUT}
+   };
+   assert(!rr_signal_contract_types(&undeclared));
+   const rr_signal_port_contract_t deceptive={
+      .port={.id="fixed",.pin={RR_SIGNAL_PCM,RR_SIGNAL_ROLE_GENERIC},
+             .direction=RR_SIGNAL_OUTPUT},
+      .accepted_types=RR_SIGNAL_TYPE_BIT(RR_SIGNAL_BOOL) |
+                      RR_SIGNAL_TYPE_BIT(RR_SIGNAL_PCM)
+   };
+   assert(!rr_signal_contract_types(&deceptive));
+   const rr_signal_port_contract_t cos_source={
+      .port={.id="cos",.pin={RR_SIGNAL_BOOL,RR_SIGNAL_ROLE_COS},
+             .direction=RR_SIGNAL_OUTPUT}
+   };
+   const rr_signal_port_contract_t ptt_sink={
+      .port={.id="ptt",.pin={RR_SIGNAL_BOOL,RR_SIGNAL_ROLE_PTT},
+             .direction=RR_SIGNAL_INPUT}
+   };
+   assert(!rr_signal_contract_resolve(&cos_source,&ptt_sink,RR_SIGNAL_ANY,&contract_wire));
+   assert(!rr_signal_contract_resolve(&fixed_pcm,&poly,RR_SIGNAL_PCM,&contract_wire));
    uint8_t note_on[]={0x90,60,100};
    rr_signal_value_t event={.pin=midi,.valid=true,
                             .data=note_on,.bytes=sizeof(note_on)};

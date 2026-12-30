@@ -146,6 +146,11 @@ typedef struct {
    gboolean allow_inactive_patch; /* Permanently wired socket; grey while source unavailable. */
    rr_gtk_graph_port_color_t color_variant; /* Visual-only I/Q component identity; signal remains REAL. */
    char value_text[24]; /* Optional host-supplied live numeric readback; never a socket ID. */
+   /* Optional headless rr_signal_port_contract_t.accepted_types projection.
+    * Bit N represents RR_SIGNAL_* type N; zero means an ordinary fixed
+    * type. An orange rim marks multiple advertised types but grants no
+    * wiring permission. Host validation owns per-wire negotiation. */
+   uint32_t accepted_types;
 } rr_gtk_graph_port_t;
 
 /* Shared visual classification, not a connection authorization decision.

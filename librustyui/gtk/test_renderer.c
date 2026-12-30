@@ -19,6 +19,40 @@ int main(void) {
    if (RR_GTK_GRAPH_NODE_W != 240 || RR_GTK_GRAPH_COMPACT_H != 168) {
       return 21;
    }
+   /* Typed trunks must paint MESSAGE as MESSAGE, while an unassigned
+    * socket remains independently hit-testable and amber/neutral. */
+   rrui_trunk_block_t trunk={0};
+   trunk.count=2;
+   trunk.width=RRUI_TRUNK_BLOCK_WIDTH;
+   trunk.height=RRUI_TRUNK_HEADER_HEIGHT+2*RRUI_TRUNK_ROW_HEIGHT+
+                RRUI_TRUNK_FOOTER_HEIGHT;
+   trunk.pins[0].type=RRUI_GTK_SIGNAL_MESSAGE;
+   trunk.pins[0].direction=RRS_PATCH_OUTPUT;
+   strcpy(trunk.pins[0].label,"MESSAGE OUT");
+   trunk.pins[0].x=trunk.width;
+   trunk.pins[0].y=96.;
+   trunk.pins[1].type=RRUI_GTK_SIGNAL_ANY;
+   trunk.pins[1].direction=RRS_PATCH_UNBOUND;
+   trunk.pins[1].spare=true;
+   strcpy(trunk.pins[1].label,"SPARE");
+   trunk.pins[1].x=0.;
+   trunk.pins[1].y=130.;
+   rr_gtk_graph_node_t trunk_node={0};
+   rr_gtk_graph_port_t trunk_ports[2]={0};
+   if(!rr_gtk_graph_trunk_node(&trunk,&trunk_node,trunk_ports,2) ||
+      trunk_ports[0].signal!=RR_GTK_GRAPH_SIGNAL_MESSAGE ||
+      trunk_ports[0].unbound || !trunk_ports[0].output ||
+      !trunk_ports[1].unbound ||
+      trunk_ports[1].x!=trunk.pins[1].x ||
+      trunk_ports[1].y!=trunk.pins[1].y ||
+      rr_gtk_graph_port_style(&trunk_ports[0])!=RRUI_PATCH_MESSAGE)
+      return 25;
+   /* Even a matching display class cannot bypass trunk admission:
+    * SPARE is direction/type-neutral, not a normal MESSAGE sink. */
+   rr_gtk_graph_port_t pretend_message=trunk_ports[1];
+   pretend_message.signal=RR_GTK_GRAPH_SIGNAL_MESSAGE;
+   if(rr_gtk_graph_ports_compatible(&trunk_ports[0],&pretend_message))
+      return 26;
    rr_gtk_graph_node_t baseline = {.title = "Basic block"};
    if (rr_gtk_graph_node_height(&baseline) != RR_GTK_GRAPH_COMPACT_H) {
       return 22;
