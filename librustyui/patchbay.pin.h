@@ -28,22 +28,26 @@ static inline const char *rrui_patch_pin_type_name(rr_signal_type_t type) {
 static inline bool rrui_patch_pin_types_caption(
    const rr_signal_port_contract_t *contract, char *dest, size_t capacity) {
    const uint32_t mask = rr_signal_contract_types(contract);
-   if (!mask || !dest || capacity < 3) return false;
-   size_t used = 0;
-   dest[used++] = '[';
+   if (!mask || !dest) return false;
+   /* Size first: insufficient space must not leave a partial caption. */
+   size_t needed = 3; /* '[' + ']' + NUL */
+   unsigned count = 0;
    for (unsigned type = RR_SIGNAL_BOOL; type <= RR_SIGNAL_MIDI; ++type) {
       if (!(mask & RR_SIGNAL_TYPE_BIT(type))) continue;
-      const char *name = rrui_patch_pin_type_name((rr_signal_type_t)type);
-      if (used != 1) {
-         if (used + 2 >= capacity) return false;
-         dest[used++] = '|';
-      }
-      for (const char *p = name; *p; ++p) {
-         if (used + 2 >= capacity) return false;
-         dest[used++] = *p;
-      }
+      if (count++) needed++;
+      for (const char *p = rrui_patch_pin_type_name((rr_signal_type_t)type);
+           *p; ++p) needed++;
    }
-   if (used + 2 > capacity) return false;
+   if (needed > capacity) return false;
+   size_t used = 0;
+   dest[used++] = '[';
+   count = 0;
+   for (unsigned type = RR_SIGNAL_BOOL; type <= RR_SIGNAL_MIDI; ++type) {
+      if (!(mask & RR_SIGNAL_TYPE_BIT(type))) continue;
+      if (count++) dest[used++] = '|';
+      for (const char *p = rrui_patch_pin_type_name((rr_signal_type_t)type);
+           *p; ++p) dest[used++] = *p;
+   }
    dest[used++] = ']';
    dest[used] = 0;
    return true;
