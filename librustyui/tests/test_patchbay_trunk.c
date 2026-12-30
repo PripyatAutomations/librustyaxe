@@ -70,6 +70,22 @@ int main(void) {
    assert(!rrui_trunk_send_to_page(g, b, page)); /* live physical wire */
    assert(rrs_patch_disconnect(g, "source", "out", b, "P1"));
    assert(rrui_trunk_block(g, a, &av) && av.count == 1);
+   /* An unbound spare negotiates its signal on EACH new connection, not
+    * permanently on the first use. Once assigned, the opposite end must
+    * agree on that signal; a failed attempt must not change its type. */
+   assert(rrui_trunk_attach_terminal(g,b,"P1","serial.source","out",
+                                     4,0,true,1));
+   assert(rrui_trunk_block(g,a,&av) && !av.pins[0].spare &&
+          av.pins[0].type==4);
+   assert(!rrui_trunk_attach_terminal(g,a,"P1","wrong.type","in",
+                                      7,0,false,page));
+   assert(rrui_trunk_block(g,a,&av) && av.pins[0].type==4);
+   assert(rrui_trunk_attach_terminal(g,a,"P1","serial.sink","in",
+                                     4,0,false,page));
+   assert(rrui_trunk_detach_terminal(g,a,"P1","serial.sink","in",false));
+   assert(rrui_trunk_detach_terminal(g,b,"P1","serial.source","out",true));
+   assert(rrui_trunk_block(g,a,&av) && av.count==1 &&
+          av.pins[0].spare && av.pins[0].type==0);
    assert(rrui_trunk_send_to_page(g, b, page));
    assert(rrs_patch_node_remove(g, a));
    assert(!rrs_patch_node_find(g, b));
