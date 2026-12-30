@@ -1,9 +1,33 @@
 /* SPDX-License-Identifier: MIT */
 #include <librustyui/patchbay.h>
+#include <librustyui/patchbay.pin.h>
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 int main(void) {
+   /* Same plain-C pin presentation works without GTK, curses or GLib. */
+   const rr_signal_port_contract_t multi={
+      .port={.id="modem.data",.pin={RR_SIGNAL_ANY,RR_SIGNAL_ROLE_GENERIC},
+             .direction=RR_SIGNAL_INPUT},
+      .accepted_types=RR_SIGNAL_TYPE_BIT(RR_SIGNAL_PCM) |
+                      RR_SIGNAL_TYPE_BIT(RR_SIGNAL_MIDI)
+   };
+   char types[32]={0}, short_types[5]={0};
+   assert(rrui_patch_pin_types_caption(&multi,types,sizeof(types)));
+   assert(!strcmp(types,"[PCM|MIDI]"));
+   assert(!rrui_patch_pin_types_caption(&multi,short_types,sizeof(short_types)));
+   const rr_signal_port_contract_t fixed={
+      .port={.id="ptt",.pin={RR_SIGNAL_BOOL,RR_SIGNAL_ROLE_PTT},
+             .direction=RR_SIGNAL_INPUT}
+   };
+   assert(rrui_patch_pin_types_caption(&fixed,types,sizeof(types)));
+   assert(!strcmp(types,"[BOOL]"));
+   const rr_signal_port_contract_t not_advertised={
+      .port={.id="invalid",.pin={RR_SIGNAL_ANY,RR_SIGNAL_ROLE_GENERIC},
+             .direction=RR_SIGNAL_INPUT}
+   };
+   assert(!rrui_patch_pin_types_caption(&not_advertised,types,sizeof(types)));
    rrui_patch_view_t v;
    rrui_patch_view_init(&v);
    rrui_patch_view_resize(&v, 2000, 1200, 500, 300);
