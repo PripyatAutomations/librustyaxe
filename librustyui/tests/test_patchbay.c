@@ -17,6 +17,7 @@ int main(void) {
    assert(rrui_patch_pin_types_caption(&multi,types,sizeof(types)));
    assert(!strcmp(types,"[PCM|MIDI]"));
    assert(!rrui_patch_pin_types_caption(&multi,short_types,sizeof(short_types)));
+   assert(short_types[0] == 0); /* No misleading partial type list. */
    const rr_signal_port_contract_t fixed={
       .port={.id="ptt",.pin={RR_SIGNAL_BOOL,RR_SIGNAL_ROLE_PTT},
              .direction=RR_SIGNAL_INPUT}
