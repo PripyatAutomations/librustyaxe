@@ -981,6 +981,9 @@ gboolean rr_gtk_graph_trunk_node(const rrui_trunk_block_t *trunk, rr_gtk_graph_n
          case RRUI_GTK_SIGNAL_REAL:
             signal = RR_GTK_GRAPH_SIGNAL_REAL;
             break;
+         case RRUI_GTK_SIGNAL_MESSAGE:
+            signal = RR_GTK_GRAPH_SIGNAL_MESSAGE;
+            break;
          case RRUI_GTK_SIGNAL_MIDI:
             signal = RR_GTK_GRAPH_SIGNAL_SERIAL; /* distinct type, conservative drawing */
             break;
