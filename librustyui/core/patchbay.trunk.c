@@ -372,9 +372,20 @@ bool rrui_trunk_block(const rrs_patch_graph_t *g, const char *id, rrui_trunk_blo
             const char *socket = far_is_input ? link->out : link->in;
             /* A fully qualified endpoint is sufficient to follow the
              * wire across pages without inventing any graph connection. */
-            if (*terminal && *socket)
-               snprintf(dst->label, sizeof(dst->label),
-                        "%s:%s", terminal, socket);
+            if (*terminal && *socket) {
+               /* The endpoint caption is intentionally smaller than the
+                * two stable graph identifiers combined. Preserve the
+                * socket name, then use the remaining space for the node
+                * identifier; dynamic precisions keep -Wformat-truncation
+                * useful instead of hiding it with a cast or larger buffer. */
+               const size_t label_payload = sizeof(dst->label) - 2;
+               size_t socket_len = strlen(socket);
+               if (socket_len > label_payload) socket_len = label_payload;
+               const size_t terminal_len = label_payload - socket_len;
+               snprintf(dst->label, sizeof(dst->label), "%.*s:%.*s",
+                        (int)terminal_len, terminal,
+                        (int)socket_len, socket);
+            }
             break;
          }
       }
