@@ -121,21 +121,19 @@ rrui_gtk_patch_wire_items_t rrui_gtk_patch_wires_menu(
       GCallback on_disconnect, GCallback on_highlight,
       GCallback on_duplicate, gpointer user) {
    rrui_gtk_patch_wire_items_t out = {0};
+   /* Context menus already convey availability through disabled items.
+    * Hover popups obscure adjacent actions and can cover a whole submenu. */
    GtkWidget *head = gtk_menu_item_new_with_label("Wires");
    GtkWidget *sub = gtk_menu_new();
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(head),sub);
    GtkWidget *automatic = gtk_menu_item_new_with_label("Auto-Connect");
    gtk_widget_set_sensitive(automatic,
       rrui_patch_menu_enabled(RRUI_PATCH_WIRE_AUTOCONNECT,policy));
-   gtk_widget_set_tooltip_text(automatic,
-      "Disabled until a type-safe auto-router is available.");
    gtk_menu_shell_append(GTK_MENU_SHELL(sub),automatic);
 
    out.disconnect = gtk_menu_item_new_with_label("Disconnect All");
    gtk_widget_set_sensitive(out.disconnect,can_disconnect &&
       rrui_patch_menu_enabled(RRUI_PATCH_WIRE_DISCONNECT_ALL,policy));
-   gtk_widget_set_tooltip_text(out.disconnect,
-      "Disconnect supported links to these blocks; other links remain unchanged.");
    if (on_disconnect)
       g_signal_connect(out.disconnect,"activate",on_disconnect,user);
    gtk_menu_shell_append(GTK_MENU_SHELL(sub),out.disconnect);
@@ -156,9 +154,6 @@ rrui_gtk_patch_wire_items_t rrui_gtk_patch_wires_menu(
    const gboolean clonable =
       rrui_patch_menu_enabled(RRUI_PATCH_DUPLICATE_BLOCK,policy);
    gtk_widget_set_sensitive(out.duplicate,clonable);
-   if (!clonable)
-      gtk_widget_set_tooltip_text(out.duplicate,
-         "This block has no safe independent-instance factory.");
    if (on_duplicate)
       g_signal_connect(out.duplicate,"activate",on_duplicate,user);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),out.duplicate);
