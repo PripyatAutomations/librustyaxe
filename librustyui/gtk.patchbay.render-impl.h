@@ -2214,7 +2214,11 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
    const gboolean inactive=e->pending ||
       nodes[e->from].stale || nodes[e->from].failed ||
       nodes[e->to].stale || nodes[e->to].failed;
-   *x_offset = inactive ? 50. : 34.;
+   /* Move the fan-in splice upstream so parallel producer runs merge
+    * sooner and share a useful final trunk. Larger fan-ins benefit from a
+    * little more common corridor; the caller clamps this to available gap. */
+   *x_offset = MIN(112., (inactive ? 80. : 64.) +
+                         ((double)total - 2.) * 16.);
    return TRUE;
 }
 /* Compare the actual output socket, not a legacy channel hint.
@@ -2469,6 +2473,8 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    const gboolean fanin_approach = sd == 1 && td == -1 && x1 - x0 >= 112. &&
       graph_wire_fanin_approach(nodes, count, edges, edge_count, index,
                                 &arrival_offset, &arrival_x_offset);
+   if (fanin_approach)
+      arrival_x_offset = MIN(arrival_x_offset, MAX(28., (x1-x0)*.35));
    double bottom = MAX(a->y+rr_gtk_graph_node_height(a),b->y+rr_gtk_graph_node_height(b));
    rrui_wire_style_t style=rr_gtk_graph_wire_style(rr_gtk_graph_rackbay_style());
    /* Remembered inactive connections should use legible orthogonal
