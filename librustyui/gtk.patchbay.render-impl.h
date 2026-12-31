@@ -2672,9 +2672,47 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
           * Fan-in arrival_offset already ranks the distinct sources by
           * position: spread their upstream turns too, while keeping the
           * short common terminal and bounded maze fallback unchanged. */
-         const double preferred_mid = source_fanout
+         double preferred_mid = source_fanout
             ? x0 + MIN(42., gap * .32)
             : x0 + gap * .5 + route_lane + arrival_offset * .85;
+         /* Two (or more) stereo-producing trunk blocks feeding one
+          * speaker must not choose the same midpoint for L/R and then
+          * weave across each other's horizontal run. Assign one aisle
+          * per producer, in vertical order, and a second short offset
+          * for that producer's individual L/R socket. The upper source
+          * turns nearer the speaker; the lower source turns earlier.
+          * Arrival Y already separates their horizontal runs. */
+         if (!source_fanout && socket_siblings && gap >= 180.) {
+            unsigned producers=0, producer_rank=0;
+            for (guint j=0;j<edge_count;j++) {
+               const rr_gtk_graph_edge_t *peer=&edges[j];
+               if (peer->trunk_pair || peer->to!=e->to ||
+                   peer->from>=count ||
+                   nodes[peer->from].hidden ||
+                   !graph_edge_pcm(nodes,count,peer)) continue;
+               gboolean seen=FALSE;
+               for (guint k=0;k<j;k++) {
+                  if (edges[k].to==e->to && edges[k].from==peer->from &&
+                      !edges[k].trunk_pair &&
+                      graph_edge_pcm(nodes,count,&edges[k])) {
+                     seen=TRUE; break;
+                  }
+               }
+               if (seen) continue;
+               const rr_gtk_graph_node_t *p=&nodes[peer->from];
+               if (p->y<a->y || (p->y==a->y &&
+                   (p->x<a->x || (p->x==a->x && peer->from<e->from))))
+                  producer_rank++;
+               producers++;
+            }
+            if (producers>1) {
+               const double group_fraction=CLAMP(.30+
+                  .22*(double)(producers-1-producer_rank),.30,.74);
+               const double socket_offset=((double)socket_rank-
+                  (double)socket_siblings*.5)*22.;
+               preferred_mid=x0+gap*group_fraction+socket_offset;
+            }
+         }
          /* Keep the source stem and the upstream splice distinct even in
           * narrow corridors; large lane offsets must not reverse the run. */
          const double mid = CLAMP(preferred_mid,x0+24.,junction_x-24.);
