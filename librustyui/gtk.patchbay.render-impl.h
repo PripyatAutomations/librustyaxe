@@ -2209,6 +2209,10 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
    const rr_gtk_graph_edge_t *e = &edges[index];
    if (!graph_edge_pcm(nodes,count,e)) return FALSE;
    unsigned rank = 0, total = 0;
+   gboolean mixed_activity = FALSE;
+   const gboolean inactive=e->pending ||
+      nodes[e->from].stale || nodes[e->from].failed ||
+      nodes[e->to].stale || nodes[e->to].failed;
    for (guint j = 0; j < edge_count; j++) {
       const rr_gtk_graph_edge_t *other = &edges[j];
       if (other->trunk_pair || other->kind != e->kind ||
@@ -2223,6 +2227,10 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
       /* An offline remembered wire and a live wire still compete for
        * the same L/R input corridor. Rank them together so neither
        * overlays the other in the final approach to the socket. */
+      const gboolean other_inactive=other->pending ||
+         nodes[other->from].stale || nodes[other->from].failed ||
+         nodes[other->to].stale || nodes[other->to].failed;
+      if(other_inactive!=inactive) mixed_activity=TRUE;
       const rr_gtk_graph_node_t *oa = &nodes[other->from];
       const rr_gtk_graph_node_t *ea = &nodes[e->from];
       const unsigned other_source = (other->exact_ports || other->exact_from) ?
@@ -2248,14 +2256,12 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
    /* A remembered/offline cable is a different visual state, not a
     * continuation of the live PCM net. Keep its final approach separate
     * so a red dashed lead cannot conceal the live cyan cable. */
-   const gboolean inactive=e->pending ||
-      nodes[e->from].stale || nodes[e->from].failed ||
-      nodes[e->to].stale || nodes[e->to].failed;
-   /* Move the fan-in splice upstream so parallel producer runs merge
-    * sooner and share a useful final trunk. Larger fan-ins benefit from a
-    * little more common corridor; the caller clamps this to available gap. */
-   *x_offset = MIN(112., (inactive ? 80. : 64.) +
-                         ((double)total - 2.) * 16.);
+   /* Mixed live/dormant cables are separate display tracks, never
+    * one solid/dashed terminal run. Keep the shared end to a 12px socket
+    * lead; same-state fan-ins can use a longer common cable. */
+   *x_offset = mixed_activity ? 12. :
+      MIN(112., (inactive ? 80. : 64.) +
+                   ((double)total - 2.) * 16.);
    return TRUE;
 }
 /* Compare the actual output socket, not a legacy channel hint.
@@ -2411,7 +2417,11 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
       const gboolean other_inactive = other->pending ||
          nodes[other->from].stale || nodes[other->from].failed ||
          nodes[other->to].stale || nodes[other->to].failed;
-      if (j != index && source_match && other_inactive == inactive)
+      /* A saved inactive branch still belongs to the same source
+       * socket net: shape both it and the live branch around one short
+       * source stem, then fork visibly. Counting only same-state wires
+       * left red dashed and cyan stems coincident across the graph. */
+      if (j != index && source_match)
          source_fanout++;
       if (!other_inactive) live++;
       /* Order the branches by their other endpoint's visual position.
