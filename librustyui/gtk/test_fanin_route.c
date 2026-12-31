@@ -130,6 +130,49 @@ int main(void) {
    cairo_destroy(cr);
    cairo_surface_destroy(surface);
    if(remembered.seen!=4 || remembered.dangling)return 7;
-   puts("PASS: distinct L/R live and missing mixer fan-in corridors");
+   /* Virtual switch outlets are separate graph nodes over one parent
+    * face. Their cables must use separate return aisles even though the
+    * endpoint nodes share the same visual position. */
+   rr_gtk_graph_port_t outlet_top={
+      .name="OUT1",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+      .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=146.
+   };
+   rr_gtk_graph_port_t outlet_bottom={
+      .name="OUT2",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+      .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=176.
+   };
+   rr_gtk_graph_port_t trunk_ports[]={
+      {.name="PIN1",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+       .output=FALSE,.x=RR_GTK_GRAPH_NODE_W,.y=146.},
+      {.name="PIN2",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+       .output=FALSE,.x=RR_GTK_GRAPH_NODE_W,.y=176.}
+   };
+   rr_gtk_graph_node_t virtual_outlets[]={
+      {.x=520.,.y=0.,.title="OUT1",.ports=&outlet_top,.port_count=1,
+       .route_group="proc.utility.7"},
+      {.x=520.,.y=0.,.title="OUT2",.ports=&outlet_bottom,.port_count=1,
+       .route_group="proc.utility.7"},
+      {.x=100.,.y=0.,.title="Trunk A",
+       .ports=trunk_ports,.port_count=2}
+   };
+   rr_gtk_graph_edge_t virtual_edges[]={
+      {.from=0,.to=2,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0},
+      {.from=1,.to=2,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=1}
+   };
+   rr_gtk_graph_set_wire_style(FALSE,RRUI_WIRE_ROUTED);
+   rrui_wire_route_t virtual_routes[2];
+   for(unsigned i=0;i<2;i++) {
+      virtual_routes[i]=rr_gtk_graph_wire_route(
+         virtual_outlets,3,virtual_edges,2,i);
+      if(virtual_routes[i].count<4)return 8;
+   }
+   double aisle_y[2]={-INFINITY,-INFINITY};
+   for(unsigned i=0;i<2;i++)
+      for(unsigned p=0;p<virtual_routes[i].count;p++)
+         aisle_y[i]=fmax(aisle_y[i],virtual_routes[i].p[p].y);
+   if(fabs(aisle_y[0]-aisle_y[1])<16.)return 9;
+   puts("PASS: distinct fan-in and sibling virtual-outlet cable aisles");
    return 0;
 }

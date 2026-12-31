@@ -1502,7 +1502,7 @@ static void graph_inactive_backplates(cairo_t *cr, const rr_gtk_graph_node_t *no
       cairo_arc(cr, x + radius, y + h - radius, radius, G_PI_2, G_PI);
       cairo_arc(cr, x + radius, y + radius, radius, G_PI, 3. * G_PI_2);
       cairo_close_path(cr);
-      cairo_set_source_rgba(cr, .92, .17, .22, .075);
+      cairo_set_source_rgba(cr, .92, .17, .22, .13);
       cairo_fill_preserve(cr);
       /* Tiny round dashes read as dots, not as the long dashed inactive
        * cables. The status belongs to the block, never to its connections. */
@@ -2044,10 +2044,12 @@ static void graph_wrapped_node_captions(cairo_t *cr,
 }
 /* Geometry shared by rendering and host wire selection. Explicit port
  * coordinates are authoritative. Legacy edges use their resolved lanes. */
-/* Exact geometry key, not pointer identity, runtime values, or a hash
- * alone. Several independent snapshots (local, server, trunk overlay,
- * highlight) can coexist. Entries have a strict memory bound.
- * GTK owns this cache on its main thread. */
+/* Geometry-scoped LRU. Full obstacle arrays can be tens of kilobytes
+ * per edge: repeatedly hashing and comparing GBytes holding that entire
+ * array dominated GTK draw time (including unrelated modal dialogs).
+ * Fingerprint the initialized scalar values into two independent 64-bit
+ * streams, then use a fixed-size 16-byte key. Two digests keep accidental
+ * collisions negligible while invalidating routes on all geometry edits. */
 #define GRAPH_ROUTE_CACHE_LIMIT 2048u
 #define GRAPH_ROUTE_CACHE_BYTES (16u * 1024u * 1024u)
 static GHashTable *graph_route_cache;
@@ -2057,23 +2059,39 @@ typedef struct {
    rrui_wire_route_t route;
    GList *lru;
 } graph_route_cache_value_t;
-static void graph_route_cache_append(GByteArray *key, const void *value, gsize size) {
-   g_byte_array_append(key, value, size);
+typedef struct {
+   guint64 a,b;
+} graph_route_fingerprint_t;
+static void graph_route_fingerprint_add(graph_route_fingerprint_t *hash,
+                                        const void *data,gsize size) {
+   const guint8 *bytes=data;
+   for(gsize i=0;i<size;i++) {
+      hash->a=(hash->a ^ bytes[i])*G_GUINT64_CONSTANT(0x100000001b3);
+      hash->b=(hash->b ^ bytes[i])*G_GUINT64_CONSTANT(0x9e3779b185ebca87);
+      hash->b^=hash->b>>29;
+   }
 }
-static GBytes *graph_route_key(const rrui_wire_obstacle_t *boxes, guint count,
+static void graph_route_cache_append(GByteArray *key,const void *value,gsize size) {
+   g_byte_array_append(key,value,size);
+}
+static GBytes *graph_route_key(const rrui_wire_obstacle_t *boxes,guint count,
     double x0,double y0,double x1,double y1,int sd,int td,double bottom,
     double route_lane,rrui_wire_style_t style) {
-   GByteArray *key = g_byte_array_sized_new(128 + count * 32u);
-   /* Arrays contain only initialized scalar values, without padding. */
-   const double geometry[] = {x0,y0,x1,y1,bottom,graph_wire_sag,route_lane};
-   const gint options[] = {sd,td,(gint)style};
-   graph_route_cache_append(key,geometry,sizeof(geometry));
-   graph_route_cache_append(key,options,sizeof(options));
-   for (guint i=0;i<count;i++) {
-      const double rect[] = {boxes[i].left,boxes[i].top,boxes[i].right,boxes[i].bottom};
-      graph_route_cache_append(key,rect,sizeof(rect));
+   graph_route_fingerprint_t hash={
+      G_GUINT64_CONSTANT(0xcbf29ce484222325),
+      G_GUINT64_CONSTANT(0x6c62272e07bb0142)
+   };
+   const double geometry[]={x0,y0,x1,y1,bottom,graph_wire_sag,route_lane};
+   const gint options[]={sd,td,(gint)style};
+   graph_route_fingerprint_add(&hash,geometry,sizeof(geometry));
+   graph_route_fingerprint_add(&hash,options,sizeof(options));
+   graph_route_fingerprint_add(&hash,&count,sizeof(count));
+   for(guint i=0;i<count;i++) {
+      const double rect[]={boxes[i].left,boxes[i].top,
+                           boxes[i].right,boxes[i].bottom};
+      graph_route_fingerprint_add(&hash,rect,sizeof(rect));
    }
-   return g_byte_array_free_to_bytes(key);
+   return g_bytes_new(&hash,sizeof(hash));
 }
 static gboolean graph_route_cache_get(GBytes *key,rrui_wire_route_t *route) {
    if (!graph_route_cache) return FALSE;
@@ -2214,7 +2232,11 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
    const gboolean inactive=e->pending ||
       nodes[e->from].stale || nodes[e->from].failed ||
       nodes[e->to].stale || nodes[e->to].failed;
-   *x_offset = inactive ? 50. : 34.;
+   /* Move the fan-in splice upstream so parallel producer runs merge
+    * sooner and share a useful final trunk. Larger fan-ins benefit from a
+    * little more common corridor; the caller clamps this to available gap. */
+   *x_offset = MIN(112., (inactive ? 80. : 64.) +
+                         ((double)total - 2.) * 16.);
    return TRUE;
 }
 /* Compare the actual output socket, not a legacy channel hint.
@@ -2251,6 +2273,17 @@ static gboolean graph_edge_same_source_socket(const rr_gtk_graph_node_t *nodes,
 /* Only cables ending on the same physical input socket can share a
  * destination trunk. A coincident crossing or adjacent L/R input
  * is never a splice. */
+/* Separate graph nodes can represent sockets painted over one parent face.
+ * Treat those sibling endpoints as parallel routes when they share a target. */
+static gboolean graph_edge_same_route_group_source(
+      const rr_gtk_graph_node_t *nodes,
+      const rr_gtk_graph_edge_t *a, const rr_gtk_graph_edge_t *b) {
+   if (!nodes || !a || !b || a->from == b->from || a->to != b->to)
+      return FALSE;
+   const char *ag=nodes[a->from].route_group;
+   const char *bg=nodes[b->from].route_group;
+   return ag && *ag && bg && !strcmp(ag,bg);
+}
 static gboolean graph_edge_same_destination_socket(
       const rr_gtk_graph_node_t *nodes,
       const rr_gtk_graph_edge_t *a, const rr_gtk_graph_edge_t *b) {
@@ -2273,7 +2306,20 @@ static gboolean graph_edge_same_destination_socket(
    if (a_exact != b_exact) return FALSE;
    return a_exact ? a->to_port == b->to_port : a->dst_pin == b->dst_pin;
 }
-rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guint count,
+/* Local geometry memo: avoid recursively recalculating earlier wires
+ * once for every dependent wire and again during splice painting. */
+typedef struct {
+   const rr_gtk_graph_node_t *nodes;
+   const rr_gtk_graph_edge_t *edges;
+   guint count, edge_count;
+   rrui_wire_route_t *routes;
+   guint8 *ready;
+} graph_route_pass_t;
+static graph_route_pass_t *graph_route_pass;
+static rrui_wire_route_t graph_wire_route_calculate(
+   const rr_gtk_graph_node_t *nodes,guint count,
+   const rr_gtk_graph_edge_t *edges,guint edge_count,guint index);
+static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *nodes, guint count,
     const rr_gtk_graph_edge_t *edges, guint edge_count, guint index) {
    rrui_wire_route_t empty = {0};
    if (!nodes || !edges || index >= edge_count) return empty;
@@ -2320,6 +2366,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
          return rr_gtk_graph_wire_route(nodes,count,edges,edge_count,j);
    }
    unsigned lane = 0, live = 0, pair_count = 0, source_fanout = 0;
+   unsigned grouped_pair_count = 0;
    for (guint j=0; j<edge_count; j++) {
       const rr_gtk_graph_edge_t *other=&edges[j];
       if (other->trunk_pair || other->kind != e->kind ||
@@ -2330,14 +2377,16 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
       if (j!=index && other->pending==e->pending &&
           graph_same_pcm_pair(nodes,count,e,other)) continue;
       /* Distinct pins on the same pair of blocks still share a corridor;
-        * reserve stable separate routes rather than overlapping stems. */
-       /* Two destination ears fed by the same mono source socket are
-        * fanout, not parallel cables. Only distinct source sockets on the
-        * same block pair need separate corridors. */
-       const gboolean parallel_match = other->from == e->from &&
-                                       other->to == e->to && !source_match;
+       * virtual sockets sharing one faceplate need the same treatment even
+       * though each socket has its own graph-node identity. */
+      const gboolean grouped_parallel =
+         graph_edge_same_route_group_source(nodes,e,other);
+      const gboolean parallel_match =
+         (other->from == e->from && other->to == e->to && !source_match) ||
+         grouped_parallel;
        if (parallel_match && other->kind == e->kind) {
           pair_count++;
+          if (grouped_parallel) grouped_pair_count++;
        }
        if (!source_match && !target_match && !parallel_match) continue;
       const gboolean other_inactive = other->pending ||
@@ -2362,15 +2411,30 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
          }
       }
       if (parallel_match) {
-          /* Sort equal-node links by physical pin identity, not by
-           * volatile enumeration order. Duplicate port pairs use index. */
-          unsigned os = (other->exact_ports || other->exact_from) ?
-                         other->from_port : other->src_pin;
-          unsigned es = (e->exact_ports || e->exact_from) ? e->from_port : e->src_pin;
-          unsigned ot = (other->exact_ports || other->exact_to) ?
-                         other->to_port : other->dst_pin;
-          unsigned et = (e->exact_ports || e->exact_to) ? e->to_port : e->dst_pin;
-          prior = os < es || (os == es && (ot < et || (ot == et && j < index)));
+          if (grouped_parallel) {
+             /* Sibling virtual outlets share parent x/y; order by the
+              * actual source socket coordinates for stable lane assignment. */
+             const rr_gtk_graph_port_t *op=graph_pcm_port(&nodes[other->from],other,TRUE);
+             const double own_y=a->y+(ap?ap->y:pin_y(a,e->src_pin,FALSE));
+             const double peer_y=nodes[other->from].y+
+                (op?op->y:pin_y(&nodes[other->from],other->src_pin,FALSE));
+             const double own_x=a->x+(ap?ap->x:RR_GTK_GRAPH_NODE_W);
+             const double peer_x=nodes[other->from].x+
+                (op?op->x:RR_GTK_GRAPH_NODE_W);
+             prior = peer_y < own_y ||
+                (peer_y == own_y && (peer_x < own_x ||
+                 (peer_x == own_x && j < index)));
+          } else {
+             /* Sort equal-node links by physical pin identity, not by
+              * volatile enumeration order. Duplicate port pairs use index. */
+             unsigned os = (other->exact_ports || other->exact_from) ?
+                            other->from_port : other->src_pin;
+             unsigned es = (e->exact_ports || e->exact_from) ? e->from_port : e->src_pin;
+             unsigned ot = (other->exact_ports || other->exact_to) ?
+                            other->to_port : other->dst_pin;
+             unsigned et = (e->exact_ports || e->exact_to) ? e->to_port : e->dst_pin;
+             prior = os < es || (os == es && (ot < et || (ot == et && j < index)));
+          }
        }
        /* Fanout from the *same socket* is one electrical/audio net.
         * It should share the initial corridor and branch near the targets,
@@ -2389,7 +2453,9 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
     * descending, and earlier when ascending. Otherwise the lower wire's
     * horizontal lead crosses the upper wire's vertical leg. Apply this
     * to remembered topology as well as live connections. */
-   double route_lane = 8. * lane;
+   /* Virtual outlets have no single shared pin stem: give each sibling
+    * a full, clearly visible aisle rather than the compact 8px pin offset. */
+   double route_lane = (grouped_pair_count ? 18. : 8.) * lane;
    if (pair_count && sd == 1 && td == -1 && y1 > y0) {
       route_lane = -route_lane;
    }
@@ -2438,17 +2504,19 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    const gboolean fanin_approach = sd == 1 && td == -1 && x1 - x0 >= 112. &&
       graph_wire_fanin_approach(nodes, count, edges, edge_count, index,
                                 &arrival_offset, &arrival_x_offset);
+   if (fanin_approach)
+      arrival_x_offset = MIN(arrival_x_offset, MAX(28., (x1-x0)*.35));
    double bottom = MAX(a->y+rr_gtk_graph_node_height(a),b->y+rr_gtk_graph_node_height(b));
    rrui_wire_style_t style=rr_gtk_graph_wire_style(rr_gtk_graph_rackbay_style());
    /* Remembered inactive connections should use legible orthogonal
     * fanout, not a nest of large dashed cubic curves over live cables.
     * Respect explicit Curved user preference; AUTO alone is simplified. */
    if (inactive && style == RRUI_WIRE_AUTO) style = RRUI_WIRE_ROUTED;
-   /* AUTO may otherwise choose two independent cubic splines, which
-    * cannot form an unambiguous branch or distinct mixer-input aisles.
-    * Force orthogonal topology only where an actual fanout/fanin exists;
-    * explicit Curved preference remains untouched. */
-   if (style == RRUI_WIRE_AUTO && (source_fanout || fanin_approach))
+   /* A physical splice is an orthogonal junction, regardless of the
+    * user's ordinary cable curve preference. A curved branch can appear to
+    * enter the junction tangentially or cross the other branch; keep the
+    * lead and the first/last departure segment straight. */
+   if (source_fanout || fanin_approach)
       style = RRUI_WIRE_ROUTED;
    if (style == RRUI_WIRE_CURVED) return empty;
    /* Adjacent, facing sockets with a clear horizontal corridor need no
@@ -2470,7 +2538,10 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
       }
       if (clear && graph_wire_sag == 0. && route_lane == 0.) return empty;
    }
-   rrui_wire_obstacle_t *boxes=g_new(rrui_wire_obstacle_t,count);
+   /* One prior orthogonal route can contribute at most MAX_POINTS-1
+    * reserved segments. The graph snapshot is immutable for this pass. */
+   rrui_wire_obstacle_t *boxes=g_new(rrui_wire_obstacle_t,
+      count+2u+(gsize)index*(RRUI_WIRE_MAX_POINTS-1u));
    unsigned used=0;
    for (guint j=0;j<count;j++) {
       const rr_gtk_graph_node_t *n=&nodes[j];
@@ -2485,27 +2556,60 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
       boxes[used++]=(rrui_wire_obstacle_t){n->x-5.,n->y-10.,
          n->x+RR_GTK_GRAPH_NODE_W+5.,n->y+rr_gtk_graph_node_height(n)+10.};
    }
-   /* Cache includes which rectangles belong to the endpoints: those
-    * are appended after the ordinary obstacle list. */
-   GBytes *geometry=graph_route_key(boxes,used,x0,y0,x1,y1,sd,td,bottom,route_lane,style);
-   GByteArray *key_bytes=g_byte_array_new();
-   gsize geometry_size;
-   const guint8 *geometry_data=g_bytes_get_data(geometry,&geometry_size);
-   g_byte_array_append(key_bytes,geometry_data,geometry_size);
-   graph_route_cache_append(key_bytes,&intervening,sizeof(intervening));
-   graph_route_cache_append(key_bytes,&arrival_offset,sizeof(arrival_offset));
-   graph_route_cache_append(key_bytes,&arrival_x_offset,sizeof(arrival_x_offset));
-   graph_route_cache_append(key_bytes,&source_fanout,sizeof(source_fanout));
-   graph_route_cache_append(key_bytes,&fanin_approach,sizeof(fanin_approach));
-   graph_route_cache_append(key_bytes,&socket_siblings,sizeof(socket_siblings));
-   graph_route_cache_append(key_bytes,&socket_rank,sizeof(socket_rank));
-   GBytes *key=g_byte_array_free_to_bytes(key_bytes);
-   g_bytes_unref(geometry);
-   rrui_wire_route_t cached;
-   if (graph_route_cache_get(key,&cached)) {
-      g_bytes_unref(key);
-      g_free(boxes);
-      return cached;
+   /* Reserve every earlier, independent cable corridor. A wire is not
+    * allowed to cross or run alongside another net: keep at least 16px
+    * between centerlines (8px clearance on each side). Same-source fanout
+    * and same-input fanin are deliberately exempt; those are electrical
+    * branches and the painter supplies their explicit splice junction. */
+   for (guint j=0;j<index;j++) {
+      const rr_gtk_graph_edge_t *peer=&edges[j];
+      if (peer->trunk_pair || peer->kind!=e->kind ||
+          peer->from>=count || peer->to>=count ||
+          nodes[peer->from].hidden || nodes[peer->to].hidden ||
+          graph_edge_same_source_socket(nodes,e,peer) ||
+          graph_edge_same_destination_socket(nodes,e,peer))
+         continue;
+      rrui_wire_route_t occupied=rr_gtk_graph_wire_route(
+         nodes,count,edges,edge_count,j);
+      for (guint k=1;k<occupied.count;k++) {
+         const rrui_wire_point_t p=occupied.p[k-1], q=occupied.p[k];
+         if (fabs(p.x-q.x)<.01) {
+            boxes[used++]=(rrui_wire_obstacle_t){
+               p.x-8.,MIN(p.y,q.y)-8.,p.x+8.,MAX(p.y,q.y)+8.};
+         } else if (fabs(p.y-q.y)<.01) {
+            boxes[used++]=(rrui_wire_obstacle_t){
+               MIN(p.x,q.x)-8.,p.y-8.,MAX(p.x,q.x)+8.,p.y+8.};
+         }
+      }
+   }
+   /* The drawing pass already memoizes routes by edge index.
+    * Avoid serializing and hashing a growing obstacle list on every
+    * interaction: that was a major CPU hot spot in perf samples. All
+    * calls through rr_gtk_graph_wire_route() have a temporary route
+    * frame, including standalone route queries; no cross-frame cache is
+    * needed to preserve correct geometry when blocks move. */
+   GBytes *key=NULL;
+   if(!graph_route_pass) {
+      GBytes *geometry=graph_route_key(boxes,used,x0,y0,x1,y1,sd,td,bottom,route_lane,style);
+      GByteArray *key_bytes=g_byte_array_new();
+      gsize geometry_size;
+      const guint8 *geometry_data=g_bytes_get_data(geometry,&geometry_size);
+      g_byte_array_append(key_bytes,geometry_data,geometry_size);
+      graph_route_cache_append(key_bytes,&intervening,sizeof(intervening));
+      graph_route_cache_append(key_bytes,&arrival_offset,sizeof(arrival_offset));
+      graph_route_cache_append(key_bytes,&arrival_x_offset,sizeof(arrival_x_offset));
+      graph_route_cache_append(key_bytes,&source_fanout,sizeof(source_fanout));
+      graph_route_cache_append(key_bytes,&fanin_approach,sizeof(fanin_approach));
+      graph_route_cache_append(key_bytes,&socket_siblings,sizeof(socket_siblings));
+      graph_route_cache_append(key_bytes,&socket_rank,sizeof(socket_rank));
+      key=g_byte_array_free_to_bytes(key_bytes);
+      g_bytes_unref(geometry);
+      rrui_wire_route_t cached;
+      if(graph_route_cache_get(key,&cached)) {
+         g_bytes_unref(key);
+         g_free(boxes);
+         return cached;
+      }
    }
    rrui_wire_route_t route=rrui_wire_route(style,x0,y0,x1,y1,sd,td,bottom,route_lane);
    if (!route.count && !rrui_wire_curve_clear(x0,y0,x1,y1,graph_wire_sag,boxes,intervening))
@@ -2520,10 +2624,13 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
          /* Fanout and fanin can coexist (e.g. a mono filter feeding
           * both ears of a mixer). Give both branches the same source
           * lead even when each destination has other producers. */
-         const double mid = source_fanout
-            ? x0 + MIN(42., gap * .32)
-            : x0 + CLAMP(gap * .5 + route_lane, 24., gap - 24.);
          const double junction_x = x1 - arrival_x_offset;
+         const double preferred_mid = source_fanout
+            ? x0 + MIN(42., gap * .32)
+            : x0 + gap * .5 + route_lane;
+         /* Keep the source stem and the upstream splice distinct even in
+          * narrow corridors; large lane offsets must not reverse the run. */
+         const double mid = CLAMP(preferred_mid,x0+24.,junction_x-24.);
          rrui_wire_route_t approach = {
             .p = {{x0,y0}, {mid,y0}, {mid,y1 + arrival_offset},
                   {junction_x,y1 + arrival_offset},
@@ -2574,25 +2681,81 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
        * relative to the wire tips so terminal leads remain legal.
        * The simple corridor path is accepted only when it also clears
        * these faces. */
-      if (!rrui_wire_route_clear(&route,boxes,used)) {
+      /* Reverse-facing fanout often has a usable narrow aisle between
+       * the source and destination blocks (for example, a filter above a
+       * waterfall). The first clear U-route can go all the way around both
+       * blocks and miss that aisle. Run the bounded maze for these bundles
+       * even when the fallback is clear, then keep whichever path is shorter. */
+      const gboolean compact_reverse_fanout =
+         source_fanout && sd == 1 && td == -1 && x1 < x0;
+      if (!rrui_wire_route_clear(&route,boxes,used) ||
+          compact_reverse_fanout) {
          rrui_wire_route_t maze=rrui_wire_maze((rrui_wire_point_t){x0,y0},
             sd>0?RRUI_WIRE_EAST:RRUI_WIRE_WEST,
             (rrui_wire_point_t){x1,y1},td>0?RRUI_WIRE_EAST:RRUI_WIRE_WEST,
-            boxes,used,12.+MIN(24.,fabs(route_lane)),24.,0.,0.,12000);
-         if (maze.count) route=maze;
+            boxes,used,12.+MIN(24.,fabs(route_lane)),24.,0.,0.,
+            /* Each maze step scans all obstacles; the old 12,000-step
+             * search on 32-link canvases blocked GTK for 2-4 seconds.
+             * Keep the full budget for small isolated graphs, but bound
+             * work per cable on interactive/large graphs. */
+            edge_count<=8u && used<=24u ? 12000u :
+            edge_count<=16u && used<=48u ? 1200u : 256u);
+         if (maze.count &&
+             (!rrui_wire_route_clear(&route,boxes,used) ||
+              rrui_wire_route_length(&maze)+.01 <
+                 rrui_wire_route_length(&route)))
+            route=maze;
       }
    }
-   graph_route_cache_put(key,&route);
-   g_bytes_unref(key);
+   if(key) {
+      graph_route_cache_put(key,&route);
+      g_bytes_unref(key);
+   }
    g_free(boxes);
    return route;
 }
-static void graph_routed_path(cairo_t *cr, const rrui_wire_route_t *r) {
+rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes,
+      guint count,const rr_gtk_graph_edge_t *edges,
+      guint edge_count,guint index) {
+   rrui_wire_route_t empty={0};
+   if(!nodes || !edges || index>=edge_count)return empty;
+   graph_route_pass_t local={0};
+   graph_route_pass_t *pass=graph_route_pass;
+   const gboolean own=!pass || pass->nodes!=nodes ||
+      pass->edges!=edges || pass->count!=count ||
+      pass->edge_count!=edge_count;
+   if(own) {
+      local=(graph_route_pass_t){
+         .nodes=nodes,.edges=edges,.count=count,.edge_count=edge_count,
+         .routes=g_new0(rrui_wire_route_t,edge_count),
+         .ready=g_new0(guint8,edge_count)
+      };
+      pass=&local;
+   }
+   graph_route_pass_t *previous=graph_route_pass;
+   graph_route_pass=pass;
+   if(!pass->ready[index]) {
+      pass->routes[index]=graph_wire_route_calculate(
+         nodes,count,edges,edge_count,index);
+      pass->ready[index]=TRUE;
+   }
+   rrui_wire_route_t result=pass->routes[index];
+   graph_route_pass=previous;
+   if(own) {
+      g_free(local.ready);
+      g_free(local.routes);
+   }
+   return result;
+}
+static void graph_routed_path(cairo_t *cr, const rrui_wire_route_t *r,
+                               gboolean square_start, gboolean square_end) {
    cairo_move_to(cr,r->p[0].x,r->p[0].y);
    for (unsigned i=1; i+1<r->count; i++) {
       const rrui_wire_point_t a=r->p[i-1], b=r->p[i], c=r->p[i+1];
       double d0=hypot(b.x-a.x,b.y-a.y), d1=hypot(c.x-b.x,c.y-b.y);
-      if (d0 < .001 || d1 < .001) {
+      if (d0 < .001 || d1 < .001 ||
+          (square_start && i==1) ||
+          (square_end && i+2==r->count)) {
          cairo_line_to(cr,b.x,b.y);
          continue;
       }
@@ -2685,8 +2848,15 @@ static const gboolean *graph_highlight_edge_mask;
  * Named sockets also cover exact-port server and plugin edges. */
 static gboolean graph_audio_source_right(const rr_gtk_graph_edge_t *edge,
                                           const rr_gtk_graph_port_t *source) {
+   if (source && source->signal == RR_GTK_GRAPH_SIGNAL_AUDIO &&
+       source->pcm_lane)
+      return source->pcm_lane == 2;
    if (source && source->signal == RR_GTK_GRAPH_SIGNAL_AUDIO && source->name) {
       const char *n = source->name;
+      /* A trunk row displays block:pin; the remote socket's own
+       * lane determines wire color, never its enclosing block name. */
+      const char *socket = strrchr(n, ':');
+      if (socket) n = socket + 1;
       if (!strcmp(n, "R") || !strcmp(n, "FR") || !strcmp(n, "SR") ||
           !strcmp(n, "BR") || !strcmp(n, "RIGHT") ||
           !strcmp(n, "R OUT") || !strcmp(n, "OUT R") ||
@@ -2750,6 +2920,15 @@ double rr_gtk_graph_wire_path_distance(const cairo_path_t *flat, double x, doubl
    return best;
 }
 static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
+   /* Reuse routes within this paint only; recompute when block geometry
+    * changes so dragging never sees stale cable positions. */
+   graph_route_pass_t frame={
+      .nodes=nodes,.edges=edges,.count=n_nodes,.edge_count=n_edges,
+      .routes=g_new0(rrui_wire_route_t,n_edges),
+      .ready=g_new0(guint8,n_edges)
+   };
+   graph_route_pass_t *previous_frame=graph_route_pass;
+   graph_route_pass=&frame;
    cairo_set_line_width(cr, graph_highlight_paint ? 8. : 2.);
    for (guint i = 0; i < n_edges; i++) {
       if (graph_highlight_edge_mask && !graph_highlight_edge_mask[i]) continue;
@@ -2762,6 +2941,34 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       if (a->hidden || b->hidden) {
          continue;
       }
+      /* A graph may describe the same physical PCM socket pair more
+       * than once (e.g. saved + observed route). Draw that net once,
+       * while leaving the graph records and their identities intact.
+       * Different source pins, destination pins, or live/pending states
+       * are independent and must never be visually coalesced. */
+      gboolean already_painted=FALSE;
+      if (e->kind==RR_GTK_GRAPH_NORMAL && !e->trunk_pair &&
+          graph_edge_pcm(nodes,n_nodes,e)) {
+         for (guint j=0;j<i;j++) {
+            const rr_gtk_graph_edge_t *earlier=&edges[j];
+            if (earlier->trunk_pair || earlier->kind!=e->kind ||
+                earlier->from>=n_nodes || earlier->to>=n_nodes ||
+                nodes[earlier->from].hidden || nodes[earlier->to].hidden ||
+                (graph_highlight_edge_mask && !graph_highlight_edge_mask[j]))
+               continue;
+            const gboolean was_inactive=earlier->pending ||
+                nodes[earlier->from].stale || nodes[earlier->from].failed ||
+                nodes[earlier->to].stale || nodes[earlier->to].failed;
+            const gboolean is_inactive=e->pending ||
+                a->stale || a->failed || b->stale || b->failed;
+            if (was_inactive==is_inactive &&
+                graph_same_pcm_pair(nodes,n_nodes,e,earlier)) {
+               already_painted=TRUE;
+               break;
+            }
+         }
+      }
+      if (already_painted) continue;
       if (e->trunk_pair) {
          /* Only SrvRouting adds these when both ends occupy one page.
           * The connection denotes a shared trunk, not a PCM signal or
@@ -3045,6 +3252,9 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          }
       }
       if (route.count) {
+         /* Paint each common source stem only once. Preserve full routing
+          * geometry for the independent underlying graph connections. */
+         rrui_wire_route_t drawn_route=route;
          /* A fanout is one net until it diverges. Give live routes
           * ownership of the shared stem, then use edge order to avoid
           * drawing the same stem twice among equally styled branches.
@@ -3076,25 +3286,23 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             }
          }
          if (shared > 10.) {
-            /* Keep every cable continuous all the way to its source pin.
-             * Previous prefix suppression assumed that another full stem
-             * was still visible, which is not guaranteed once multiple
-             * fanouts, trunk proxies, and inactive routes share an aisle.
-             * The probe finds the physical divergence point without
-             * actually discarding the colored path segment. */
-            rrui_wire_route_t junction_probe=route;
-            graph_wire_trim_prefix(&junction_probe,shared);
-            if (junction_probe.count >= 2) {
-               junction=junction_probe.p[0];
+            /* An earlier live or same-state cable owns the common
+             * prefix. This edge begins at the actual divergence point:
+             * no overdrawn parallel duplicate stems or phantom lanes. */
+            graph_wire_trim_prefix(&drawn_route,shared);
+            if (drawn_route.count >= 2) {
+               junction=drawn_route.p[0];
                branch_junction=TRUE;
                if (live_shared > .01 &&
                    fabs(shared-live_shared) < .01) {
                   mixed_splice=TRUE;
                   splice=junction;
                }
+            } else {
+               drawn_route=route;
             }
          }
-         graph_routed_path(cr,&route);
+         graph_routed_path(cr,&drawn_route,branch_junction,input_splice || fanin_junction);
       } else {
          rr_patchbay_wire_stem_controls(wire_sx, from_y, wire_ex, to_y, graph_wire_sag, &start, &end, &cx, &cy0, &cy1);
          cairo_move_to(cr, wire_sx, from_y);
@@ -3176,6 +3384,9 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
    }
 
    cairo_set_dash(cr, NULL, 0, 0);
+   graph_route_pass=previous_frame;
+   g_free(frame.ready);
+   g_free(frame.routes);
 }
 /* A single terminal glyph belongs to the wire destination, never the
  * colored tab. Direction follows the cable's actual approach; a reverse
@@ -3726,16 +3937,16 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             /* Block shadows were painted below ALL cables and faceplates
              * in the canvas shadow pass, not here in per-node order. */
             cairo_set_source_rgb(cr,
-                                 n->stale      ? .23
+                                 n->stale      ? .30
                                  : n->failed   ? .40
                                  : n->selected ? .20
                                                : .15,
-                                 n->stale      ? .24
-                                 : n->failed   ? .18
+                                 n->stale      ? .13
+                                 : n->failed   ? .15
                                  : n->selected ? .38
                                                : .25,
-                                 n->stale      ? .26
-                                 : n->failed   ? .18
+                                 n->stale      ? .15
+                                 : n->failed   ? .16
                                  : n->selected ? .56
                                                : .34);
 
@@ -4160,7 +4371,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             pin(cr, px, py, FALSE, FALSE);
          }
          if (n->ptt_pin) {
-            rr_gtk_graph_port_t port = {.name = "PTT", .signal = RR_GTK_GRAPH_SIGNAL_BOOLEAN, .output = TRUE, .x = RR_GTK_GRAPH_NODE_W, .y = node_h - 16.};
+            rr_gtk_graph_port_t port = {.name = "PTT", .signal = RR_GTK_GRAPH_SIGNAL_BOOLEAN, .output = TRUE, .x = RR_GTK_GRAPH_NODE_W, .y = node_h - (n->pcm_stats ? 55. : 16.)};
             graph_port_tab_node(cr, &port, n);
          }
 
@@ -4196,7 +4407,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             if (n->ptt_input && !has_typed_ptt_input) {
                rr_gtk_graph_port_t port = {
                   .name = "PTT", .signal = RR_GTK_GRAPH_SIGNAL_BOOLEAN,
-                  .output = FALSE, .x = 0., .y = node_h - 16.
+                  .output = FALSE, .x = 0., .y = node_h - (n->pcm_stats ? 55. : 16.)
                };
                graph_port_tab_node(cr, &port, n);
             }

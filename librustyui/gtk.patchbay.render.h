@@ -151,6 +151,10 @@ typedef struct {
     * type. An orange rim marks multiple advertised types but grants no
     * wiring permission. Host validation owns per-wire negotiation. */
    uint32_t accepted_types;
+   /* Optional visual PCM lane for trunk proxies whose printed caption is
+    * a remote block:pin rather than literally L/R. 0=derive from caption,
+    * 1=left, 2=right; never changes the signal or connector contract. */
+   guint8 pcm_lane;
 } rr_gtk_graph_port_t;
 
 /* Shared visual classification, not a connection authorization decision.
@@ -192,9 +196,22 @@ static inline rrui_patch_signal_t rr_gtk_graph_port_style(const rr_gtk_graph_por
       case RR_GTK_GRAPH_SIGNAL_REAL:
          return p->color_variant == RR_GTK_GRAPH_PORT_COLOR_I ? RRUI_PATCH_I :
                 p->color_variant == RR_GTK_GRAPH_PORT_COLOR_Q ? RRUI_PATCH_Q : RRUI_PATCH_REAL;
-      case RR_GTK_GRAPH_SIGNAL_AUDIO:
-         return p->name && (p->name[0] == 'R' || !strcmp(p->name, "FR") ||
-                            !strcmp(p->name, "SR")) ? RRUI_PATCH_AUDIO_R : RRUI_PATCH_AUDIO_L;
+      case RR_GTK_GRAPH_SIGNAL_AUDIO: {
+         if (p->pcm_lane)
+            return p->pcm_lane == 2 ? RRUI_PATCH_AUDIO_R : RRUI_PATCH_AUDIO_L;
+         /* Trunk captions include the peer block ID (block:pin).
+          * Color by the actual remote socket, not the block-name prefix. */
+         const char *name = p->name ? p->name : "";
+         const char *pin = strrchr(name, ':');
+         pin = pin ? pin + 1 : name;
+         return !g_ascii_strcasecmp(pin,"R") ||
+                !g_ascii_strcasecmp(pin,"R IN") ||
+                !g_ascii_strcasecmp(pin,"R OUT") ||
+                !g_ascii_strcasecmp(pin,"RIGHT") ||
+                !g_ascii_strcasecmp(pin,"FR") ||
+                !g_ascii_strcasecmp(pin,"SR") ?
+                RRUI_PATCH_AUDIO_R : RRUI_PATCH_AUDIO_L;
+      }
    }
    return RRUI_PATCH_DISABLED;
 }
@@ -281,6 +298,8 @@ typedef struct {
    guint face_control_count;
    double face_values[RRS_PATCH_COMPOUND_MAX_CONTROLS];
    gboolean face_bound[RRS_PATCH_COMPOUND_MAX_CONTROLS];
+   /* Borrowed stable identity for virtual sockets painted on one faceplate. */
+   const char *route_group;
 } rr_gtk_graph_node_t;
 typedef enum { RR_GTK_GRAPH_PIN_DEFAULT, RR_GTK_GRAPH_PIN_LEFT, RR_GTK_GRAPH_PIN_RIGHT } rr_gtk_graph_pin_t;
 typedef struct {
@@ -424,6 +443,11 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
     * that the renderer's bottom pin and the editor's hit geometry agree. */
    if (node && (node->ptt_pin || node->ptt_input)) {
       height = MAX(height, (double)RR_GTK_GRAPH_NODE_H);
+      /* PCM statistics occupy the final three footer rows. Give the
+       * independent PTT socket its own row above them instead of painting
+       * the red PTT tab over queue/frame telemetry. */
+      if (node->pcm_stats)
+         height = MAX(height, (double)RR_GTK_GRAPH_NODE_H + 32.);
    }
    /* PCM diagnostics occupy their own footer row, below all typed sockets
     * and any additional status panel. Geometry is common to painting, cable

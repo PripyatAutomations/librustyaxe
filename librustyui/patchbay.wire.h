@@ -136,15 +136,30 @@ rrui_wire_route_t rrui_wire_maze(rrui_wire_point_t start, rrui_wire_direction_t 
     const rrui_wire_obstacle_t *boxes, unsigned count,
     double lead, double bend_cost, double min_x, double min_y,
     unsigned budget);
+/* Manhattan length of an orthogonal route in graph coordinates. */
+static inline double rrui_wire_route_length(const rrui_wire_route_t *r) {
+   if (!r || r->count < 2) return HUGE_VAL;
+   double length=0.;
+   for (unsigned i=1;i<r->count;i++)
+      length += hypot(r->p[i].x-r->p[i-1].x,
+                      r->p[i].y-r->p[i-1].y);
+   return length;
+}
 /* Bounded corridor search: consider upper/lower obstacle boundaries
  * and endpoint-facing vertical lanes. Pick the shortest clear route.
  * No graph edits, heap allocation or routing state are needed. */
 static inline rrui_wire_route_t rrui_wire_avoid(rrui_wire_route_t initial,
     double x0,double y0,double x1,double y1,int sd,int td,double lane,
     const rrui_wire_obstacle_t *boxes,unsigned count) {
-   if (rrui_wire_route_clear(&initial,boxes,count)) return initial;
+   /* The initial orthogonal route often takes the full bottom-of-block
+    * detour. Keep it as a candidate, but do not accept it merely because it
+    * is clear: a much shorter upper/inner aisle may also be available. */
    rrui_wire_route_t best={0};
    double cost=HUGE_VAL;
+   if (rrui_wire_route_clear(&initial,boxes,count)) {
+      best=initial;
+      cost=rrui_wire_route_length(&initial);
+   }
    double lead=12.+fabs(lane);
    double a=x0+sd*lead,b=x1+td*lead;
    for (unsigned k=0;k<2*count+2;k++) {

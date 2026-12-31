@@ -88,6 +88,33 @@ int main(void) {
    }
    cairo_surface_t *wrap_surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 320, 320);
    cairo_t *wrap_cr = cairo_create(wrap_surface);
+   /* A branch leaving or entering an electrical splice must keep its
+    * first/last lead square; only bends farther along the cable may round. */
+   const rrui_wire_route_t splice_route = {
+      .p={{20.,20.},{60.,20.},{60.,60.}},.count=3
+   };
+   cairo_new_path(wrap_cr);
+   graph_routed_path(wrap_cr,&splice_route,TRUE,FALSE);
+   cairo_path_t *splice_path=cairo_copy_path(wrap_cr);
+   gboolean splice_start_curved=FALSE;
+   for(int pi=0;pi<splice_path->num_data;) {
+      const cairo_path_data_t *d=&splice_path->data[pi];
+      if(d->header.type==CAIRO_PATH_CURVE_TO)splice_start_curved=TRUE;
+      pi+=d->header.length;
+   }
+   cairo_path_destroy(splice_path);
+   if(splice_start_curved)return 47;
+   cairo_new_path(wrap_cr);
+   graph_routed_path(wrap_cr,&splice_route,FALSE,TRUE);
+   splice_path=cairo_copy_path(wrap_cr);
+   gboolean splice_end_curved=FALSE;
+   for(int pi=0;pi<splice_path->num_data;) {
+      const cairo_path_data_t *d=&splice_path->data[pi];
+      if(d->header.type==CAIRO_PATH_CURVE_TO)splice_end_curved=TRUE;
+      pi+=d->header.length;
+   }
+   cairo_path_destroy(splice_path);
+   if(splice_end_curved)return 48;
    double wrapped = graph_wrapped_caption(wrap_cr,
       "A long caption with multiple words and an unbroken identifier",
       10., 10., 95., 40., 12., TRUE, FALSE);
@@ -256,7 +283,46 @@ int main(void) {
        MAX(aisles[2].p[1].x, aisles[3].p[1].x) < 16.) {
       return 19;
    }
-   /* Distinct producers approach along separate aisles, then meet
+   /* Geometry fingerprints stay fixed-size even for dense graphs;
+    * moving any obstacle must invalidate the cached route. */
+   rrui_wire_obstacle_t sample_obstacles[2]={
+      {10.,20.,30.,40.},{50.,60.,70.,80.}
+   };
+   GBytes *fingerprint_a=graph_route_key(sample_obstacles,2,
+      0.,0.,100.,100.,1,-1,150.,24.,RRUI_WIRE_ROUTED);
+   sample_obstacles[1].left+=1.;
+   GBytes *fingerprint_b=graph_route_key(sample_obstacles,2,
+      0.,0.,100.,100.,1,-1,150.,24.,RRUI_WIRE_ROUTED);
+   if(g_bytes_get_size(fingerprint_a)!=16u ||
+      g_bytes_get_size(fingerprint_b)!=16u ||
+      g_bytes_equal(fingerprint_a,fingerprint_b))
+      return 51;
+   g_bytes_unref(fingerprint_a);
+   g_bytes_unref(fingerprint_b);
+   /* A render pass computes recursive prerequisite routes only once.
+     * A subsequent redraw receives a fresh geometry-scoped cache. */
+    graph_route_pass_t pass={
+       .nodes=crowded,.edges=stereo_edges,
+       .count=G_N_ELEMENTS(crowded),
+       .edge_count=G_N_ELEMENTS(stereo_edges),
+       .routes=g_new0(rrui_wire_route_t,G_N_ELEMENTS(stereo_edges)),
+       .ready=g_new0(guint8,G_N_ELEMENTS(stereo_edges))
+    };
+    graph_route_pass_t *old_pass=graph_route_pass;
+    graph_route_pass=&pass;
+    rrui_wire_route_t cached_last=rr_gtk_graph_wire_route(
+       crowded,G_N_ELEMENTS(crowded),stereo_edges,
+       G_N_ELEMENTS(stereo_edges),3);
+    if(cached_last.count<2 || !pass.ready[3])return 49;
+    rrui_wire_route_t cached_again=rr_gtk_graph_wire_route(
+       crowded,G_N_ELEMENTS(crowded),stereo_edges,
+       G_N_ELEMENTS(stereo_edges),3);
+    if(cached_again.count!=cached_last.count ||
+       memcmp(&cached_again,&cached_last,sizeof(cached_last)))return 50;
+    graph_route_pass=old_pass;
+    g_free(pass.ready);
+    g_free(pass.routes);
+    /* Distinct producers approach along separate aisles, then meet
     * at ONE physical splice 34 logical units before the L or R input.
     * The shared terminal lead is painted once, not once per producer. */
    if (aisles[0].count != 6 || aisles[2].count != 6 ||
@@ -304,6 +370,129 @@ int main(void) {
        graph_wire_fanin_approach(cv_nodes, G_N_ELEMENTS(cv_nodes),
            cv_edges, G_N_ELEMENTS(cv_edges), 0, &cv_offset, &cv_x))
       return 41;
+   /* A multi-producer input should splice upstream enough to avoid
+    * running every producer almost to the destination before joining. */
+   rr_gtk_graph_node_t fanin_nodes[] = {
+      {.x=0.,.y=0.,.title="source A",
+       .ports=outputs,.port_count=G_N_ELEMENTS(outputs)},
+      {.x=0.,.y=220.,.title="source B",
+       .ports=outputs,.port_count=G_N_ELEMENTS(outputs)},
+      {.x=560.,.y=100.,.title="shared input",
+       .ports=inputs,.port_count=G_N_ELEMENTS(inputs)}
+   };
+   rr_gtk_graph_edge_t fanin_edges[] = {
+      {.from=0,.to=2,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0},
+      {.from=1,.to=2,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0}
+   };
+   double fanin_offset=0.,fanin_x=0.;
+   if(!graph_wire_fanin_approach(fanin_nodes,G_N_ELEMENTS(fanin_nodes),
+         fanin_edges,G_N_ELEMENTS(fanin_edges),0,&fanin_offset,&fanin_x) ||
+      fabs(fanin_x-64.)>.01)
+      return 42;
+   rr_gtk_graph_node_t fanin_three_nodes[] = {
+      fanin_nodes[0],fanin_nodes[1],
+      {.x=0.,.y=440.,.title="source C",
+       .ports=outputs,.port_count=G_N_ELEMENTS(outputs)},
+      fanin_nodes[2]
+   };
+   rr_gtk_graph_edge_t fanin_three_edges[] = {
+      fanin_edges[0],fanin_edges[1],
+      {.from=2,.to=3,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0}
+   };
+   if(!graph_wire_fanin_approach(fanin_three_nodes,
+         G_N_ELEMENTS(fanin_three_nodes),fanin_three_edges,
+         G_N_ELEMENTS(fanin_three_edges),0,&fanin_offset,&fanin_x) ||
+      fabs(fanin_x-80.)>.01)
+      return 43;
+   /* A filter above a waterfall has reverse-facing sockets, but the
+    * 20px gap between the blocks is a usable cable aisle. Do not route
+    * both output branches around the bottom of the entire waterfall. */
+   rr_gtk_graph_node_t reverse_nodes[] = {
+      {.x=560.,.y=0.,.title="Low-pass Filter",
+       .ports=outputs,.port_count=G_N_ELEMENTS(outputs)},
+      {.x=380.,.y=188.,.title="AF Waterfall",
+       .ports=inputs,.port_count=G_N_ELEMENTS(inputs)}
+   };
+   rr_gtk_graph_edge_t reverse_edges[] = {
+      {.from=0,.to=1,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0},
+      {.from=0,.to=1,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=1}
+   };
+   rrui_wire_route_t reverse_routes[2];
+   const double reverse_x0=reverse_nodes[0].x+outputs[0].x+6.;
+   const double reverse_bottom=MAX(
+      reverse_nodes[0].y+rr_gtk_graph_node_height(&reverse_nodes[0]),
+      reverse_nodes[1].y+rr_gtk_graph_node_height(&reverse_nodes[1]));
+   for(guint i=0;i<G_N_ELEMENTS(reverse_edges);i++) {
+      const rr_gtk_graph_port_t *target=&inputs[i];
+      const double reverse_x1=reverse_nodes[1].x+target->x-6.;
+      const double reverse_y0=reverse_nodes[0].y+outputs[0].y;
+      const double reverse_y1=reverse_nodes[1].y+target->y;
+      rrui_wire_route_t old_detour=rrui_wire_route(RRUI_WIRE_ROUTED,
+         reverse_x0,reverse_y0,reverse_x1,reverse_y1,1,-1,
+         reverse_bottom,0.);
+      reverse_routes[i]=rr_gtk_graph_wire_route(reverse_nodes,
+         G_N_ELEMENTS(reverse_nodes),reverse_edges,
+         G_N_ELEMENTS(reverse_edges),i);
+      if(reverse_routes[i].count<4 ||
+         rrui_wire_route_length(&reverse_routes[i]) >=
+            rrui_wire_route_length(&old_detour)*.9)
+         return 44;
+      gboolean uses_between_block_aisle=FALSE;
+      const double aisle_y=reverse_nodes[0].y+
+         rr_gtk_graph_node_height(&reverse_nodes[0])+10.;
+      for(guint j=1;j<reverse_routes[i].count;j++) {
+         const rrui_wire_point_t a=reverse_routes[i].p[j-1];
+         const rrui_wire_point_t b=reverse_routes[i].p[j];
+         if(fabs(a.y-aisle_y)<.01 && fabs(b.y-aisle_y)<.01)
+            uses_between_block_aisle=TRUE;
+      }
+      if(!uses_between_block_aisle)
+         return 45;
+   }
+   /* Independent nets may not cross or occupy the same cable aisle.
+    * The second route must reserve a full 16px corridor around the first,
+    * even though neither endpoint socket is shared. */
+   rr_gtk_graph_node_t separated_nodes[] = {
+      {.x=0.,.y=0.,.title="upper source",
+       .ports=outputs,.port_count=G_N_ELEMENTS(outputs)},
+      {.x=0.,.y=240.,.title="lower source",
+       .ports=outputs,.port_count=G_N_ELEMENTS(outputs)},
+      {.x=620.,.y=240.,.title="lower sink",
+       .ports=inputs,.port_count=G_N_ELEMENTS(inputs)},
+      {.x=620.,.y=0.,.title="upper sink",
+       .ports=inputs,.port_count=G_N_ELEMENTS(inputs)}
+   };
+   rr_gtk_graph_edge_t separated_edges[] = {
+      {.from=0,.to=2,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0},
+      {.from=1,.to=3,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0}
+   };
+   rrui_wire_route_t separated_a=rr_gtk_graph_wire_route(
+      separated_nodes,G_N_ELEMENTS(separated_nodes),separated_edges,
+      G_N_ELEMENTS(separated_edges),0);
+   rrui_wire_route_t separated_b=rr_gtk_graph_wire_route(
+      separated_nodes,G_N_ELEMENTS(separated_nodes),separated_edges,
+      G_N_ELEMENTS(separated_edges),1);
+   rrui_wire_obstacle_t separated_boxes[RRUI_WIRE_MAX_POINTS-1];
+   unsigned separated_count=0;
+   for(guint i=1;i<separated_a.count;i++) {
+      const rrui_wire_point_t p=separated_a.p[i-1],q=separated_a.p[i];
+      if(fabs(p.x-q.x)<.01)
+         separated_boxes[separated_count++]=(rrui_wire_obstacle_t){
+            p.x-8.,MIN(p.y,q.y)-8.,p.x+8.,MAX(p.y,q.y)+8.};
+      else if(fabs(p.y-q.y)<.01)
+         separated_boxes[separated_count++]=(rrui_wire_obstacle_t){
+            MIN(p.x,q.x)-8.,p.y-8.,MAX(p.x,q.x)+8.,p.y+8.};
+   }
+   if(separated_a.count<2 || separated_b.count<2 ||
+      !rrui_wire_route_clear(&separated_b,separated_boxes,separated_count))
+      return 46;
    /* Different destination columns can still share a long cable aisle.
     * Their midpoints differ by >38px, so comparing centers alone misses
     * the collision until a block is nudged sideways. */

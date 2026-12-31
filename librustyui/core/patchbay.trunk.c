@@ -352,25 +352,39 @@ bool rrui_trunk_block(const rrs_patch_graph_t *g, const char *id, rrui_trunk_blo
       if (!rrs_patch_trunk_pin_label(g, id, p->id, dst->label)) {
          return false;
       }
-      /* Look up the external sender on the input end of the pair.
-       * The circuit's stable ID remains separate from its caption. */
-      if (p->direction != RRS_PATCH_UNBOUND) {
-         const char *input_end = p->direction == RRS_PATCH_INPUT ? id : peer;
+      /* Each trunk row represents a distinct stable circuit Pn.
+       * Display its terminal at the OTHER face of the pair, never just
+       * the repeated local O0/I0 ordinal. For a fanout, multiple rows
+       * can legitimately name the same source pin; Pn remains the
+       * distinct circuit identity and the destination face shows its
+       * independently selected L/R input. */
+      if (!v.compound && p->direction != RRS_PATCH_UNBOUND) {
+         const bool far_is_input = p->direction == RRS_PATCH_OUTPUT;
+         const char *far_node = peer;
          for (size_t j = 0; j < rrs_patch_link_count(g); j++) {
             const rrs_patch_link_t *link = rrs_patch_link_at(g, j);
-            if (!link || strcmp(link->to, input_end) || strcmp(link->in, p->id)) {
-               continue;
-            }
-            const rrs_patch_node_t *sender = rrs_patch_node_find(g, link->from);
-            for (size_t k = 0; sender && k < sender->port_count; k++) {
-               const rrs_patch_port_t *source = &sender->ports[k];
-               if (!strcmp(source->id, link->out)) {
-                  char direction[6];
-                  memcpy(direction, dst->label, sizeof(direction));
-                  snprintf(dst->label, sizeof(dst->label), "%s  %s",
-                           source->label[0] ? source->label : source->id, direction);
-                  break;
-               }
+            if (!link) continue;
+            const bool matches = far_is_input ?
+               !strcmp(link->to, far_node) && !strcmp(link->in, p->id) :
+               !strcmp(link->from, far_node) && !strcmp(link->out, p->id);
+            if (!matches) continue;
+            const char *terminal = far_is_input ? link->from : link->to;
+            const char *socket = far_is_input ? link->out : link->in;
+            /* A fully qualified endpoint is sufficient to follow the
+             * wire across pages without inventing any graph connection. */
+            if (*terminal && *socket) {
+               /* The endpoint caption is intentionally smaller than the
+                * two stable graph identifiers combined. Preserve the
+                * socket name, then use the remaining space for the node
+                * identifier; dynamic precisions keep -Wformat-truncation
+                * useful instead of hiding it with a cast or larger buffer. */
+               const size_t label_payload = sizeof(dst->label) - 2;
+               size_t socket_len = strlen(socket);
+               if (socket_len > label_payload) socket_len = label_payload;
+               const size_t terminal_len = label_payload - socket_len;
+               snprintf(dst->label, sizeof(dst->label), "%.*s:%.*s",
+                        (int)terminal_len, terminal,
+                        (int)socket_len, socket);
             }
             break;
          }

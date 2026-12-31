@@ -278,12 +278,12 @@ void event_profile_dump(void) {
    for (size_t i = 0; i < limit; i++) {
       report_ok = report_ok &&
                   profile_report_append(&report, &report_len, &report_capacity,
-                                        "\n%s n=%llu bytes=%llu in=%llu avg=%.1fus max=%lluus def=%llu/%llu avg=%.1fus max=%lluus wait=%.1f/%.0fus",
+                                        "\n%s n=%llu bytes=%llu in=%llu avg=%.3fms max=%.3fms def=%llu/%llu avg=%.3fms max=%.3fms wait=%.3f/%.3fms",
                                         rows[i].event, (unsigned long long)rows[i].count, (unsigned long long)rows[i].bytes,
-                                        (unsigned long long)rows[i].inline_calls, rows[i].inline_calls ? (double)rows[i].inline_us / rows[i].inline_calls : 0.0,
-                                        (unsigned long long)rows[i].inline_max_us, (unsigned long long)rows[i].completed, (unsigned long long)rows[i].queued,
-                                        rows[i].completed ? (double)rows[i].deferred_us / rows[i].completed : 0.0, (unsigned long long)rows[i].deferred_max_us,
-                                        rows[i].completed ? (double)rows[i].queue_wait_us / rows[i].completed : 0.0, (double)rows[i].queue_wait_max_us);
+                                        (unsigned long long)rows[i].inline_calls, rows[i].inline_calls ? (double)rows[i].inline_us / rows[i].inline_calls / 1000.0 : 0.0,
+                                        (double)rows[i].inline_max_us / 1000.0, (unsigned long long)rows[i].completed, (unsigned long long)rows[i].queued,
+                                        rows[i].completed ? (double)rows[i].deferred_us / rows[i].completed / 1000.0 : 0.0, (double)rows[i].deferred_max_us / 1000.0,
+                                        rows[i].completed ? (double)rows[i].queue_wait_us / rows[i].completed / 1000.0 : 0.0, (double)rows[i].queue_wait_max_us / 1000.0);
    }
 
    if (report_ok) {
