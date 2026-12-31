@@ -2341,6 +2341,90 @@ typedef struct {
    guint8 *ready;
 } graph_route_pass_t;
 static graph_route_pass_t *graph_route_pass;
+/* A reserved aisle is not sufficient when a same-socket branch (especially
+ * a remembered/dashed one) is allowed to reuse its peer's corridor. Detect
+ * real, collinear overlap of opposite-state paths and insert two short
+ * orthogonal jogs. This is geometry only: endpoints, wiring and pin identity
+ * stay unchanged. The drawing and picking passes consume the same route. */
+static gboolean graph_route_segment_overlap(rrui_wire_point_t a,rrui_wire_point_t b,
+                                             rrui_wire_point_t p,rrui_wire_point_t q,
+                                             double *lo,double *hi,gboolean *vertical) {
+   if(fabs(a.x-b.x)<.01 && fabs(p.x-q.x)<.01 && fabs(a.x-p.x)<1.) {
+      *vertical=TRUE;
+      *lo=MAX(MIN(a.y,b.y),MIN(p.y,q.y));
+      *hi=MIN(MAX(a.y,b.y),MAX(p.y,q.y));
+   } else if(fabs(a.y-b.y)<.01 && fabs(p.y-q.y)<.01 && fabs(a.y-p.y)<1.) {
+      *vertical=FALSE;
+      *lo=MAX(MIN(a.x,b.x),MIN(p.x,q.x));
+      *hi=MIN(MAX(a.x,b.x),MAX(p.x,q.x));
+   } else return FALSE;
+   return *hi-*lo>=12.;
+}
+static gboolean graph_route_overlap_peer(const rrui_wire_route_t *route,
+                                         const rrui_wire_route_t *peer) {
+   for(unsigned i=1;i<route->count;i++)
+      for(unsigned j=1;j<peer->count;j++) {
+         double lo,hi; gboolean vertical;
+         if(graph_route_segment_overlap(route->p[i-1],route->p[i],
+            peer->p[j-1],peer->p[j],&lo,&hi,&vertical))return TRUE;
+      }
+   return FALSE;
+}
+static rrui_wire_route_t graph_route_separate_overlap(rrui_wire_route_t route,
+    const rrui_wire_route_t *peer,const rrui_wire_obstacle_t *boxes,
+    unsigned node_boxes) {
+   if(route.count<2 || peer->count<2 || route.count+4>RRUI_WIRE_MAX_POINTS)
+      return route;
+   for(unsigned i=1;i<route.count;i++) {
+      const rrui_wire_point_t a=route.p[i-1],b=route.p[i];
+      for(unsigned j=1;j<peer->count;j++) {
+         double lo,hi; gboolean vertical;
+         if(!graph_route_segment_overlap(a,b,peer->p[j-1],peer->p[j],
+                                          &lo,&hi,&vertical))continue;
+         const double start=vertical?a.y:a.x,end=vertical?b.y:b.x;
+         const double direction=end>start?1.:-1.;
+         const double length=fabs(end-start);
+         if(length<32.)continue;
+         /* Retain 8px terminal leads; otherwise the jog would claim a
+          * different socket, and its small cross-segment would overlap
+          * the peer's endpoint. */
+         const double t0=CLAMP((lo+hi)*.5-12.*direction,
+                              MIN(start,end)+8.,MAX(start,end)-8.);
+         const double t1=CLAMP((lo+hi)*.5+12.*direction,
+                              MIN(start,end)+8.,MAX(start,end)-8.);
+         /* Separate the complete coincident run whenever there is room.
+          * This includes a long shared middle alley between two bends. */
+         double enter=direction>0.?MAX(start+8.,lo-12.):MIN(start-8.,hi+12.);
+         double leave=direction>0.?MIN(end-8.,hi+12.):MAX(end+8.,lo-12.);
+         if((leave-enter)*direction<12.) {enter=t0;leave=t1;}
+         if((leave-enter)*direction<12.)continue;
+         for(int side=0;side<2;side++) {
+            const double offset=side ? -16. : 16.;
+            rrui_wire_point_t lead=vertical?
+               (rrui_wire_point_t){a.x,enter}:(rrui_wire_point_t){enter,a.y};
+            rrui_wire_point_t detour0=vertical?
+               (rrui_wire_point_t){a.x+offset,enter}:
+               (rrui_wire_point_t){enter,a.y+offset};
+            rrui_wire_point_t detour1=vertical?
+               (rrui_wire_point_t){a.x+offset,leave}:
+               (rrui_wire_point_t){leave,a.y+offset};
+            rrui_wire_point_t tail=vertical?
+               (rrui_wire_point_t){a.x,leave}:(rrui_wire_point_t){leave,a.y};
+            rrui_wire_route_t candidate={0};
+            for(unsigned k=0;k<i;k++)candidate.p[candidate.count++]=route.p[k];
+            candidate.p[candidate.count++]=lead;
+            candidate.p[candidate.count++]=detour0;
+            candidate.p[candidate.count++]=detour1;
+            candidate.p[candidate.count++]=tail;
+            for(unsigned k=i;k<route.count;k++)candidate.p[candidate.count++]=route.p[k];
+            if(!rrui_wire_route_clear(&candidate,boxes,node_boxes) ||
+               graph_route_overlap_peer(&candidate,peer))continue;
+            return candidate;
+         }
+      }
+   }
+   return route;
+}
 static rrui_wire_route_t graph_wire_route_calculate(
    const rr_gtk_graph_node_t *nodes,guint count,
    const rr_gtk_graph_edge_t *edges,guint edge_count,guint index);
@@ -2796,6 +2880,33 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
               rrui_wire_route_length(&maze)+.01 <
                  rrui_wire_route_length(&route)))
             route=maze;
+      }
+   }
+   /* Route after obstacle avoidance: an inactive branch may still have
+    * coincident straight runs with an earlier live branch when they share
+    * a socket. Avoid alternate-colored/dashed overpainting by jogging the
+    * later path into a separate aisle. Stop after a bounded number of
+    * refinements, and never route a jog through a block face. */
+   if(route.count>=2) {
+      unsigned repairs=0;
+      for(guint j=0;j<index && repairs<4;j++) {
+         const rr_gtk_graph_edge_t *peer=&edges[j];
+         if(peer->trunk_pair || peer->from>=count || peer->to>=count ||
+            nodes[peer->from].hidden || nodes[peer->to].hidden)continue;
+         const gboolean peer_inactive=peer->pending ||
+            nodes[peer->from].stale || nodes[peer->from].failed ||
+            nodes[peer->to].stale || nodes[peer->to].failed;
+         if(peer_inactive==inactive)continue;
+         const rrui_wire_route_t previous=rr_gtk_graph_wire_route(
+            nodes,count,edges,edge_count,j);
+         if(previous.count<2 || !graph_route_overlap_peer(&route,&previous))
+            continue;
+         rrui_wire_route_t separated=graph_route_separate_overlap(
+            route,&previous,boxes,intervening);
+         if(separated.count!=route.count) {
+            route=separated;
+            repairs++;
+         }
       }
    }
    if(key) {
