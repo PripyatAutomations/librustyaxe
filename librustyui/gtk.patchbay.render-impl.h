@@ -3400,11 +3400,16 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
           * overlap, not a physical split/splice. Keep the dashed route
           * visible, but don't invent a junction marker. */
          if (mixed_splice && !graph_highlight_paint) {
+            /* Live PCM owns the common source lead. Outline the splice
+             * in dormant red, leaving its live-colored center visible:
+             * the dashed saved branch is distinct without painting over
+             * its active sibling's trunk. */
             cairo_save(cr);
             cairo_set_dash(cr, NULL, 0, 0);
-            cairo_set_source_rgb(cr, splice_r, splice_g, splice_b);
-            cairo_arc(cr, splice.x, splice.y, 3.5, 0., 2. * G_PI);
-            cairo_fill(cr);
+            cairo_set_line_width(cr, 1.8);
+            cairo_set_source_rgba(cr, 1., .32, .36, .92);
+            cairo_arc(cr, splice.x, splice.y, 5., 0., 2. * G_PI);
+            cairo_stroke(cr);
             cairo_restore(cr);
          }
       }
