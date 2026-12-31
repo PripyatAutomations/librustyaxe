@@ -53,6 +53,19 @@ static const char *graph_data_font_family(PangoContext *context) {
    return "Iosevka";
 }
 /* UI-only text scale. The embedding host persists this independently of graph state. */
+/* GTK's application appearance can change while the patchbay is open.
+ * Query on each paint rather than caching a palette until restart. */
+static gboolean graph_light_blocks(void) {
+   GtkSettings *settings=gtk_settings_get_default();
+   if(!settings)return FALSE;
+   gboolean prefer_dark=FALSE;
+   gchar *theme=NULL;
+   g_object_get(settings,"gtk-application-prefer-dark-theme",&prefer_dark,
+                        "gtk-theme-name",&theme,NULL);
+   gboolean dark_name=theme && g_str_has_suffix(theme,"-dark");
+   g_free(theme);
+   return !prefer_dark && !dark_name;
+}
 static double graph_text_scale = 1.;
 void rr_gtk_graph_set_text_scale(double scale) {
    if (isfinite(scale)) {
@@ -3929,6 +3942,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
     * cable pass excludes the actual module silhouettes so labels, LEDs
     * and controls never get obscured. */
    const gboolean hybrid = graph_hybrid_enabled();
+   const gboolean light_blocks=graph_light_blocks();
    const double decoration = graph_decoration_strength();
    cairo_set_dash(cr, NULL, 0, 0);
 
@@ -3944,14 +3958,20 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             /* Block shadows were painted below ALL cables and faceplates
              * in the canvas shadow pass, not here in per-node order. */
             cairo_set_source_rgb(cr,
+                                 light_blocks && !graph_rackbay_enabled && !n->stale && !n->failed ?
+                                    (n->selected ? .69 : .80) :
                                  n->stale      ? .30
                                  : n->failed   ? .40
                                  : n->selected ? .20
                                                : .15,
+                                 light_blocks && !graph_rackbay_enabled && !n->stale && !n->failed ?
+                                    (n->selected ? .83 : .87) :
                                  n->stale      ? .13
                                  : n->failed   ? .15
                                  : n->selected ? .38
                                                : .25,
+                                 light_blocks && !graph_rackbay_enabled && !n->stale && !n->failed ?
+                                    (n->selected ? .94 : .93) :
                                  n->stale      ? .15
                                  : n->failed   ? .16
                                  : n->selected ? .56
@@ -3981,9 +4001,15 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                /* Soft enamel face, a bevel rather than a glow outside the
                 * geometry; Cairo keeps every effect inside the shape. */
                cairo_pattern_t *enamel = cairo_pattern_create_linear(n->x, n->y, n->x, n->y + node_h);
-               cairo_pattern_add_color_stop_rgb(enamel, 0., .18, .30, .42);
-               cairo_pattern_add_color_stop_rgb(enamel, .35, .11, .21, .31);
-               cairo_pattern_add_color_stop_rgb(enamel, 1., .08, .17, .26);
+               if(light_blocks) {
+                  cairo_pattern_add_color_stop_rgb(enamel, 0., .94, .97, .99);
+                  cairo_pattern_add_color_stop_rgb(enamel, .35, .86, .92, .96);
+                  cairo_pattern_add_color_stop_rgb(enamel, 1., .77, .85, .92);
+               } else {
+                  cairo_pattern_add_color_stop_rgb(enamel, 0., .18, .30, .42);
+                  cairo_pattern_add_color_stop_rgb(enamel, .35, .11, .21, .31);
+                  cairo_pattern_add_color_stop_rgb(enamel, 1., .08, .17, .26);
+               }
                cairo_set_source(cr, enamel);
                cairo_pattern_destroy(enamel);
             }
@@ -4057,6 +4083,8 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             cairo_clip(cr);
             if (graph_rackbay_enabled && n->rack_finish == 1) {
                cairo_set_source_rgb(cr, .10, .12, .14);
+            } else if(light_blocks && !graph_rackbay_enabled && !n->stale && !n->failed) {
+               cairo_set_source_rgb(cr,.10,.18,.25);
             } else {
                cairo_set_source_rgb(cr, n->stale ? .66 : 1., n->stale ? .68 : 1., n->stale ? .70 : 1.);
             }
