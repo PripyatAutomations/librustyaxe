@@ -2251,6 +2251,17 @@ static gboolean graph_edge_same_source_socket(const rr_gtk_graph_node_t *nodes,
 /* Only cables ending on the same physical input socket can share a
  * destination trunk. A coincident crossing or adjacent L/R input
  * is never a splice. */
+/* Separate graph nodes can represent sockets painted over one parent face.
+ * Treat those sibling endpoints as parallel routes when they share a target. */
+static gboolean graph_edge_same_route_group_source(
+      const rr_gtk_graph_node_t *nodes,
+      const rr_gtk_graph_edge_t *a, const rr_gtk_graph_edge_t *b) {
+   if (!nodes || !a || !b || a->from == b->from || a->to != b->to)
+      return FALSE;
+   const char *ag=nodes[a->from].route_group;
+   const char *bg=nodes[b->from].route_group;
+   return ag && *ag && bg && !strcmp(ag,bg);
+}
 static gboolean graph_edge_same_destination_socket(
       const rr_gtk_graph_node_t *nodes,
       const rr_gtk_graph_edge_t *a, const rr_gtk_graph_edge_t *b) {
@@ -2330,12 +2341,13 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
       if (j!=index && other->pending==e->pending &&
           graph_same_pcm_pair(nodes,count,e,other)) continue;
       /* Distinct pins on the same pair of blocks still share a corridor;
-        * reserve stable separate routes rather than overlapping stems. */
-       /* Two destination ears fed by the same mono source socket are
-        * fanout, not parallel cables. Only distinct source sockets on the
-        * same block pair need separate corridors. */
-       const gboolean parallel_match = other->from == e->from &&
-                                       other->to == e->to && !source_match;
+       * virtual sockets sharing one faceplate need the same treatment even
+       * though each socket has its own graph-node identity. */
+      const gboolean grouped_parallel =
+         graph_edge_same_route_group_source(nodes,e,other);
+      const gboolean parallel_match =
+         (other->from == e->from && other->to == e->to && !source_match) ||
+         grouped_parallel;
        if (parallel_match && other->kind == e->kind) {
           pair_count++;
        }
@@ -2362,15 +2374,30 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
          }
       }
       if (parallel_match) {
-          /* Sort equal-node links by physical pin identity, not by
-           * volatile enumeration order. Duplicate port pairs use index. */
-          unsigned os = (other->exact_ports || other->exact_from) ?
-                         other->from_port : other->src_pin;
-          unsigned es = (e->exact_ports || e->exact_from) ? e->from_port : e->src_pin;
-          unsigned ot = (other->exact_ports || other->exact_to) ?
-                         other->to_port : other->dst_pin;
-          unsigned et = (e->exact_ports || e->exact_to) ? e->to_port : e->dst_pin;
-          prior = os < es || (os == es && (ot < et || (ot == et && j < index)));
+          if (grouped_parallel) {
+             /* Sibling virtual outlets share parent x/y; order by the
+              * actual source socket coordinates for stable lane assignment. */
+             const rr_gtk_graph_port_t *op=graph_pcm_port(&nodes[other->from],other,TRUE);
+             const double own_y=a->y+(ap?ap->y:pin_y(a,e->src_pin,FALSE));
+             const double peer_y=nodes[other->from].y+
+                (op?op->y:pin_y(&nodes[other->from],other->src_pin,FALSE));
+             const double own_x=a->x+(ap?ap->x:RR_GTK_GRAPH_NODE_W);
+             const double peer_x=nodes[other->from].x+
+                (op?op->x:RR_GTK_GRAPH_NODE_W);
+             prior = peer_y < own_y ||
+                (peer_y == own_y && (peer_x < own_x ||
+                 (peer_x == own_x && j < index)));
+          } else {
+             /* Sort equal-node links by physical pin identity, not by
+              * volatile enumeration order. Duplicate port pairs use index. */
+             unsigned os = (other->exact_ports || other->exact_from) ?
+                            other->from_port : other->src_pin;
+             unsigned es = (e->exact_ports || e->exact_from) ? e->from_port : e->src_pin;
+             unsigned ot = (other->exact_ports || other->exact_to) ?
+                            other->to_port : other->dst_pin;
+             unsigned et = (e->exact_ports || e->exact_to) ? e->to_port : e->dst_pin;
+             prior = os < es || (os == es && (ot < et || (ot == et && j < index)));
+          }
        }
        /* Fanout from the *same socket* is one electrical/audio net.
         * It should share the initial corridor and branch near the targets,
