@@ -151,6 +151,10 @@ typedef struct {
     * type. An orange rim marks multiple advertised types but grants no
     * wiring permission. Host validation owns per-wire negotiation. */
    uint32_t accepted_types;
+   /* Optional visual PCM lane for trunk proxies whose printed caption is
+    * a remote block:pin rather than literally L/R. 0=derive from caption,
+    * 1=left, 2=right; never changes the signal or connector contract. */
+   guint8 pcm_lane;
 } rr_gtk_graph_port_t;
 
 /* Shared visual classification, not a connection authorization decision.
@@ -193,6 +197,8 @@ static inline rrui_patch_signal_t rr_gtk_graph_port_style(const rr_gtk_graph_por
          return p->color_variant == RR_GTK_GRAPH_PORT_COLOR_I ? RRUI_PATCH_I :
                 p->color_variant == RR_GTK_GRAPH_PORT_COLOR_Q ? RRUI_PATCH_Q : RRUI_PATCH_REAL;
       case RR_GTK_GRAPH_SIGNAL_AUDIO: {
+         if (p->pcm_lane)
+            return p->pcm_lane == 2 ? RRUI_PATCH_AUDIO_R : RRUI_PATCH_AUDIO_L;
          /* Trunk captions include the peer block ID (block:pin).
           * Color by the actual remote socket, not the block-name prefix. */
          const char *name = p->name ? p->name : "";
