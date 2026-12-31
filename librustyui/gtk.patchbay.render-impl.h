@@ -2687,6 +2687,10 @@ static gboolean graph_audio_source_right(const rr_gtk_graph_edge_t *edge,
                                           const rr_gtk_graph_port_t *source) {
    if (source && source->signal == RR_GTK_GRAPH_SIGNAL_AUDIO && source->name) {
       const char *n = source->name;
+      /* A trunk row displays block:pin; the remote socket's own
+       * lane determines wire color, never its enclosing block name. */
+      const char *socket = strrchr(n, ':');
+      if (socket) n = socket + 1;
       if (!strcmp(n, "R") || !strcmp(n, "FR") || !strcmp(n, "SR") ||
           !strcmp(n, "BR") || !strcmp(n, "RIGHT") ||
           !strcmp(n, "R OUT") || !strcmp(n, "OUT R") ||
