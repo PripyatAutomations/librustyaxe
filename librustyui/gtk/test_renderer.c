@@ -283,6 +283,22 @@ int main(void) {
        MAX(aisles[2].p[1].x, aisles[3].p[1].x) < 16.) {
       return 19;
    }
+   /* Geometry fingerprints stay fixed-size even for dense graphs;
+    * moving any obstacle must invalidate the cached route. */
+   rrui_wire_obstacle_t sample_obstacles[2]={
+      {10.,20.,30.,40.},{50.,60.,70.,80.}
+   };
+   GBytes *fingerprint_a=graph_route_key(sample_obstacles,2,
+      0.,0.,100.,100.,1,-1,150.,24.,RRUI_WIRE_ROUTED);
+   sample_obstacles[1].left+=1.;
+   GBytes *fingerprint_b=graph_route_key(sample_obstacles,2,
+      0.,0.,100.,100.,1,-1,150.,24.,RRUI_WIRE_ROUTED);
+   if(g_bytes_get_size(fingerprint_a)!=16u ||
+      g_bytes_get_size(fingerprint_b)!=16u ||
+      g_bytes_equal(fingerprint_a,fingerprint_b))
+      return 51;
+   g_bytes_unref(fingerprint_a);
+   g_bytes_unref(fingerprint_b);
    /* A render pass computes recursive prerequisite routes only once.
      * A subsequent redraw receives a fresh geometry-scoped cache. */
     graph_route_pass_t pass={
