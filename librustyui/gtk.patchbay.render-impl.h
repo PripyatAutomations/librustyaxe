@@ -2769,6 +2769,34 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       if (a->hidden || b->hidden) {
          continue;
       }
+      /* A graph may describe the same physical PCM socket pair more
+       * than once (e.g. saved + observed route). Draw that net once,
+       * while leaving the graph records and their identities intact.
+       * Different source pins, destination pins, or live/pending states
+       * are independent and must never be visually coalesced. */
+      gboolean already_painted=FALSE;
+      if (e->kind==RR_GTK_GRAPH_NORMAL && !e->trunk_pair &&
+          graph_edge_pcm(nodes,n_nodes,e)) {
+         for (guint j=0;j<i;j++) {
+            const rr_gtk_graph_edge_t *earlier=&edges[j];
+            if (earlier->trunk_pair || earlier->kind!=e->kind ||
+                earlier->from>=n_nodes || earlier->to>=n_nodes ||
+                nodes[earlier->from].hidden || nodes[earlier->to].hidden ||
+                (graph_highlight_edge_mask && !graph_highlight_edge_mask[j]))
+               continue;
+            const gboolean was_inactive=earlier->pending ||
+                nodes[earlier->from].stale || nodes[earlier->from].failed ||
+                nodes[earlier->to].stale || nodes[earlier->to].failed;
+            const gboolean is_inactive=e->pending ||
+                a->stale || a->failed || b->stale || b->failed;
+            if (was_inactive==is_inactive &&
+                graph_same_pcm_pair(nodes,n_nodes,e,earlier)) {
+               already_painted=TRUE;
+               break;
+            }
+         }
+      }
+      if (already_painted) continue;
       if (e->trunk_pair) {
          /* Only SrvRouting adds these when both ends occupy one page.
           * The connection denotes a shared trunk, not a PCM signal or
