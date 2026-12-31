@@ -3045,6 +3045,9 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          }
       }
       if (route.count) {
+         /* Paint each common source stem only once. Preserve full routing
+          * geometry for the independent underlying graph connections. */
+         rrui_wire_route_t drawn_route=route;
          /* A fanout is one net until it diverges. Give live routes
           * ownership of the shared stem, then use edge order to avoid
           * drawing the same stem twice among equally styled branches.
@@ -3076,25 +3079,23 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             }
          }
          if (shared > 10.) {
-            /* Keep every cable continuous all the way to its source pin.
-             * Previous prefix suppression assumed that another full stem
-             * was still visible, which is not guaranteed once multiple
-             * fanouts, trunk proxies, and inactive routes share an aisle.
-             * The probe finds the physical divergence point without
-             * actually discarding the colored path segment. */
-            rrui_wire_route_t junction_probe=route;
-            graph_wire_trim_prefix(&junction_probe,shared);
-            if (junction_probe.count >= 2) {
-               junction=junction_probe.p[0];
+            /* An earlier live or same-state cable owns the common
+             * prefix. This edge begins at the actual divergence point:
+             * no overdrawn parallel duplicate stems or phantom lanes. */
+            graph_wire_trim_prefix(&drawn_route,shared);
+            if (drawn_route.count >= 2) {
+               junction=drawn_route.p[0];
                branch_junction=TRUE;
                if (live_shared > .01 &&
                    fabs(shared-live_shared) < .01) {
                   mixed_splice=TRUE;
                   splice=junction;
                }
+            } else {
+               drawn_route=route;
             }
          }
-         graph_routed_path(cr,&route);
+         graph_routed_path(cr,&drawn_route);
       } else {
          rr_patchbay_wire_stem_controls(wire_sx, from_y, wire_ex, to_y, graph_wire_sag, &start, &end, &cx, &cy0, &cy1);
          cairo_move_to(cr, wire_sx, from_y);
