@@ -53,6 +53,19 @@ static const char *graph_data_font_family(PangoContext *context) {
    return "Iosevka";
 }
 /* UI-only text scale. The embedding host persists this independently of graph state. */
+/* GTK's application appearance can change while the patchbay is open.
+ * Query on each paint rather than caching a palette until restart. */
+static gboolean graph_light_blocks(void) {
+   GtkSettings *settings=gtk_settings_get_default();
+   if(!settings)return FALSE;
+   gboolean prefer_dark=FALSE;
+   gchar *theme=NULL;
+   g_object_get(settings,"gtk-application-prefer-dark-theme",&prefer_dark,
+                        "gtk-theme-name",&theme,NULL);
+   gboolean dark_name=theme && g_str_has_suffix(theme,"-dark");
+   g_free(theme);
+   return !prefer_dark && !dark_name;
+}
 static double graph_text_scale = 1.;
 void rr_gtk_graph_set_text_scale(double scale) {
    if (isfinite(scale)) {
@@ -2010,13 +2023,19 @@ static void graph_wrapped_node_captions(cairo_t *cr,
       node->x + title_left, node->y + y, title_width,
       MIN(36., end - y - (subtitle ? 17. : 0.)), 13., TRUE, FALSE);
    y += used + 3.;
-   cairo_set_source_rgba(cr, .90, .94, .97, .96);
+   if(graph_light_blocks() && !graph_rackbay_enabled)
+      cairo_set_source_rgba(cr,.17,.25,.32,.94);
+   else
+      cairo_set_source_rgba(cr, .90, .94, .97, .96);
    used = graph_wrapped_caption(cr, node->subtitle, left, node->y + y,
       width, end - y, 11., FALSE, FALSE);
    if (used > 0.) {
       y += used + 3.;
    }
-   cairo_set_source_rgba(cr, .87, .93, .97, .98);
+   if(graph_light_blocks() && !graph_rackbay_enabled)
+      cairo_set_source_rgba(cr,.22,.30,.37,.96);
+   else
+      cairo_set_source_rgba(cr, .87, .93, .97, .98);
    /* Keep short detail in the header; long detail gets a separate lane
     * rather than ellipsizing it above the sockets. A user label tape owns
     * the lower face, so do not draw over it. */
@@ -2625,9 +2644,16 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
           * both ears of a mixer). Give both branches the same source
           * lead even when each destination has other producers. */
          const double junction_x = x1 - arrival_x_offset;
+         /* A tall mixer fan-in can have playback, soundboard and
+          * resampler sources with different X origins. The generic
+          * midpoint puts their long vertical legs on top of each other,
+          * even though the final destination splice is legitimate.
+          * Fan-in arrival_offset already ranks the distinct sources by
+          * position: spread their upstream turns too, while keeping the
+          * short common terminal and bounded maze fallback unchanged. */
          const double preferred_mid = source_fanout
             ? x0 + MIN(42., gap * .32)
-            : x0 + gap * .5 + route_lane;
+            : x0 + gap * .5 + route_lane + arrival_offset * .85;
          /* Keep the source stem and the upstream splice distinct even in
           * narrow corridors; large lane offsets must not reverse the run. */
          const double mid = CLAMP(preferred_mid,x0+24.,junction_x-24.);
@@ -3175,7 +3201,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       const double wire_ex = ex + (target_right ? 6. : -6.);
       rrui_wire_route_t route = rr_gtk_graph_wire_route(nodes,n_nodes,edges,n_edges,i);
       gboolean branch_junction=FALSE, fanin_junction=FALSE;
-      rrui_wire_point_t junction={0}, fanin_dot={0};
+      rrui_wire_point_t junction={0};
       if (route.count && inactive) {
          /* A missing source meets the same live input net at a visible
           * splice. Only a matching destination socket can be joined.
@@ -3204,12 +3230,12 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             graph_wire_trim_suffix(&junction_probe,common_tail);
             if(junction_probe.count>=2) {
                fanin_junction=TRUE;
-               fanin_dot=junction_probe.p[junction_probe.count-1];
+
             }
          }
       }
       gboolean input_splice=FALSE;
-      rrui_wire_point_t input_junction={0};
+
       if (route.count >= 3 && !graph_highlight_paint &&
           graph_edge_pcm(nodes,n_nodes,e)) {
          /* One short terminal lead is drawn once. Other branches stop
@@ -3247,7 +3273,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
              * excuse to discard a branch's endpoint. */
             if (first) {
                input_splice=TRUE;
-               input_junction=junction;
+
             }
          }
       }
@@ -3348,14 +3374,10 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          } else {
             cairo_stroke(cr);
          }
-         if (input_splice && !graph_highlight_paint) {
-            cairo_save(cr);
-            cairo_set_dash(cr,NULL,0,0);
-            cairo_set_source_rgb(cr,splice_r,splice_g,splice_b);
-            cairo_arc(cr,input_junction.x,input_junction.y,3.8,0.,2.*G_PI);
-            cairo_fill(cr);
-            cairo_restore(cr);
-         }
+         /* A PCM mixer accepts independent sources; sharing the final
+          * painted terminal lead is not a user-created patchbay splice.
+          * Never draw a junction dot at a destination simply because two
+          * PCM paths converge on the same socket. */
          if (branch_junction && !graph_highlight_paint) {
             cairo_save(cr);
             cairo_set_dash(cr,NULL,0,0);
@@ -3364,14 +3386,9 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             cairo_fill(cr);
             cairo_restore(cr);
          }
-         if (fanin_junction && !graph_highlight_paint) {
-            cairo_save(cr);
-            cairo_set_dash(cr,NULL,0,0);
-            cairo_set_source_rgb(cr,splice_r,splice_g,splice_b);
-            cairo_arc(cr,fanin_dot.x,fanin_dot.y,4.,0.,2.*G_PI);
-            cairo_fill(cr);
-            cairo_restore(cr);
-         }
+         /* An inactive cable joining a live PCM input is a routing
+          * overlap, not a physical split/splice. Keep the dashed route
+          * visible, but don't invent a junction marker. */
          if (mixed_splice && !graph_highlight_paint) {
             cairo_save(cr);
             cairo_set_dash(cr, NULL, 0, 0);
@@ -3922,6 +3939,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
     * cable pass excludes the actual module silhouettes so labels, LEDs
     * and controls never get obscured. */
    const gboolean hybrid = graph_hybrid_enabled();
+   const gboolean light_blocks=graph_light_blocks();
    const double decoration = graph_decoration_strength();
    cairo_set_dash(cr, NULL, 0, 0);
 
@@ -3936,19 +3954,19 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
          if (!n->ports_only) {
             /* Block shadows were painted below ALL cables and faceplates
              * in the canvas shadow pass, not here in per-node order. */
-            cairo_set_source_rgb(cr,
-                                 n->stale      ? .30
-                                 : n->failed   ? .40
-                                 : n->selected ? .20
-                                               : .15,
-                                 n->stale      ? .13
-                                 : n->failed   ? .15
-                                 : n->selected ? .38
-                                               : .25,
-                                 n->stale      ? .15
-                                 : n->failed   ? .16
-                                 : n->selected ? .56
-                                               : .34);
+            if(light_blocks && !graph_rackbay_enabled) {
+               /* Soft pale surfaces for ordinary, selected, and offline
+                * blocks. Red fault outlines and status lamps stay vivid. */
+               cairo_set_source_rgb(cr,
+                  n->stale ? .97 : n->failed ? .99 : n->selected ? .69 : .80,
+                  n->stale ? .82 : n->failed ? .85 : n->selected ? .83 : .87,
+                  n->stale ? .84 : n->failed ? .81 : n->selected ? .94 : .93);
+            } else {
+               cairo_set_source_rgb(cr,
+                  n->stale ? .30 : n->failed ? .40 : n->selected ? .20 : .15,
+                  n->stale ? .13 : n->failed ? .15 : n->selected ? .38 : .25,
+                  n->stale ? .15 : n->failed ? .16 : n->selected ? .56 : .34);
+            }
 
             graph_node_body_path(cr, n);
             if (graph_rackbay_enabled) {
@@ -3974,9 +3992,15 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                /* Soft enamel face, a bevel rather than a glow outside the
                 * geometry; Cairo keeps every effect inside the shape. */
                cairo_pattern_t *enamel = cairo_pattern_create_linear(n->x, n->y, n->x, n->y + node_h);
-               cairo_pattern_add_color_stop_rgb(enamel, 0., .18, .30, .42);
-               cairo_pattern_add_color_stop_rgb(enamel, .35, .11, .21, .31);
-               cairo_pattern_add_color_stop_rgb(enamel, 1., .08, .17, .26);
+               if(light_blocks) {
+                  cairo_pattern_add_color_stop_rgb(enamel, 0., .94, .97, .99);
+                  cairo_pattern_add_color_stop_rgb(enamel, .35, .86, .92, .96);
+                  cairo_pattern_add_color_stop_rgb(enamel, 1., .77, .85, .92);
+               } else {
+                  cairo_pattern_add_color_stop_rgb(enamel, 0., .18, .30, .42);
+                  cairo_pattern_add_color_stop_rgb(enamel, .35, .11, .21, .31);
+                  cairo_pattern_add_color_stop_rgb(enamel, 1., .08, .17, .26);
+               }
                cairo_set_source(cr, enamel);
                cairo_pattern_destroy(enamel);
             }
@@ -4050,6 +4074,8 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             cairo_clip(cr);
             if (graph_rackbay_enabled && n->rack_finish == 1) {
                cairo_set_source_rgb(cr, .10, .12, .14);
+            } else if(light_blocks && !graph_rackbay_enabled) {
+               cairo_set_source_rgb(cr,.10,.18,.25);
             } else {
                cairo_set_source_rgb(cr, n->stale ? .66 : 1., n->stale ? .68 : 1., n->stale ? .70 : 1.);
             }

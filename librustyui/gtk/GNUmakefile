@@ -87,6 +87,13 @@ $(BUILD_DIR)/test_schematic: test_schematic.c $(REAL_LIB)
 $(BUILD_DIR)/test_controls: $(BUILD_DIR)/test_controls.o $(REAL_LIB)
 	$(CC) $(LDFLAGS) -o $@ $< -L$(BUILD_DIR) -lrustyui-gtk $(GTK_LIBS)
 
+$(BUILD_DIR)/test_page_manage: test_page_manage.c $(REAL_LIB)
+	$(CC) $(CPPFLAGS) $(GTK_CFLAGS) $(CFLAGS) -o $@ $< -L$(BUILD_DIR) -lrustyui-gtk $(GTK_LIBS)
+
+.PHONY: test-page-manage
+test-page-manage: $(BUILD_DIR)/test_page_manage
+	@LD_LIBRARY_PATH="$(abspath $(BUILD_DIR)):$(abspath $(UI_BUILD_DIR)):$(abspath $(REPO_ROOT)/build):$(abspath $(REPO_ROOT)/build/script):$LD_LIBRARY_PATH" "$<"
+
 check: $(BUILD_DIR)/renderer.o $(BUILD_DIR)/schematic.o $(BUILD_DIR)/test_editor.o $(BUILD_DIR)/test_controls $(BUILD_DIR)/test_schematic
 	@LD_LIBRARY_PATH="$(abspath $(BUILD_DIR)):$(abspath $(UI_BUILD_DIR)):$(abspath $(REPO_ROOT)/build):$(abspath $(REPO_ROOT)/build/script):$LD_LIBRARY_PATH" $(BUILD_DIR)/test_controls
 	@LD_LIBRARY_PATH="$(abspath $(BUILD_DIR)):$(abspath $(UI_BUILD_DIR)):$(abspath $(REPO_ROOT)/build):$(abspath $(REPO_ROOT)/build/script):$$LD_LIBRARY_PATH" $(BUILD_DIR)/test_schematic
