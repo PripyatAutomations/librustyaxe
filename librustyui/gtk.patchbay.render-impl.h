@@ -2584,8 +2584,10 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
    }
    /* The drawing pass already memoizes routes by edge index.
     * Avoid serializing and hashing a growing obstacle list on every
-    * interaction: that was a major CPU hot spot in perf samples. The
-    * external route API still uses its bounded geometry-key cache. */
+    * interaction: that was a major CPU hot spot in perf samples. All
+    * calls through rr_gtk_graph_wire_route() have a temporary route
+    * frame, including standalone route queries; no cross-frame cache is
+    * needed to preserve correct geometry when blocks move. */
    GBytes *key=NULL;
    if(!graph_route_pass) {
       GBytes *geometry=graph_route_key(boxes,used,x0,y0,x1,y1,sd,td,bottom,route_lane,style);
