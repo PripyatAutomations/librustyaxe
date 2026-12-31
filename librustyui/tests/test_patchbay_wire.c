@@ -39,6 +39,26 @@ int main(void) {
    rrui_wire_obstacle_t blocked={15,40,35,60};
    r=rrui_wire_maze(a,RRUI_WIRE_EAST,b,RRUI_WIRE_WEST,&blocked,1,10,20,0,0,10000);
    assert(!r.count);
+   /* A clear initial route is not necessarily the shortest one. When the
+    * block-bottom U-turn is clear but a short upper aisle is also open,
+    * choose the shorter aisle instead of dragging the cable needlessly. */
+   rrui_wire_route_t detour=rrui_wire_route(RRUI_WIRE_ROUTED,
+      10.,50.,210.,50.,1,1,200.,0.);
+   assert(detour.count==6);
+   double detour_length=rrui_wire_route_length(&detour);
+   rrui_wire_route_t compact=rrui_wire_avoid(detour,
+      10.,50.,210.,50.,1,1,0.,NULL,0);
+   assert(compact.count>=2);
+   assert(rrui_wire_route_clear(&compact,NULL,0));
+   assert(rrui_wire_route_length(&compact)<detour_length*.6);
+   /* Facing sockets retain their compact middle route when it is shortest. */
+   rrui_wire_route_t facing=rrui_wire_route(RRUI_WIRE_ROUTED,
+      10.,50.,210.,50.,1,-1,200.,0.);
+   rrui_wire_route_t facing_best=rrui_wire_avoid(facing,
+      10.,50.,210.,50.,1,-1,0.,NULL,0);
+   assert(facing_best.count==facing.count);
+   assert(rrui_wire_route_length(&facing_best)<=
+          rrui_wire_route_length(&facing)+.001);
    puts("patchbay wire maze: PASS");
    return 0;
 }
