@@ -2668,12 +2668,15 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    g_free(boxes);
    return route;
 }
-static void graph_routed_path(cairo_t *cr, const rrui_wire_route_t *r) {
+static void graph_routed_path(cairo_t *cr, const rrui_wire_route_t *r,
+                               gboolean square_start, gboolean square_end) {
    cairo_move_to(cr,r->p[0].x,r->p[0].y);
    for (unsigned i=1; i+1<r->count; i++) {
       const rrui_wire_point_t a=r->p[i-1], b=r->p[i], c=r->p[i+1];
       double d0=hypot(b.x-a.x,b.y-a.y), d1=hypot(c.x-b.x,c.y-b.y);
-      if (d0 < .001 || d1 < .001) {
+      if (d0 < .001 || d1 < .001 ||
+          (square_start && i==1) ||
+          (square_end && i+2==r->count)) {
          cairo_line_to(cr,b.x,b.y);
          continue;
       }
@@ -3211,7 +3214,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
                drawn_route=route;
             }
          }
-         graph_routed_path(cr,&drawn_route);
+         graph_routed_path(cr,&drawn_route,branch_junction,input_splice || fanin_junction);
       } else {
          rr_patchbay_wire_stem_controls(wire_sx, from_y, wire_ex, to_y, graph_wire_sag, &start, &end, &cx, &cy0, &cy1);
          cairo_move_to(cr, wire_sx, from_y);
