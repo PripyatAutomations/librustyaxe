@@ -3235,7 +3235,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          }
       }
       gboolean input_splice=FALSE;
-      rrui_wire_point_t input_junction={0};
+
       if (route.count >= 3 && !graph_highlight_paint &&
           graph_edge_pcm(nodes,n_nodes,e)) {
          /* One short terminal lead is drawn once. Other branches stop
@@ -3273,7 +3273,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
              * excuse to discard a branch's endpoint. */
             if (first) {
                input_splice=TRUE;
-               input_junction=junction;
+
             }
          }
       }
@@ -3374,14 +3374,10 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
          } else {
             cairo_stroke(cr);
          }
-         if (input_splice && !graph_highlight_paint) {
-            cairo_save(cr);
-            cairo_set_dash(cr,NULL,0,0);
-            cairo_set_source_rgb(cr,splice_r,splice_g,splice_b);
-            cairo_arc(cr,input_junction.x,input_junction.y,3.8,0.,2.*G_PI);
-            cairo_fill(cr);
-            cairo_restore(cr);
-         }
+         /* A PCM mixer accepts independent sources; sharing the final
+          * painted terminal lead is not a user-created patchbay splice.
+          * Never draw a junction dot at a destination simply because two
+          * PCM paths converge on the same socket. */
          if (branch_junction && !graph_highlight_paint) {
             cairo_save(cr);
             cairo_set_dash(cr,NULL,0,0);
