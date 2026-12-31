@@ -2331,6 +2331,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
          return rr_gtk_graph_wire_route(nodes,count,edges,edge_count,j);
    }
    unsigned lane = 0, live = 0, pair_count = 0, source_fanout = 0;
+   unsigned grouped_pair_count = 0;
    for (guint j=0; j<edge_count; j++) {
       const rr_gtk_graph_edge_t *other=&edges[j];
       if (other->trunk_pair || other->kind != e->kind ||
@@ -2350,6 +2351,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
          grouped_parallel;
        if (parallel_match && other->kind == e->kind) {
           pair_count++;
+          if (grouped_parallel) grouped_pair_count++;
        }
        if (!source_match && !target_match && !parallel_match) continue;
       const gboolean other_inactive = other->pending ||
@@ -2416,7 +2418,9 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
     * descending, and earlier when ascending. Otherwise the lower wire's
     * horizontal lead crosses the upper wire's vertical leg. Apply this
     * to remembered topology as well as live connections. */
-   double route_lane = 8. * lane;
+   /* Virtual outlets have no single shared pin stem: give each sibling
+    * a full, clearly visible aisle rather than the compact 8px pin offset. */
+   double route_lane = (grouped_pair_count ? 18. : 8.) * lane;
    if (pair_count && sd == 1 && td == -1 && y1 > y0) {
       route_lane = -route_lane;
    }
