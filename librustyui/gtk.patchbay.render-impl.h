@@ -2625,9 +2625,16 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
           * both ears of a mixer). Give both branches the same source
           * lead even when each destination has other producers. */
          const double junction_x = x1 - arrival_x_offset;
+         /* A tall mixer fan-in can have playback, soundboard and
+          * resampler sources with different X origins. The generic
+          * midpoint puts their long vertical legs on top of each other,
+          * even though the final destination splice is legitimate.
+          * Fan-in arrival_offset already ranks the distinct sources by
+          * position: spread their upstream turns too, while keeping the
+          * short common terminal and bounded maze fallback unchanged. */
          const double preferred_mid = source_fanout
             ? x0 + MIN(42., gap * .32)
-            : x0 + gap * .5 + route_lane;
+            : x0 + gap * .5 + route_lane + arrival_offset * .85;
          /* Keep the source stem and the upstream splice distinct even in
           * narrow corridors; large lane offsets must not reverse the run. */
          const double mid = CLAMP(preferred_mid,x0+24.,junction_x-24.);
