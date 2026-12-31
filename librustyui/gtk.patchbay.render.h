@@ -298,7 +298,7 @@ typedef struct {
    guint face_control_count;
    double face_values[RRS_PATCH_COMPOUND_MAX_CONTROLS];
    gboolean face_bound[RRS_PATCH_COMPOUND_MAX_CONTROLS];
-   /* Virtual endpoints painted over one parent face share a route group. */
+   /* Borrowed stable identity for virtual sockets painted on one faceplate. */
    const char *route_group;
 } rr_gtk_graph_node_t;
 typedef enum { RR_GTK_GRAPH_PIN_DEFAULT, RR_GTK_GRAPH_PIN_LEFT, RR_GTK_GRAPH_PIN_RIGHT } rr_gtk_graph_pin_t;
