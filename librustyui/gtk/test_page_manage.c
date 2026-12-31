@@ -61,6 +61,27 @@ int main(int argc, char **argv) {
       g_print("SKIP: GTK display unavailable\\n");
       return 0;
    }
+   /* Automatic light pages use a quiet opaque canvas, whereas a
+    * user-selected page color remains authoritative. */
+   GtkSettings *settings=gtk_settings_get_default();
+   if(settings) {
+      gboolean previous_dark=FALSE;
+      gchar *previous_theme=NULL;
+      g_object_get(settings,"gtk-application-prefer-dark-theme",&previous_dark,
+                            "gtk-theme-name",&previous_theme,NULL);
+      g_object_set(settings,"gtk-application-prefer-dark-theme",FALSE,
+                            "gtk-theme-name","Adwaita",NULL);
+      cairo_surface_t *surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,8,8);
+      cairo_t *paint=cairo_create(surface);
+      g_assert_true(rrui_gtk_page_background_paint(paint,"auto",8.,8.));
+      g_assert_true(rrui_gtk_page_background_paint(paint,"#667788",8.,8.));
+      g_assert_false(rrui_gtk_page_background_paint(paint,"not-a-color",8.,8.));
+      cairo_destroy(paint);
+      cairo_surface_destroy(surface);
+      g_object_set(settings,"gtk-application-prefer-dark-theme",previous_dark,
+                            "gtk-theme-name",previous_theme,NULL);
+      g_free(previous_theme);
+   }
    const rrui_gtk_patch_page_item_t pages[] = {
       {1, "Main", "Protected"},
       {42, "DSP", "Selected for deletion"},
