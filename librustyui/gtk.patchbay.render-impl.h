@@ -2614,12 +2614,24 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
        * relative to the wire tips so terminal leads remain legal.
        * The simple corridor path is accepted only when it also clears
        * these faces. */
-      if (!rrui_wire_route_clear(&route,boxes,used)) {
+      /* Reverse-facing fanout often has a usable narrow aisle between
+       * the source and destination blocks (for example, a filter above a
+       * waterfall). The first clear U-route can go all the way around both
+       * blocks and miss that aisle. Run the bounded maze for these bundles
+       * even when the fallback is clear, then keep whichever path is shorter. */
+      const gboolean compact_reverse_fanout =
+         source_fanout && sd == 1 && td == -1 && x1 < x0;
+      if (!rrui_wire_route_clear(&route,boxes,used) ||
+          compact_reverse_fanout) {
          rrui_wire_route_t maze=rrui_wire_maze((rrui_wire_point_t){x0,y0},
             sd>0?RRUI_WIRE_EAST:RRUI_WIRE_WEST,
             (rrui_wire_point_t){x1,y1},td>0?RRUI_WIRE_EAST:RRUI_WIRE_WEST,
             boxes,used,12.+MIN(24.,fabs(route_lane)),24.,0.,0.,12000);
-         if (maze.count) route=maze;
+         if (maze.count &&
+             (!rrui_wire_route_clear(&route,boxes,used) ||
+              rrui_wire_route_length(&maze)+.01 <
+                 rrui_wire_route_length(&route)))
+            route=maze;
       }
    }
    graph_route_cache_put(key,&route);
