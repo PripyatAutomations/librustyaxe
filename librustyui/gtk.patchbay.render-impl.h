@@ -1502,7 +1502,7 @@ static void graph_inactive_backplates(cairo_t *cr, const rr_gtk_graph_node_t *no
       cairo_arc(cr, x + radius, y + h - radius, radius, G_PI_2, G_PI);
       cairo_arc(cr, x + radius, y + radius, radius, G_PI, 3. * G_PI_2);
       cairo_close_path(cr);
-      cairo_set_source_rgba(cr, .92, .17, .22, .075);
+      cairo_set_source_rgba(cr, .92, .17, .22, .13);
       cairo_fill_preserve(cr);
       /* Tiny round dashes read as dots, not as the long dashed inactive
        * cables. The status belongs to the block, never to its connections. */
@@ -3846,16 +3846,16 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             /* Block shadows were painted below ALL cables and faceplates
              * in the canvas shadow pass, not here in per-node order. */
             cairo_set_source_rgb(cr,
-                                 n->stale      ? .23
+                                 n->stale      ? .30
                                  : n->failed   ? .40
                                  : n->selected ? .20
                                                : .15,
-                                 n->stale      ? .24
-                                 : n->failed   ? .18
+                                 n->stale      ? .13
+                                 : n->failed   ? .15
                                  : n->selected ? .38
                                                : .25,
-                                 n->stale      ? .26
-                                 : n->failed   ? .18
+                                 n->stale      ? .15
+                                 : n->failed   ? .16
                                  : n->selected ? .56
                                                : .34);
 
@@ -4280,7 +4280,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             pin(cr, px, py, FALSE, FALSE);
          }
          if (n->ptt_pin) {
-            rr_gtk_graph_port_t port = {.name = "PTT", .signal = RR_GTK_GRAPH_SIGNAL_BOOLEAN, .output = TRUE, .x = RR_GTK_GRAPH_NODE_W, .y = node_h - 16.};
+            rr_gtk_graph_port_t port = {.name = "PTT", .signal = RR_GTK_GRAPH_SIGNAL_BOOLEAN, .output = TRUE, .x = RR_GTK_GRAPH_NODE_W, .y = node_h - (n->pcm_stats ? 55. : 16.)};
             graph_port_tab_node(cr, &port, n);
          }
 
@@ -4316,7 +4316,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             if (n->ptt_input && !has_typed_ptt_input) {
                rr_gtk_graph_port_t port = {
                   .name = "PTT", .signal = RR_GTK_GRAPH_SIGNAL_BOOLEAN,
-                  .output = FALSE, .x = 0., .y = node_h - 16.
+                  .output = FALSE, .x = 0., .y = node_h - (n->pcm_stats ? 55. : 16.)
                };
                graph_port_tab_node(cr, &port, n);
             }
