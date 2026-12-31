@@ -2044,10 +2044,12 @@ static void graph_wrapped_node_captions(cairo_t *cr,
 }
 /* Geometry shared by rendering and host wire selection. Explicit port
  * coordinates are authoritative. Legacy edges use their resolved lanes. */
-/* Exact geometry key, not pointer identity, runtime values, or a hash
- * alone. Several independent snapshots (local, server, trunk overlay,
- * highlight) can coexist. Entries have a strict memory bound.
- * GTK owns this cache on its main thread. */
+/* Geometry-scoped LRU. Full obstacle arrays can be tens of kilobytes
+ * per edge: repeatedly hashing and comparing GBytes holding that entire
+ * array dominated GTK draw time (including unrelated modal dialogs).
+ * Fingerprint the initialized scalar values into two independent 64-bit
+ * streams, then use a fixed-size 16-byte key. Two digests keep accidental
+ * collisions negligible while invalidating routes on all geometry edits. */
 #define GRAPH_ROUTE_CACHE_LIMIT 2048u
 #define GRAPH_ROUTE_CACHE_BYTES (16u * 1024u * 1024u)
 static GHashTable *graph_route_cache;
@@ -2057,23 +2059,39 @@ typedef struct {
    rrui_wire_route_t route;
    GList *lru;
 } graph_route_cache_value_t;
-static void graph_route_cache_append(GByteArray *key, const void *value, gsize size) {
-   g_byte_array_append(key, value, size);
+typedef struct {
+   guint64 a,b;
+} graph_route_fingerprint_t;
+static void graph_route_fingerprint_add(graph_route_fingerprint_t *hash,
+                                        const void *data,gsize size) {
+   const guint8 *bytes=data;
+   for(gsize i=0;i<size;i++) {
+      hash->a=(hash->a ^ bytes[i])*G_GUINT64_CONSTANT(0x100000001b3);
+      hash->b=(hash->b ^ bytes[i])*G_GUINT64_CONSTANT(0x9e3779b185ebca87);
+      hash->b^=hash->b>>29;
+   }
 }
-static GBytes *graph_route_key(const rrui_wire_obstacle_t *boxes, guint count,
+static void graph_route_cache_append(GByteArray *key,const void *value,gsize size) {
+   g_byte_array_append(key,value,size);
+}
+static GBytes *graph_route_key(const rrui_wire_obstacle_t *boxes,guint count,
     double x0,double y0,double x1,double y1,int sd,int td,double bottom,
     double route_lane,rrui_wire_style_t style) {
-   GByteArray *key = g_byte_array_sized_new(128 + count * 32u);
-   /* Arrays contain only initialized scalar values, without padding. */
-   const double geometry[] = {x0,y0,x1,y1,bottom,graph_wire_sag,route_lane};
-   const gint options[] = {sd,td,(gint)style};
-   graph_route_cache_append(key,geometry,sizeof(geometry));
-   graph_route_cache_append(key,options,sizeof(options));
-   for (guint i=0;i<count;i++) {
-      const double rect[] = {boxes[i].left,boxes[i].top,boxes[i].right,boxes[i].bottom};
-      graph_route_cache_append(key,rect,sizeof(rect));
+   graph_route_fingerprint_t hash={
+      G_GUINT64_CONSTANT(0xcbf29ce484222325),
+      G_GUINT64_CONSTANT(0x6c62272e07bb0142)
+   };
+   const double geometry[]={x0,y0,x1,y1,bottom,graph_wire_sag,route_lane};
+   const gint options[]={sd,td,(gint)style};
+   graph_route_fingerprint_add(&hash,geometry,sizeof(geometry));
+   graph_route_fingerprint_add(&hash,options,sizeof(options));
+   graph_route_fingerprint_add(&hash,&count,sizeof(count));
+   for(guint i=0;i<count;i++) {
+      const double rect[]={boxes[i].left,boxes[i].top,
+                           boxes[i].right,boxes[i].bottom};
+      graph_route_fingerprint_add(&hash,rect,sizeof(rect));
    }
-   return g_byte_array_free_to_bytes(key);
+   return g_bytes_new(&hash,sizeof(hash));
 }
 static gboolean graph_route_cache_get(GBytes *key,rrui_wire_route_t *route) {
    if (!graph_route_cache) return FALSE;
