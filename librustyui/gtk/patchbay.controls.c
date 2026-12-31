@@ -59,8 +59,8 @@ void rrui_gtk_patch_arrange_menu(GtkWidget *menu,
       {"Vertical Centers",RRUI_PATCH_ALIGN_VCENTER},
       {"Horizontally",RRUI_PATCH_DISTRIBUTE_HORIZONTAL},
       {"Vertically",RRUI_PATCH_DISTRIBUTE_VERTICAL},
-      {"Compact Horizontally",RRUI_PATCH_PACK_HORIZONTAL},
-      {"Compact Vertically",RRUI_PATCH_PACK_VERTICAL}
+      {"Pack Horizontally",RRUI_PATCH_PACK_HORIZONTAL},
+      {"Pack Vertically",RRUI_PATCH_PACK_VERTICAL}
    };
    static const char *sections[] = {"Align","Distribute","Arrange"};
    static const guint cutoffs[] = {0,6,8,10};
