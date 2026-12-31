@@ -192,9 +192,20 @@ static inline rrui_patch_signal_t rr_gtk_graph_port_style(const rr_gtk_graph_por
       case RR_GTK_GRAPH_SIGNAL_REAL:
          return p->color_variant == RR_GTK_GRAPH_PORT_COLOR_I ? RRUI_PATCH_I :
                 p->color_variant == RR_GTK_GRAPH_PORT_COLOR_Q ? RRUI_PATCH_Q : RRUI_PATCH_REAL;
-      case RR_GTK_GRAPH_SIGNAL_AUDIO:
-         return p->name && (p->name[0] == 'R' || !strcmp(p->name, "FR") ||
-                            !strcmp(p->name, "SR")) ? RRUI_PATCH_AUDIO_R : RRUI_PATCH_AUDIO_L;
+      case RR_GTK_GRAPH_SIGNAL_AUDIO: {
+         /* Trunk captions include the peer block ID (block:pin).
+          * Color by the actual remote socket, not the block-name prefix. */
+         const char *name = p->name ? p->name : "";
+         const char *pin = strrchr(name, ':');
+         pin = pin ? pin + 1 : name;
+         return !g_ascii_strcasecmp(pin,"R") ||
+                !g_ascii_strcasecmp(pin,"R IN") ||
+                !g_ascii_strcasecmp(pin,"R OUT") ||
+                !g_ascii_strcasecmp(pin,"RIGHT") ||
+                !g_ascii_strcasecmp(pin,"FR") ||
+                !g_ascii_strcasecmp(pin,"SR") ?
+                RRUI_PATCH_AUDIO_R : RRUI_PATCH_AUDIO_L;
+      }
    }
    return RRUI_PATCH_DISABLED;
 }
