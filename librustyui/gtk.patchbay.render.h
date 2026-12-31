@@ -443,6 +443,11 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
     * that the renderer's bottom pin and the editor's hit geometry agree. */
    if (node && (node->ptt_pin || node->ptt_input)) {
       height = MAX(height, (double)RR_GTK_GRAPH_NODE_H);
+      /* PCM statistics occupy the final three footer rows. Give the
+       * independent PTT socket its own row above them instead of painting
+       * the red PTT tab over queue/frame telemetry. */
+      if (node->pcm_stats)
+         height = MAX(height, (double)RR_GTK_GRAPH_NODE_H + 32.);
    }
    /* PCM diagnostics occupy their own footer row, below all typed sockets
     * and any additional status panel. Geometry is common to painting, cable
