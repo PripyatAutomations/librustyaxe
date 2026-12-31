@@ -88,6 +88,33 @@ int main(void) {
    }
    cairo_surface_t *wrap_surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 320, 320);
    cairo_t *wrap_cr = cairo_create(wrap_surface);
+   /* A branch leaving or entering an electrical splice must keep its
+    * first/last lead square; only bends farther along the cable may round. */
+   const rrui_wire_route_t splice_route = {
+      .p={{20.,20.},{60.,20.},{60.,60.}},.count=3
+   };
+   cairo_new_path(wrap_cr);
+   graph_routed_path(wrap_cr,&splice_route,TRUE,FALSE);
+   cairo_path_t *splice_path=cairo_copy_path(wrap_cr);
+   gboolean splice_start_curved=FALSE;
+   for(int pi=0;pi<splice_path->num_data;) {
+      const cairo_path_data_t *d=&splice_path->data[pi];
+      if(d->header.type==CAIRO_PATH_CURVE_TO)splice_start_curved=TRUE;
+      pi+=d->header.length;
+   }
+   cairo_path_destroy(splice_path);
+   if(splice_start_curved)return 47;
+   cairo_new_path(wrap_cr);
+   graph_routed_path(wrap_cr,&splice_route,FALSE,TRUE);
+   splice_path=cairo_copy_path(wrap_cr);
+   gboolean splice_end_curved=FALSE;
+   for(int pi=0;pi<splice_path->num_data;) {
+      const cairo_path_data_t *d=&splice_path->data[pi];
+      if(d->header.type==CAIRO_PATH_CURVE_TO)splice_end_curved=TRUE;
+      pi+=d->header.length;
+   }
+   cairo_path_destroy(splice_path);
+   if(splice_end_curved)return 48;
    double wrapped = graph_wrapped_caption(wrap_cr,
       "A long caption with multiple words and an unbroken identifier",
       10., 10., 95., 40., 12., TRUE, FALSE);
