@@ -19,8 +19,21 @@ void rrui_gtk_patch_grid_draw(cairo_t *cr,double step,double zoom,bool light) {
       step*=2.;
       if (!isfinite(step)) return;
    }
+   /* Both graph hosts historically pass false here. Resolve the live
+    * GTK appearance so a pale canvas gets a restrained dark grid instead
+    * of nearly invisible white lines. */
+   GtkSettings *settings=gtk_settings_get_default();
+   if(settings) {
+      gboolean prefer_dark=FALSE;
+      gchar *theme=NULL;
+      g_object_get(settings,"gtk-application-prefer-dark-theme",&prefer_dark,
+                            "gtk-theme-name",&theme,NULL);
+      light=!prefer_dark && !(theme && g_str_has_suffix(theme,"-dark"));
+      g_free(theme);
+   }
    cairo_save(cr);
-   cairo_set_source_rgba(cr,light?.22:.85,light?.28:.88,light?.25:.92,light?.16:.12);
+   cairo_set_source_rgba(cr,light?.29:.85,light?.36:.88,
+                           light?.42:.92,light?.13:.12);
    cairo_set_line_width(cr,1./zoom);
    for (double x=ceil(x0/step)*step;x<=x1;x+=step) {
       cairo_move_to(cr,x,y0);
