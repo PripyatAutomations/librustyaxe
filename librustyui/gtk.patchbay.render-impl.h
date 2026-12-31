@@ -2385,18 +2385,14 @@ static rrui_wire_route_t graph_route_separate_overlap(rrui_wire_route_t route,
          const double direction=end>start?1.:-1.;
          const double length=fabs(end-start);
          if(length<32.)continue;
-         /* Retain 8px terminal leads; otherwise the jog would claim a
-          * different socket, and its small cross-segment would overlap
-          * the peer's endpoint. */
-         const double t0=CLAMP((lo+hi)*.5-12.*direction,
-                              MIN(start,end)+8.,MAX(start,end)-8.);
-         const double t1=CLAMP((lo+hi)*.5+12.*direction,
-                              MIN(start,end)+8.,MAX(start,end)-8.);
-         /* Separate the complete coincident run whenever there is room.
-          * This includes a long shared middle alley between two bends. */
-         double enter=direction>0.?MAX(start+8.,lo-12.):MIN(start-8.,hi+12.);
-         double leave=direction>0.?MIN(end-8.,hi+12.):MAX(end+8.,lo-12.);
-         if((leave-enter)*direction<12.) {enter=t0;leave=t1;}
+         /* Enter before the overlap and leave after it, subject to
+          * short 8px terminal leads. The earlier +/-12px padding left
+          * exactly 12px of coincidence at *both* ends, so validation
+          * rejected otherwise good jogs and silently kept the overlap. */
+         const double enter=direction>0.?
+            MAX(start+8.,lo-2.):MIN(start-8.,hi+2.);
+         const double leave=direction>0.?
+            MIN(end-8.,hi+2.):MAX(end+8.,lo-2.);
          if((leave-enter)*direction<12.)continue;
          for(int side=0;side<2;side++) {
             const double offset=side ? -16. : 16.;
