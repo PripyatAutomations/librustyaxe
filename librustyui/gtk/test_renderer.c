@@ -341,6 +341,42 @@ int main(void) {
          G_N_ELEMENTS(fanin_three_edges),0,&fanin_offset,&fanin_x) ||
       fabs(fanin_x-80.)>.01)
       return 43;
+   /* A filter above a waterfall has reverse-facing sockets, but the
+    * 20px gap between the blocks is a usable cable aisle. Do not route
+    * both output branches around the bottom of the entire waterfall. */
+   rr_gtk_graph_node_t reverse_nodes[] = {
+      {.x=560.,.y=0.,.title="Low-pass Filter",
+       .ports=outputs,.port_count=G_N_ELEMENTS(outputs)},
+      {.x=380.,.y=188.,.title="AF Waterfall",
+       .ports=inputs,.port_count=G_N_ELEMENTS(inputs)}
+   };
+   rr_gtk_graph_edge_t reverse_edges[] = {
+      {.from=0,.to=1,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0},
+      {.from=0,.to=1,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=1}
+   };
+   rrui_wire_route_t reverse_routes[2];
+   const double reverse_x0=reverse_nodes[0].x+outputs[0].x+6.;
+   const double reverse_bottom=MAX(
+      reverse_nodes[0].y+rr_gtk_graph_node_height(&reverse_nodes[0]),
+      reverse_nodes[1].y+rr_gtk_graph_node_height(&reverse_nodes[1]));
+   for(guint i=0;i<G_N_ELEMENTS(reverse_edges);i++) {
+      const rr_gtk_graph_port_t *target=&inputs[i];
+      const double reverse_x1=reverse_nodes[1].x+target->x-6.;
+      const double reverse_y0=reverse_nodes[0].y+outputs[0].y;
+      const double reverse_y1=reverse_nodes[1].y+target->y;
+      rrui_wire_route_t old_detour=rrui_wire_route(RRUI_WIRE_ROUTED,
+         reverse_x0,reverse_y0,reverse_x1,reverse_y1,1,-1,
+         reverse_bottom,0.);
+      reverse_routes[i]=rr_gtk_graph_wire_route(reverse_nodes,
+         G_N_ELEMENTS(reverse_nodes),reverse_edges,
+         G_N_ELEMENTS(reverse_edges),i);
+      if(reverse_routes[i].count<4 ||
+         rrui_wire_route_length(&reverse_routes[i]) >=
+            rrui_wire_route_length(&old_detour)*.9)
+         return 44;
+   }
    /* Different destination columns can still share a long cable aisle.
     * Their midpoints differ by >38px, so comparing centers alone misses
     * the collision until a block is nudged sideways. */
