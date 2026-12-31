@@ -283,7 +283,30 @@ int main(void) {
        MAX(aisles[2].p[1].x, aisles[3].p[1].x) < 16.) {
       return 19;
    }
-   /* Distinct producers approach along separate aisles, then meet
+   /* A render pass computes recursive prerequisite routes only once.
+     * A subsequent redraw receives a fresh geometry-scoped cache. */
+    graph_route_pass_t pass={
+       .nodes=crowded,.edges=stereo_edges,
+       .count=G_N_ELEMENTS(crowded),
+       .edge_count=G_N_ELEMENTS(stereo_edges),
+       .routes=g_new0(rrui_wire_route_t,G_N_ELEMENTS(stereo_edges)),
+       .ready=g_new0(guint8,G_N_ELEMENTS(stereo_edges))
+    };
+    graph_route_pass_t *old_pass=graph_route_pass;
+    graph_route_pass=&pass;
+    rrui_wire_route_t cached_last=rr_gtk_graph_wire_route(
+       crowded,G_N_ELEMENTS(crowded),stereo_edges,
+       G_N_ELEMENTS(stereo_edges),3);
+    if(cached_last.count<2 || !pass.ready[3])return 49;
+    rrui_wire_route_t cached_again=rr_gtk_graph_wire_route(
+       crowded,G_N_ELEMENTS(crowded),stereo_edges,
+       G_N_ELEMENTS(stereo_edges),3);
+    if(cached_again.count!=cached_last.count ||
+       memcmp(&cached_again,&cached_last,sizeof(cached_last)))return 50;
+    graph_route_pass=old_pass;
+    g_free(pass.ready);
+    g_free(pass.routes);
+    /* Distinct producers approach along separate aisles, then meet
     * at ONE physical splice 34 logical units before the L or R input.
     * The shared terminal lead is painted once, not once per producer. */
    if (aisles[0].count != 6 || aisles[2].count != 6 ||
