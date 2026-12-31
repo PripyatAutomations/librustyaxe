@@ -376,6 +376,17 @@ int main(void) {
          rrui_wire_route_length(&reverse_routes[i]) >=
             rrui_wire_route_length(&old_detour)*.9)
          return 44;
+      gboolean uses_between_block_aisle=FALSE;
+      const double aisle_y=reverse_nodes[0].y+
+         rr_gtk_graph_node_height(&reverse_nodes[0])+10.;
+      for(guint j=1;j<reverse_routes[i].count;j++) {
+         const rrui_wire_point_t a=reverse_routes[i].p[j-1];
+         const rrui_wire_point_t b=reverse_routes[i].p[j];
+         if(fabs(a.y-aisle_y)<.01 && fabs(b.y-aisle_y)<.01)
+            uses_between_block_aisle=TRUE;
+      }
+      if(!uses_between_block_aisle)
+         return 45;
    }
    /* Different destination columns can still share a long cable aisle.
     * Their midpoints differ by >38px, so comparing centers alone misses
