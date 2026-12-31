@@ -388,6 +388,45 @@ int main(void) {
       if(!uses_between_block_aisle)
          return 45;
    }
+   /* Independent nets may not cross or occupy the same cable aisle.
+    * The second route must reserve a full 16px corridor around the first,
+    * even though neither endpoint socket is shared. */
+   rr_gtk_graph_node_t separated_nodes[] = {
+      {.x=0.,.y=0.,.title="upper source",
+       .ports=outputs,.port_count=G_N_ELEMENTS(outputs)},
+      {.x=0.,.y=240.,.title="lower source",
+       .ports=outputs,.port_count=G_N_ELEMENTS(outputs)},
+      {.x=620.,.y=240.,.title="lower sink",
+       .ports=inputs,.port_count=G_N_ELEMENTS(inputs)},
+      {.x=620.,.y=0.,.title="upper sink",
+       .ports=inputs,.port_count=G_N_ELEMENTS(inputs)}
+   };
+   rr_gtk_graph_edge_t separated_edges[] = {
+      {.from=0,.to=2,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0},
+      {.from=1,.to=3,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0}
+   };
+   rrui_wire_route_t separated_a=rr_gtk_graph_wire_route(
+      separated_nodes,G_N_ELEMENTS(separated_nodes),separated_edges,
+      G_N_ELEMENTS(separated_edges),0);
+   rrui_wire_route_t separated_b=rr_gtk_graph_wire_route(
+      separated_nodes,G_N_ELEMENTS(separated_nodes),separated_edges,
+      G_N_ELEMENTS(separated_edges),1);
+   rrui_wire_obstacle_t separated_boxes[RRUI_WIRE_MAX_POINTS-1];
+   unsigned separated_count=0;
+   for(guint i=1;i<separated_a.count;i++) {
+      const rrui_wire_point_t p=separated_a.p[i-1],q=separated_a.p[i];
+      if(fabs(p.x-q.x)<.01)
+         separated_boxes[separated_count++]=(rrui_wire_obstacle_t){
+            p.x-8.,MIN(p.y,q.y)-8.,p.x+8.,MAX(p.y,q.y)+8.};
+      else if(fabs(p.y-q.y)<.01)
+         separated_boxes[separated_count++]=(rrui_wire_obstacle_t){
+            MIN(p.x,q.x)-8.,p.y-8.,MAX(p.x,q.x)+8.,p.y+8.};
+   }
+   if(separated_a.count<2 || separated_b.count<2 ||
+      !rrui_wire_route_clear(&separated_b,separated_boxes,separated_count))
+      return 46;
    /* Different destination columns can still share a long cable aisle.
     * Their midpoints differ by >38px, so comparing centers alone misses
     * the collision until a block is nudged sideways. */
