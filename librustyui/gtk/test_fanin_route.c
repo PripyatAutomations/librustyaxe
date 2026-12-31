@@ -173,6 +173,39 @@ int main(void) {
       for(unsigned p=0;p<virtual_routes[i].count;p++)
          aisle_y[i]=fmax(aisle_y[i],virtual_routes[i].p[p].y);
    if(fabs(aisle_y[0]-aisle_y[1])<16.)return 9;
+   /* A playback feed above an HQ mixer and a resampler below it
+    * share a destination socket but must not share their long upstream
+    * vertical run. The small terminal splice is still one PCM net. */
+   rr_gtk_graph_node_t mixer_feeds[]={
+      {.x=100.,.y=0.,.title="local.playback.hq",
+       .ports=&mono,.port_count=1},
+      {.x=100.,.y=440.,.title="local.resample.rx.hq",
+       .ports=&mono,.port_count=1},
+      {.x=760.,.y=220.,.title="local.mix.rx.hq",
+       .ports=&sink,.port_count=1}
+   };
+   rr_gtk_graph_edge_t mixer_wires[]={
+      {.from=0,.to=2,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0},
+      {.from=1,.to=2,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0}
+   };
+   double top_offset=0.,bottom_offset=0.,top_lead=0.,bottom_lead=0.;
+   if(!graph_wire_fanin_approach(mixer_feeds,3,mixer_wires,2,0,
+                                &top_offset,&top_lead) ||
+      !graph_wire_fanin_approach(mixer_feeds,3,mixer_wires,2,1,
+                                &bottom_offset,&bottom_lead) ||
+      fabs(top_offset-bottom_offset)<20.)
+      return 10;
+   rrui_wire_route_t mixer_a=rr_gtk_graph_wire_route(
+      mixer_feeds,3,mixer_wires,2,0);
+   rrui_wire_route_t mixer_b=rr_gtk_graph_wire_route(
+      mixer_feeds,3,mixer_wires,2,1);
+   if(mixer_a.count<3 || mixer_b.count<3)return 11;
+   /* When both compact approaches clear obstacles, their first
+    * vertical alleys must remain visibly distinct. */
+   if(mixer_a.count==6 && mixer_b.count==6 &&
+      fabs(mixer_a.p[1].x-mixer_b.p[1].x)<15.)return 12;
    puts("PASS: distinct fan-in and sibling virtual-outlet cable aisles");
    return 0;
 }
