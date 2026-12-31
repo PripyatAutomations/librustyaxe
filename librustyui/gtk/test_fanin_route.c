@@ -173,6 +173,6 @@ int main(void) {
       for(unsigned p=0;p<virtual_routes[i].count;p++)
          aisle_y[i]=fmax(aisle_y[i],virtual_routes[i].p[p].y);
    if(fabs(aisle_y[0]-aisle_y[1])<16.)return 9;
-   puts("PASS: distinct L/R live and missing mixer fan-in corridors");
+   puts("PASS: distinct fan-in and sibling virtual-outlet cable aisles");
    return 0;
 }
