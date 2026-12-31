@@ -280,11 +280,52 @@ static void page_move_clicked(GtkButton *button, gpointer user) {
    gtk_tree_path_free(path);
 }
 
+typedef struct {
+   GtkWidget *dialog;
+   GtkTreeView *view;
+   GtkWidget *delete_button;
+   GtkWidget *owner;
+   unsigned selected_id;
+   gboolean delete_blocks;
+} rrui_page_manage_delete_t;
+
+static void page_manage_selection_changed(GtkTreeSelection *selection, gpointer user) {
+   rrui_page_manage_delete_t *state = user;
+   GtkTreeModel *model = NULL;
+   GtkTreeIter iter;
+   unsigned id = 0;
+   if (gtk_tree_selection_get_selected(selection, &model, &iter))
+      gtk_tree_model_get(model, &iter, 0, &id, -1);
+   gtk_widget_set_sensitive(state->delete_button, id != 0 && id != 1);
+}
+
+static void page_manage_delete_clicked(GtkButton *button, gpointer user) {
+   (void)button;
+   rrui_page_manage_delete_t *state = user;
+   GtkTreeModel *model = NULL;
+   GtkTreeIter iter;
+   unsigned id = 0;
+   if (!gtk_tree_selection_get_selected(
+          gtk_tree_view_get_selection(state->view), &model, &iter))
+      return;
+   gtk_tree_model_get(model, &iter, 0, &id, -1);
+   if (id <= 1) return;
+   rrui_gtk_patch_page_edit_result_t result = {0};
+   if (rrui_gtk_patch_page_delete_dialog(state->owner, &result)) {
+      state->selected_id = id;
+      state->delete_blocks = result.delete_blocks;
+      gtk_dialog_response(GTK_DIALOG(state->dialog), GTK_RESPONSE_REJECT);
+   }
+}
+
 gboolean rrui_gtk_patch_pages_manage(GtkWidget *owner,
-   const rrui_gtk_patch_page_item_t *pages, size_t count, unsigned *order) {
-   if (!pages || !count || !order) {
+   const rrui_gtk_patch_page_item_t *pages, size_t count, unsigned *order,
+   unsigned *delete_page, gboolean *delete_blocks) {
+   if (!pages || !count || !order || !delete_page || !delete_blocks) {
       return FALSE;
    }
+   *delete_page = 0;
+   *delete_blocks = FALSE;
    GtkWidget *top = GTK_IS_WIDGET(owner) ? gtk_widget_get_toplevel(owner) : NULL;
    GtkWidget *dialog = gtk_dialog_new_with_buttons("Manage Pages",
       GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
@@ -292,7 +333,7 @@ gboolean rrui_gtk_patch_pages_manage(GtkWidget *owner,
       "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
    gtk_window_set_default_size(GTK_WINDOW(dialog), 480, 340);
    GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-   gtk_box_pack_start(GTK_BOX(box), gtk_label_new("Drag pages to reorder, or use Move Up / Move Down."), FALSE, FALSE, 6);
+   gtk_box_pack_start(GTK_BOX(box), gtk_label_new("Select a page to delete, or drag pages to reorder."), FALSE, FALSE, 6);
    GtkListStore *store = gtk_list_store_new(3, G_TYPE_UINT, G_TYPE_STRING, G_TYPE_STRING);
    for (size_t i = 0; i < count; i++) {
       GtkTreeIter iter;
@@ -316,10 +357,27 @@ gboolean rrui_gtk_patch_pages_manage(GtkWidget *owner,
    g_signal_connect(down, "clicked", G_CALLBACK(page_move_clicked), view);
    gtk_box_pack_start(GTK_BOX(buttons), up, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(buttons), down, FALSE, FALSE, 0);
+   GtkWidget *remove = gtk_button_new_with_label("Delete Selected Page…");
+   gtk_widget_set_sensitive(remove, FALSE);
+   rrui_page_manage_delete_t delete_state = {
+      .dialog = dialog, .view = GTK_TREE_VIEW(view),
+      .delete_button = remove, .owner = owner
+   };
+   g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(view)), "changed",
+                    G_CALLBACK(page_manage_selection_changed), &delete_state);
+   g_signal_connect(remove, "clicked", G_CALLBACK(page_manage_delete_clicked),
+                    &delete_state);
+   gtk_box_pack_end(GTK_BOX(buttons), remove, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(box), buttons, FALSE, FALSE, 6);
    gtk_widget_show_all(gtk_dialog_get_content_area(GTK_DIALOG(dialog)));
-   gboolean accepted = rrui_gtk_patch_dialog_run(GTK_DIALOG(dialog), owner) == GTK_RESPONSE_ACCEPT;
-   if (accepted) {
+   const gint response = rrui_gtk_patch_dialog_run(GTK_DIALOG(dialog), owner);
+   gboolean accepted = response == GTK_RESPONSE_ACCEPT;
+   if (response == GTK_RESPONSE_REJECT && delete_state.selected_id) {
+      *delete_page = delete_state.selected_id;
+      *delete_blocks = delete_state.delete_blocks;
+      accepted = TRUE;
+   }
+   if (response == GTK_RESPONSE_ACCEPT) {
       GtkTreeIter iter;
       gboolean valid = gtk_tree_model_get_iter_first(GTK_TREE_MODEL(store), &iter);
       for (size_t i = 0; i < count; i++) {
