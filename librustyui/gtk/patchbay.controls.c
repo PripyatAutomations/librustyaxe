@@ -98,8 +98,6 @@ GtkWidget *rrui_gtk_patch_send_to_page_menu(
       GtkWidget *option = gtk_menu_item_new_with_label(label);
       g_free(label);
       gtk_widget_set_sensitive(option,has_target && pages[i].id != current_page);
-      if (pages[i].description && *pages[i].description)
-         gtk_widget_set_tooltip_text(option,pages[i].description);
       g_object_set_data(G_OBJECT(option),"rrui-page",
                         GUINT_TO_POINTER(pages[i].id));
       if (target_id && *target_id)
