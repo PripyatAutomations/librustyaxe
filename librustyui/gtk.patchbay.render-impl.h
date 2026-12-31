@@ -2882,9 +2882,9 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
             route=maze;
       }
    }
-   /* Route after obstacle avoidance: an inactive branch may still have
-    * coincident straight runs with an earlier live branch when they share
-    * a socket. Avoid alternate-colored/dashed overpainting by jogging the
+   /* Route after obstacle avoidance: independently styled branches may still have
+    * coincident straight runs with an earlier route when they share
+    * a corridor. Avoid alternate-colored/dashed overpainting by jogging the
     * later path into a separate aisle. Stop after a bounded number of
     * refinements, and never route a jog through a block face. */
    if(route.count>=2) {
@@ -2896,7 +2896,12 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
          const gboolean peer_inactive=peer->pending ||
             nodes[peer->from].stale || nodes[peer->from].failed ||
             nodes[peer->to].stale || nodes[peer->to].failed;
-         if(peer_inactive==inactive)continue;
+         /* An intentional shared source stem or destination terminal of
+          * the same state is one net, not two lanes. Different state,
+          * signal type, or independent sockets must remain distinguishable. */
+         if(peer_inactive==inactive && peer->kind==e->kind &&
+            (graph_edge_same_source_socket(nodes,e,peer) ||
+             graph_edge_same_destination_socket(nodes,e,peer)))continue;
          const rrui_wire_route_t previous=rr_gtk_graph_wire_route(
             nodes,count,edges,edge_count,j);
          if(previous.count<2 || !graph_route_overlap_peer(&route,&previous))
