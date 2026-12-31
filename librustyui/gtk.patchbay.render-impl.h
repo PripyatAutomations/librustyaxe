@@ -2594,13 +2594,24 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
       const rr_gtk_graph_edge_t *peer=&edges[j];
       if (peer->trunk_pair || peer->kind!=e->kind ||
           peer->from>=count || peer->to>=count ||
-          nodes[peer->from].hidden || nodes[peer->to].hidden ||
-          graph_edge_same_source_socket(nodes,e,peer) ||
-          graph_edge_same_destination_socket(nodes,e,peer))
+          nodes[peer->from].hidden || nodes[peer->to].hidden)
+         continue;
+      const gboolean same_source=graph_edge_same_source_socket(nodes,e,peer);
+      const gboolean same_target=graph_edge_same_destination_socket(nodes,e,peer);
+      const gboolean peer_inactive=peer->pending ||
+         nodes[peer->from].stale || nodes[peer->from].failed ||
+         nodes[peer->to].stale || nodes[peer->to].failed;
+      /* Cables belonging to the same source or target may share a tiny
+       * terminal lead. Across live/dormant states the remainder must be
+       * treated as an occupied aisle, not blanket-exempted: otherwise
+       * a red dashed run is painted directly on the solid PCM line. */
+      if ((same_source || same_target) && peer_inactive==inactive)
          continue;
       rrui_wire_route_t occupied=rr_gtk_graph_wire_route(
          nodes,count,edges,edge_count,j);
       for (guint k=1;k<occupied.count;k++) {
+         if ((same_source && k==1) ||
+             (same_target && k+1==occupied.count)) continue;
          const rrui_wire_point_t p=occupied.p[k-1], q=occupied.p[k];
          if (fabs(p.x-q.x)<.01) {
             boxes[used++]=(rrui_wire_obstacle_t){
