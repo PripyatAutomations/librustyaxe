@@ -2023,7 +2023,7 @@ static void graph_wrapped_node_captions(cairo_t *cr,
       node->x + title_left, node->y + y, title_width,
       MIN(36., end - y - (subtitle ? 17. : 0.)), 13., TRUE, FALSE);
    y += used + 3.;
-   if(graph_light_blocks() && !graph_rackbay_enabled && !node->stale && !node->failed)
+   if(graph_light_blocks() && !graph_rackbay_enabled)
       cairo_set_source_rgba(cr,.17,.25,.32,.94);
    else
       cairo_set_source_rgba(cr, .90, .94, .97, .96);
@@ -2032,7 +2032,7 @@ static void graph_wrapped_node_captions(cairo_t *cr,
    if (used > 0.) {
       y += used + 3.;
    }
-   if(graph_light_blocks() && !graph_rackbay_enabled && !node->stale && !node->failed)
+   if(graph_light_blocks() && !graph_rackbay_enabled)
       cairo_set_source_rgba(cr,.22,.30,.37,.96);
    else
       cairo_set_source_rgba(cr, .87, .93, .97, .98);
@@ -3963,25 +3963,19 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
          if (!n->ports_only) {
             /* Block shadows were painted below ALL cables and faceplates
              * in the canvas shadow pass, not here in per-node order. */
-            cairo_set_source_rgb(cr,
-                                 light_blocks && !graph_rackbay_enabled && !n->stale && !n->failed ?
-                                    (n->selected ? .69 : .80) :
-                                 n->stale      ? .30
-                                 : n->failed   ? .40
-                                 : n->selected ? .20
-                                               : .15,
-                                 light_blocks && !graph_rackbay_enabled && !n->stale && !n->failed ?
-                                    (n->selected ? .83 : .87) :
-                                 n->stale      ? .13
-                                 : n->failed   ? .15
-                                 : n->selected ? .38
-                                               : .25,
-                                 light_blocks && !graph_rackbay_enabled && !n->stale && !n->failed ?
-                                    (n->selected ? .94 : .93) :
-                                 n->stale      ? .15
-                                 : n->failed   ? .16
-                                 : n->selected ? .56
-                                               : .34);
+            if(light_blocks && !graph_rackbay_enabled) {
+               /* Soft pale surfaces for ordinary, selected, and offline
+                * blocks. Red fault outlines and status lamps stay vivid. */
+               cairo_set_source_rgb(cr,
+                  n->stale ? .97 : n->failed ? .99 : n->selected ? .69 : .80,
+                  n->stale ? .82 : n->failed ? .85 : n->selected ? .83 : .87,
+                  n->stale ? .84 : n->failed ? .81 : n->selected ? .94 : .93);
+            } else {
+               cairo_set_source_rgb(cr,
+                  n->stale ? .30 : n->failed ? .40 : n->selected ? .20 : .15,
+                  n->stale ? .13 : n->failed ? .15 : n->selected ? .38 : .25,
+                  n->stale ? .15 : n->failed ? .16 : n->selected ? .56 : .34);
+            }
 
             graph_node_body_path(cr, n);
             if (graph_rackbay_enabled) {
@@ -4089,7 +4083,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             cairo_clip(cr);
             if (graph_rackbay_enabled && n->rack_finish == 1) {
                cairo_set_source_rgb(cr, .10, .12, .14);
-            } else if(light_blocks && !graph_rackbay_enabled && !n->stale && !n->failed) {
+            } else if(light_blocks && !graph_rackbay_enabled) {
                cairo_set_source_rgb(cr,.10,.18,.25);
             } else {
                cairo_set_source_rgb(cr, n->stale ? .66 : 1., n->stale ? .68 : 1., n->stale ? .70 : 1.);
