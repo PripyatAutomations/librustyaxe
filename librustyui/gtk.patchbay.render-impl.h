@@ -2737,8 +2737,15 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
        * generic obstacle routing remains the fallback. A separate L/R
        * output never qualifies because its source socket ID differs. */
       if (source_fanout && !fanin_approach &&
-          sd == 1 && td == -1 && x1-x0 > 100.) {
-         const double junction_x = x0 + MIN(42., (x1-x0)*.32);
+          sd == 1 && td == -1 && x1-x0 > 28.) {
+         /* Use the SAME source-stem X for a short upper AF tap and
+          * a much more distant switch input. The shorter cable used
+          * to miss this branch because its gap was under 100px; its
+          * diverging route put the splice at the source socket rather
+          * than the shared vertical trunk's actual turn below AF.
+          * A 20px stem leaves clearance for nearby input sockets;
+          * reject it if any block obstructs the vertical alley. */
+         const double junction_x=x0+20.;
          rrui_wire_route_t branched = {
             .p = {{x0,y0}, {junction_x,y0},
                   {junction_x,y1}, {x1,y1}},
