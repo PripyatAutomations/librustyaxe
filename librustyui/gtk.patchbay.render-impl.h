@@ -2693,7 +2693,13 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
          rrui_wire_route_t maze=rrui_wire_maze((rrui_wire_point_t){x0,y0},
             sd>0?RRUI_WIRE_EAST:RRUI_WIRE_WEST,
             (rrui_wire_point_t){x1,y1},td>0?RRUI_WIRE_EAST:RRUI_WIRE_WEST,
-            boxes,used,12.+MIN(24.,fabs(route_lane)),24.,0.,0.,12000);
+            boxes,used,12.+MIN(24.,fabs(route_lane)),24.,0.,0.,
+            /* Each maze step scans all obstacles; the old 12,000-step
+             * search on 32-link canvases blocked GTK for 2-4 seconds.
+             * Keep the full budget for small isolated graphs, but bound
+             * work per cable on interactive/large graphs. */
+            edge_count<=8u && used<=24u ? 12000u :
+            edge_count<=16u && used<=48u ? 1200u : 256u);
          if (maze.count &&
              (!rrui_wire_route_clear(&route,boxes,used) ||
               rrui_wire_route_length(&maze)+.01 <
