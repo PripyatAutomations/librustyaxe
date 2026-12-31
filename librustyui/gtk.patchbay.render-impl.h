@@ -3201,7 +3201,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       const double wire_ex = ex + (target_right ? 6. : -6.);
       rrui_wire_route_t route = rr_gtk_graph_wire_route(nodes,n_nodes,edges,n_edges,i);
       gboolean branch_junction=FALSE, fanin_junction=FALSE;
-      rrui_wire_point_t junction={0}, fanin_dot={0};
+      rrui_wire_point_t junction={0};
       if (route.count && inactive) {
          /* A missing source meets the same live input net at a visible
           * splice. Only a matching destination socket can be joined.
@@ -3230,7 +3230,7 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             graph_wire_trim_suffix(&junction_probe,common_tail);
             if(junction_probe.count>=2) {
                fanin_junction=TRUE;
-               fanin_dot=junction_probe.p[junction_probe.count-1];
+
             }
          }
       }
@@ -3386,14 +3386,9 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             cairo_fill(cr);
             cairo_restore(cr);
          }
-         if (fanin_junction && !graph_highlight_paint) {
-            cairo_save(cr);
-            cairo_set_dash(cr,NULL,0,0);
-            cairo_set_source_rgb(cr,splice_r,splice_g,splice_b);
-            cairo_arc(cr,fanin_dot.x,fanin_dot.y,4.,0.,2.*G_PI);
-            cairo_fill(cr);
-            cairo_restore(cr);
-         }
+         /* An inactive cable joining a live PCM input is a routing
+          * overlap, not a physical split/splice. Keep the dashed route
+          * visible, but don't invent a junction marker. */
          if (mixed_splice && !graph_highlight_paint) {
             cairo_save(cr);
             cairo_set_dash(cr, NULL, 0, 0);
