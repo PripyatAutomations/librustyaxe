@@ -2023,13 +2023,19 @@ static void graph_wrapped_node_captions(cairo_t *cr,
       node->x + title_left, node->y + y, title_width,
       MIN(36., end - y - (subtitle ? 17. : 0.)), 13., TRUE, FALSE);
    y += used + 3.;
-   cairo_set_source_rgba(cr, .90, .94, .97, .96);
+   if(graph_light_blocks() && !graph_rackbay_enabled && !node->stale && !node->failed)
+      cairo_set_source_rgba(cr,.17,.25,.32,.94);
+   else
+      cairo_set_source_rgba(cr, .90, .94, .97, .96);
    used = graph_wrapped_caption(cr, node->subtitle, left, node->y + y,
       width, end - y, 11., FALSE, FALSE);
    if (used > 0.) {
       y += used + 3.;
    }
-   cairo_set_source_rgba(cr, .87, .93, .97, .98);
+   if(graph_light_blocks() && !graph_rackbay_enabled && !node->stale && !node->failed)
+      cairo_set_source_rgba(cr,.22,.30,.37,.96);
+   else
+      cairo_set_source_rgba(cr, .87, .93, .97, .98);
    /* Keep short detail in the header; long detail gets a separate lane
     * rather than ellipsizing it above the sockets. A user label tape owns
     * the lower face, so do not draw over it. */
