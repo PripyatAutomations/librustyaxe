@@ -2557,10 +2557,13 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
          /* Fanout and fanin can coexist (e.g. a mono filter feeding
           * both ears of a mixer). Give both branches the same source
           * lead even when each destination has other producers. */
-         const double mid = source_fanout
-            ? x0 + MIN(42., gap * .32)
-            : x0 + CLAMP(gap * .5 + route_lane, 24., gap - 24.);
          const double junction_x = x1 - arrival_x_offset;
+         const double preferred_mid = source_fanout
+            ? x0 + MIN(42., gap * .32)
+            : x0 + gap * .5 + route_lane;
+         /* Keep the source stem and the upstream splice distinct even in
+          * narrow corridors; large lane offsets must not reverse the run. */
+         const double mid = CLAMP(preferred_mid,x0+24.,junction_x-24.);
          rrui_wire_route_t approach = {
             .p = {{x0,y0}, {mid,y0}, {mid,y1 + arrival_offset},
                   {junction_x,y1 + arrival_offset},
