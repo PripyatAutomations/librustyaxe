@@ -2582,27 +2582,32 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
          }
       }
    }
-   /* Cache includes which rectangles belong to the endpoints: those
-    * are appended after the ordinary obstacle list. */
-   GBytes *geometry=graph_route_key(boxes,used,x0,y0,x1,y1,sd,td,bottom,route_lane,style);
-   GByteArray *key_bytes=g_byte_array_new();
-   gsize geometry_size;
-   const guint8 *geometry_data=g_bytes_get_data(geometry,&geometry_size);
-   g_byte_array_append(key_bytes,geometry_data,geometry_size);
-   graph_route_cache_append(key_bytes,&intervening,sizeof(intervening));
-   graph_route_cache_append(key_bytes,&arrival_offset,sizeof(arrival_offset));
-   graph_route_cache_append(key_bytes,&arrival_x_offset,sizeof(arrival_x_offset));
-   graph_route_cache_append(key_bytes,&source_fanout,sizeof(source_fanout));
-   graph_route_cache_append(key_bytes,&fanin_approach,sizeof(fanin_approach));
-   graph_route_cache_append(key_bytes,&socket_siblings,sizeof(socket_siblings));
-   graph_route_cache_append(key_bytes,&socket_rank,sizeof(socket_rank));
-   GBytes *key=g_byte_array_free_to_bytes(key_bytes);
-   g_bytes_unref(geometry);
-   rrui_wire_route_t cached;
-   if (graph_route_cache_get(key,&cached)) {
-      g_bytes_unref(key);
-      g_free(boxes);
-      return cached;
+   /* The drawing pass already memoizes routes by edge index.
+    * Avoid serializing and hashing a growing obstacle list on every
+    * interaction: that was a major CPU hot spot in perf samples. The
+    * external route API still uses its bounded geometry-key cache. */
+   GBytes *key=NULL;
+   if(!graph_route_pass) {
+      GBytes *geometry=graph_route_key(boxes,used,x0,y0,x1,y1,sd,td,bottom,route_lane,style);
+      GByteArray *key_bytes=g_byte_array_new();
+      gsize geometry_size;
+      const guint8 *geometry_data=g_bytes_get_data(geometry,&geometry_size);
+      g_byte_array_append(key_bytes,geometry_data,geometry_size);
+      graph_route_cache_append(key_bytes,&intervening,sizeof(intervening));
+      graph_route_cache_append(key_bytes,&arrival_offset,sizeof(arrival_offset));
+      graph_route_cache_append(key_bytes,&arrival_x_offset,sizeof(arrival_x_offset));
+      graph_route_cache_append(key_bytes,&source_fanout,sizeof(source_fanout));
+      graph_route_cache_append(key_bytes,&fanin_approach,sizeof(fanin_approach));
+      graph_route_cache_append(key_bytes,&socket_siblings,sizeof(socket_siblings));
+      graph_route_cache_append(key_bytes,&socket_rank,sizeof(socket_rank));
+      key=g_byte_array_free_to_bytes(key_bytes);
+      g_bytes_unref(geometry);
+      rrui_wire_route_t cached;
+      if(graph_route_cache_get(key,&cached)) {
+         g_bytes_unref(key);
+         g_free(boxes);
+         return cached;
+      }
    }
    rrui_wire_route_t route=rrui_wire_route(style,x0,y0,x1,y1,sd,td,bottom,route_lane);
    if (!route.count && !rrui_wire_curve_clear(x0,y0,x1,y1,graph_wire_sag,boxes,intervening))
@@ -2694,8 +2699,10 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
             route=maze;
       }
    }
-   graph_route_cache_put(key,&route);
-   g_bytes_unref(key);
+   if(key) {
+      graph_route_cache_put(key,&route);
+      g_bytes_unref(key);
+   }
    g_free(boxes);
    return route;
 }
