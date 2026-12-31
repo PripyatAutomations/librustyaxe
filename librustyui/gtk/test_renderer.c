@@ -304,6 +304,43 @@ int main(void) {
        graph_wire_fanin_approach(cv_nodes, G_N_ELEMENTS(cv_nodes),
            cv_edges, G_N_ELEMENTS(cv_edges), 0, &cv_offset, &cv_x))
       return 41;
+   /* A multi-producer input should splice upstream enough to avoid
+    * running every producer almost to the destination before joining. */
+   rr_gtk_graph_node_t fanin_nodes[] = {
+      {.x=0.,.y=0.,.title="source A",
+       .ports=outputs,.port_count=G_N_ELEMENTS(outputs)},
+      {.x=0.,.y=220.,.title="source B",
+       .ports=outputs,.port_count=G_N_ELEMENTS(outputs)},
+      {.x=560.,.y=100.,.title="shared input",
+       .ports=inputs,.port_count=G_N_ELEMENTS(inputs)}
+   };
+   rr_gtk_graph_edge_t fanin_edges[] = {
+      {.from=0,.to=2,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0},
+      {.from=1,.to=2,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0}
+   };
+   double fanin_offset=0.,fanin_x=0.;
+   if(!graph_wire_fanin_approach(fanin_nodes,G_N_ELEMENTS(fanin_nodes),
+         fanin_edges,G_N_ELEMENTS(fanin_edges),0,&fanin_offset,&fanin_x) ||
+      fabs(fanin_x-64.)>.01)
+      return 42;
+   rr_gtk_graph_node_t fanin_three_nodes[] = {
+      fanin_nodes[0],fanin_nodes[1],
+      {.x=0.,.y=440.,.title="source C",
+       .ports=outputs,.port_count=G_N_ELEMENTS(outputs)},
+      fanin_nodes[2]
+   };
+   rr_gtk_graph_edge_t fanin_three_edges[] = {
+      fanin_edges[0],fanin_edges[1],
+      {.from=2,.to=3,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0}
+   };
+   if(!graph_wire_fanin_approach(fanin_three_nodes,
+         G_N_ELEMENTS(fanin_three_nodes),fanin_three_edges,
+         G_N_ELEMENTS(fanin_three_edges),0,&fanin_offset,&fanin_x) ||
+      fabs(fanin_x-80.)>.01)
+      return 43;
    /* Different destination columns can still share a long cable aisle.
     * Their midpoints differ by >38px, so comparing centers alone misses
     * the collision until a block is nudged sideways. */
