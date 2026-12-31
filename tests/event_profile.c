@@ -86,6 +86,8 @@ int main(void) {
    event_emit("profile.remove", NULL, "retained in the snapshot");
    assert(dumps == 1 && text_received == 2);
    assert(strstr(header, "uptime=0s"));
+   assert(strstr(header, "avg=") && strstr(header, "ms"));
+   assert(!strstr(header, "us"));
 
    forward_logs = true;
    remove_listener = true;
