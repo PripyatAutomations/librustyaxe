@@ -2510,7 +2510,7 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    /* One prior orthogonal route can contribute at most MAX_POINTS-1
     * reserved segments. The graph snapshot is immutable for this pass. */
    rrui_wire_obstacle_t *boxes=g_new(rrui_wire_obstacle_t,
-      count+(gsize)index*(RRUI_WIRE_MAX_POINTS-1u));
+      count+2u+(gsize)index*(RRUI_WIRE_MAX_POINTS-1u));
    unsigned used=0;
    for (guint j=0;j<count;j++) {
       const rr_gtk_graph_node_t *n=&nodes[j];
