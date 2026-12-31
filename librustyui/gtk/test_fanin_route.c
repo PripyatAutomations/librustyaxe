@@ -206,6 +206,43 @@ int main(void) {
     * vertical alleys must remain visibly distinct. */
    if(mixer_a.count==6 && mixer_b.count==6 &&
       fabs(mixer_a.p[1].x-mixer_b.p[1].x)<15.)return 12;
+   /* Deconfliction must remove a long coincident segment without moving
+    * either endpoint. This is a view-only splice: no graph mutation. */
+   rrui_wire_route_t long_run={
+      .p={{10.,40.},{70.,40.},{70.,240.},{260.,240.}},
+      .count=4
+   };
+   rrui_wire_route_t overlapped={
+      .p={{40.,120.},{70.,120.},{70.,200.},{180.,200.}},
+      .count=4
+   };
+   if(!graph_route_overlap_peer(&long_run,&overlapped))return 13;
+   rrui_wire_route_t detached=graph_route_separate_overlap(
+      overlapped,&long_run,NULL,0);
+   if(detached.count<=overlapped.count ||
+      graph_route_overlap_peer(&detached,&long_run) ||
+      hypot(detached.p[0].x-overlapped.p[0].x,
+            detached.p[0].y-overlapped.p[0].y)>.01 ||
+      hypot(detached.p[detached.count-1].x-
+            overlapped.p[overlapped.count-1].x,
+            detached.p[detached.count-1].y-
+            overlapped.p[overlapped.count-1].y)>.01)return 14;
+   /* A blocking face prevents a jog through the block; the original
+    * route survives unchanged rather than drawing through geometry. */
+   rrui_wire_obstacle_t forbidden[]={{78.,110.,90.,210.},
+                                     {50.,110.,62.,210.}};
+   rrui_wire_route_t blocked=graph_route_separate_overlap(
+      overlapped,&long_run,forbidden,G_N_ELEMENTS(forbidden));
+   if(blocked.count!=overlapped.count)return 15;
+   /* Identical entire socket-to-socket runs retain short leads. Once
+    * the overlap is avoided, no substantial coincident segment remains. */
+   rrui_wire_route_t identical={
+      .p={{100.,50.},{100.,200.}},.count=2
+   };
+   rrui_wire_route_t jogged=graph_route_separate_overlap(
+      identical,&identical,NULL,0);
+   if(jogged.count!=6 || graph_route_overlap_peer(&jogged,&identical))
+      return 16;
    puts("PASS: distinct fan-in and sibling virtual-outlet cable aisles");
    return 0;
 }
