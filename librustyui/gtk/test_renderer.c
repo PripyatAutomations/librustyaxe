@@ -391,6 +391,14 @@ int main(void) {
          fanin_edges,G_N_ELEMENTS(fanin_edges),0,&fanin_offset,&fanin_x) ||
       fabs(fanin_x-64.)>.01)
       return 42;
+   /* A saved inactive route beside a live route must approach the
+    * shared socket on separate lanes until the final short terminal. */
+   fanin_edges[1].pending=TRUE;
+   if(!graph_wire_fanin_approach(fanin_nodes,G_N_ELEMENTS(fanin_nodes),
+         fanin_edges,G_N_ELEMENTS(fanin_edges),0,&fanin_offset,&fanin_x) ||
+      fabs(fanin_x-12.)>.01)
+      return 49;
+   fanin_edges[1].pending=FALSE;
    rr_gtk_graph_node_t fanin_three_nodes[] = {
       fanin_nodes[0],fanin_nodes[1],
       {.x=0.,.y=440.,.title="source C",
