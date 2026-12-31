@@ -2507,7 +2507,10 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
       }
       if (clear && graph_wire_sag == 0. && route_lane == 0.) return empty;
    }
-   rrui_wire_obstacle_t *boxes=g_new(rrui_wire_obstacle_t,count);
+   /* One prior orthogonal route can contribute at most MAX_POINTS-1
+    * reserved segments. The graph snapshot is immutable for this pass. */
+   rrui_wire_obstacle_t *boxes=g_new(rrui_wire_obstacle_t,
+      count+(gsize)index*(RRUI_WIRE_MAX_POINTS-1u));
    unsigned used=0;
    for (guint j=0;j<count;j++) {
       const rr_gtk_graph_node_t *n=&nodes[j];
@@ -2521,6 +2524,32 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
       if ((j!=e->from && j!=e->to) || n->ports_only) continue;
       boxes[used++]=(rrui_wire_obstacle_t){n->x-5.,n->y-10.,
          n->x+RR_GTK_GRAPH_NODE_W+5.,n->y+rr_gtk_graph_node_height(n)+10.};
+   }
+   /* Reserve every earlier, independent cable corridor. A wire is not
+    * allowed to cross or run alongside another net: keep at least 16px
+    * between centerlines (8px clearance on each side). Same-source fanout
+    * and same-input fanin are deliberately exempt; those are electrical
+    * branches and the painter supplies their explicit splice junction. */
+   for (guint j=0;j<index;j++) {
+      const rr_gtk_graph_edge_t *peer=&edges[j];
+      if (peer->trunk_pair || peer->kind!=e->kind ||
+          peer->from>=count || peer->to>=count ||
+          nodes[peer->from].hidden || nodes[peer->to].hidden ||
+          graph_edge_same_source_socket(nodes,e,peer) ||
+          graph_edge_same_destination_socket(nodes,e,peer))
+         continue;
+      rrui_wire_route_t occupied=rr_gtk_graph_wire_route(
+         nodes,count,edges,edge_count,j);
+      for (guint k=1;k<occupied.count;k++) {
+         const rrui_wire_point_t p=occupied.p[k-1], q=occupied.p[k];
+         if (fabs(p.x-q.x)<.01) {
+            boxes[used++]=(rrui_wire_obstacle_t){
+               p.x-8.,MIN(p.y,q.y)-8.,p.x+8.,MAX(p.y,q.y)+8.};
+         } else if (fabs(p.y-q.y)<.01) {
+            boxes[used++]=(rrui_wire_obstacle_t){
+               MIN(p.x,q.x)-8.,p.y-8.,MAX(p.x,q.x)+8.,p.y+8.};
+         }
+      }
    }
    /* Cache includes which rectangles belong to the endpoints: those
     * are appended after the ordinary obstacle list. */
