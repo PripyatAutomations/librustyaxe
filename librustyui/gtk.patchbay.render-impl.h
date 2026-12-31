@@ -2288,7 +2288,20 @@ static gboolean graph_edge_same_destination_socket(
    if (a_exact != b_exact) return FALSE;
    return a_exact ? a->to_port == b->to_port : a->dst_pin == b->dst_pin;
 }
-rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guint count,
+/* Local geometry memo: avoid recursively recalculating earlier wires
+ * once for every dependent wire and again during splice painting. */
+typedef struct {
+   const rr_gtk_graph_node_t *nodes;
+   const rr_gtk_graph_edge_t *edges;
+   guint count, edge_count;
+   rrui_wire_route_t *routes;
+   guint8 *ready;
+} graph_route_pass_t;
+static graph_route_pass_t *graph_route_pass;
+static rrui_wire_route_t graph_wire_route_calculate(
+   const rr_gtk_graph_node_t *nodes,guint count,
+   const rr_gtk_graph_edge_t *edges,guint edge_count,guint index);
+static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *nodes, guint count,
     const rr_gtk_graph_edge_t *edges, guint edge_count, guint index) {
    rrui_wire_route_t empty = {0};
    if (!nodes || !edges || index >= edge_count) return empty;
@@ -2668,6 +2681,39 @@ rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes, guin
    g_free(boxes);
    return route;
 }
+rrui_wire_route_t rr_gtk_graph_wire_route(const rr_gtk_graph_node_t *nodes,
+      guint count,const rr_gtk_graph_edge_t *edges,
+      guint edge_count,guint index) {
+   rrui_wire_route_t empty={0};
+   if(!nodes || !edges || index>=edge_count)return empty;
+   graph_route_pass_t local={0};
+   graph_route_pass_t *pass=graph_route_pass;
+   const gboolean own=!pass || pass->nodes!=nodes ||
+      pass->edges!=edges || pass->count!=count ||
+      pass->edge_count!=edge_count;
+   if(own) {
+      local=(graph_route_pass_t){
+         .nodes=nodes,.edges=edges,.count=count,.edge_count=edge_count,
+         .routes=g_new0(rrui_wire_route_t,edge_count),
+         .ready=g_new0(guint8,edge_count)
+      };
+      pass=&local;
+   }
+   graph_route_pass_t *previous=graph_route_pass;
+   graph_route_pass=pass;
+   if(!pass->ready[index]) {
+      pass->routes[index]=graph_wire_route_calculate(
+         nodes,count,edges,edge_count,index);
+      pass->ready[index]=TRUE;
+   }
+   rrui_wire_route_t result=pass->routes[index];
+   graph_route_pass=previous;
+   if(own) {
+      g_free(local.ready);
+      g_free(local.routes);
+   }
+   return result;
+}
 static void graph_routed_path(cairo_t *cr, const rrui_wire_route_t *r,
                                gboolean square_start, gboolean square_end) {
    cairo_move_to(cr,r->p[0].x,r->p[0].y);
@@ -2841,6 +2887,15 @@ double rr_gtk_graph_wire_path_distance(const cairo_path_t *flat, double x, doubl
    return best;
 }
 static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
+   /* Reuse routes within this paint only; recompute when block geometry
+    * changes so dragging never sees stale cable positions. */
+   graph_route_pass_t frame={
+      .nodes=nodes,.edges=edges,.count=n_nodes,.edge_count=n_edges,
+      .routes=g_new0(rrui_wire_route_t,n_edges),
+      .ready=g_new0(guint8,n_edges)
+   };
+   graph_route_pass_t *previous_frame=graph_route_pass;
+   graph_route_pass=&frame;
    cairo_set_line_width(cr, graph_highlight_paint ? 8. : 2.);
    for (guint i = 0; i < n_edges; i++) {
       if (graph_highlight_edge_mask && !graph_highlight_edge_mask[i]) continue;
@@ -3296,6 +3351,9 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
    }
 
    cairo_set_dash(cr, NULL, 0, 0);
+   graph_route_pass=previous_frame;
+   g_free(frame.ready);
+   g_free(frame.routes);
 }
 /* A single terminal glyph belongs to the wire destination, never the
  * colored tab. Direction follows the cable's actual approach; a reverse
