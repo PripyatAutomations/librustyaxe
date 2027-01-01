@@ -156,3 +156,106 @@ gint64 rr_http_parse_date(const char *value) {
    g_date_time_unref(date);
    return timestamp;
 }
+
+typedef struct {
+   GPtrArray *lines;
+   char *location;
+   size_t bytes;
+   bool overflow;
+} redirect_headers_t;
+
+static void redirect_header(const char *line, size_t n, void *opaque) {
+   redirect_headers_t *h = opaque;
+   if (n >= 5 && !memcmp(line, "HTTP/", 5)) {
+      g_ptr_array_set_size(h->lines, 0);
+      g_clear_pointer(&h->location, g_free);
+      h->bytes = 0;
+   }
+   if (n > 65536 || h->bytes > 65536 - n) {
+      h->overflow = true;
+      return;
+   }
+   h->bytes += n;
+   g_ptr_array_add(h->lines, g_strndup(line, n));
+   if (n >= 9 && !g_ascii_strncasecmp(line, "Location:", 9)) {
+      g_free(h->location);
+      h->location = g_strstrip(g_strndup(line + 9, n - 9));
+   }
+}
+
+bool rr_http_perform_redirects(const rr_http_request_t *request,
+    rr_http_response_t *response, unsigned max_redirects,
+    rr_http_header_fn on_header, void *header_user) {
+   if (!response) return false;
+   memset(response, 0, sizeof(*response));
+   if (!request || !request->url || (request->method && strcmp(request->method, "GET")) ||
+       request->header_count || request->body_length || request->content_type ||
+       max_redirects > 10) {
+      response->error = g_strdup("Invalid public GET redirect request");
+      return false;
+   }
+   rr_http_request_t req = *request;
+   char *url = g_strdup(req.url);
+   const gint64 start = g_get_monotonic_time();
+   const long budget = req.timeout_ms > 0 ? req.timeout_ms : 25000;
+   bool ok = false;
+   redirect_headers_t h = { .lines = g_ptr_array_new_with_free_func(g_free) };
+   for (unsigned hop = 0;; hop++) {
+      GUri *uri = g_uri_parse(url, G_URI_FLAGS_NONE, NULL);
+      const char *scheme = uri ? g_uri_get_scheme(uri) : NULL;
+      bool https = !g_strcmp0(scheme, "https");
+      bool valid = uri && g_uri_get_host(uri) && !g_uri_get_userinfo(uri) &&
+                   (https || (req.allow_http && !g_strcmp0(scheme, "http"))) &&
+                   strlen(url) <= 4096;
+      if (uri) g_uri_unref(uri);
+      gint64 elapsed = (g_get_monotonic_time() - start) / 1000;
+      if (!valid || elapsed >= budget) {
+         response->error = g_strdup("Invalid redirect target or timeout");
+         break;
+      }
+      if (https) req.allow_http = false;
+      req.url = url;
+      req.timeout_ms = budget - elapsed;
+      g_ptr_array_set_size(h.lines, 0);
+      g_clear_pointer(&h.location, g_free);
+      h.bytes = 0;
+      h.overflow = false;
+      ok = rr_http_perform_extended(&req, response, redirect_header, &h);
+      if (!ok) break;
+      if (h.overflow) {
+         ok = false;
+         response->error = g_strdup("HTTP response headers exceed limit");
+         break;
+      }
+      long status = response->status;
+      if (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) {
+         if (on_header) for (guint i = 0; i < h.lines->len; i++) {
+            const char *line = g_ptr_array_index(h.lines, i);
+            on_header(line, strlen(line), header_user);
+         }
+         break;
+      }
+      if (hop >= max_redirects || !h.location || !*h.location) {
+         ok = false;
+         response->error = g_strdup("HTTP redirect limit or missing Location");
+         break;
+      }
+      char *next = g_uri_resolve_relative(url, h.location, G_URI_FLAGS_NONE, NULL);
+      rr_http_response_clear(response);
+      if (!next) {
+         ok = false;
+         response->error = g_strdup("Invalid HTTP Location");
+         break;
+      }
+      /* Validators belong to the previous URL, not the redirect target. */
+      req.if_none_match = NULL;
+      req.if_modified_since = NULL;
+      g_free(url);
+      url = next;
+      ok = false;
+   }
+   g_ptr_array_unref(h.lines);
+   g_free(h.location);
+   g_free(url);
+   return ok;
+}

@@ -58,6 +58,13 @@ bool rr_http_perform_extended(
     rr_http_header_fn on_header, void *header_user);
 
 
+/* Public metadata GET only: bounded redirects, no credentials/custom
+ * headers, no HTTPS downgrade. Final response headers only. Existing
+ * request and provider ABI remains unchanged. */
+bool rr_http_perform_redirects(const rr_http_request_t *request,
+    rr_http_response_t *response, unsigned max_redirects,
+    rr_http_header_fn on_header, void *header_user);
+
 /* Synchronous, thread-safe; callers do not hold the GUI/event loop.
  * Returns false on transport/backend failure, not on HTTP 4xx/5xx.
  * Always initialize the output with {0}, then rr_http_response_clear().
