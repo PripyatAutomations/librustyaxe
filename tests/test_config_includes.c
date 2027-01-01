@@ -164,6 +164,34 @@ int main(void) {
       dict_free(cfg);
       cfg = NULL;
    }
+   /* Raw import must not dispatch registered callbacks or change live cfg. */
+   write_file(mainpath, "bfo_freq=40035000\n[tx_band]\nf_start=3500000\nscale=0.00255477\n"
+                        "[typed-test]\nrun=yes\n[tx_band]\nf_start=7000000\nscale=0.00174494\n");
+   cfg = dict_new();
+   dict *live = cfg;
+   dict *raw = cfg_load_ex(mainpath, CFG_LOAD_RAW_SECTIONS | CFG_LOAD_UNIQUE_SECTIONS);
+   CHECK(raw != NULL && cfg == live);
+   if (raw) {
+      expect(raw, "bfo_freq", "40035000");
+      expect(raw, "tx_band:0001.f_start", "3500000");
+      expect(raw, "tx_band:0002.scale", "0.00174494");
+      expect(raw, "typed-test:0001.run", "yes");
+      CHECK(dict_get_type(raw, "typed:int") == VAL_END || !dict_get(raw, "typed:int", NULL));
+      dict_free(raw);
+   }
+   raw = cfg_load_ex(mainpath, CFG_LOAD_RAW_SECTIONS);
+   CHECK(raw != NULL);
+   if (raw) {
+      expect(raw, "tx_band.f_start", "7000000");
+      dict_free(raw);
+   }
+   write_file(mainpath, "[tx_band]\nscale=1\n.include missing.cfg\n");
+   raw = cfg_load_ex(mainpath, CFG_LOAD_RAW_SECTIONS);
+   CHECK(raw == NULL);
+   if (raw) dict_free(raw);
+   CHECK(cfg == live);
+   dict_free(cfg);
+   cfg = NULL;
    unlink(mainpath);
    unlink(subpath);
    unlink(nestedpath);

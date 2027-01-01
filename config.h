@@ -99,6 +99,17 @@ extern bool cfg_set_defaults(dict *d, defconfig_t *defaults);
 extern const defconfig_t *cfg_defconfig_find(const char *key);
 extern bool cfg_set_value(const char *key, const char *value);
 extern dict *cfg_load(const char *path);
+/* Raw import: arbitrary named sections become section.key, root keys remain
+ * unqualified, values are strings. No callbacks, includes or global cfg
+ * mutation. Names/keys cannot contain dots; malformed input returns NULL.
+ * UNIQUE_SECTIONS requires RAW_SECTIONS and numbers each name independently
+ * from 0001 (minimum four digits). Duplicate keys within a section overwrite.
+ * Raw imports are not intended for round-tripping with cfg_save(). */
+enum {
+   CFG_LOAD_RAW_SECTIONS = 1u << 0,
+   CFG_LOAD_UNIQUE_SECTIONS = 1u << 1
+};
+extern dict *cfg_load_ex(const char *path, unsigned flags);
 /* For helpers reading a shared config: ignore sections without handlers. */
 extern void cfg_set_ignore_unknown_sections(bool ignore);
 
