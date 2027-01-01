@@ -73,7 +73,10 @@ static gpointer endpoint_worker(gpointer userdata) {
          }
          g_mutex_unlock(&ep->stream_lock);
          g_atomic_int_set(&ep->received_since_open, 0);
+         g_mutex_lock(&ep->stream_lock);
+         endpoint_clear_queue(ep);
          g_atomic_int_set(&ep->ready, 1);
+         g_mutex_unlock(&ep->stream_lock);
          while (!g_atomic_int_get(&ep->stopping)) {
             if (ep->direction == RR_AUDIO_HOST_CAPTURE) {
                rr_endpoint_packet_t *packet = g_malloc(sizeof(*packet) + samples * sizeof(int16_t));
@@ -133,9 +136,10 @@ static gpointer endpoint_worker(gpointer userdata) {
                }
             }
          }
-         g_atomic_int_set(&ep->ready, 0);
-         /* A shutdown interrupt cannot race stream destruction. */
+         /* Serialize disconnect and queue retirement with playback submit. */
          g_mutex_lock(&ep->stream_lock);
+         g_atomic_int_set(&ep->ready, 0);
+         endpoint_clear_queue(ep);
          ep->active_stream = NULL;
          g_mutex_unlock(&ep->stream_lock);
          rr_audio_host_close(stream);
@@ -220,11 +224,16 @@ bool rr_audio_host_endpoint_submit(rr_audio_host_endpoint_t *ep, const int16_t *
    rr_endpoint_packet_t *packet = g_malloc(sizeof(*packet) + bytes);
    packet->frames = frames;
    memcpy(packet->pcm, pcm, bytes);
-   endpoint_enqueue(ep, packet);
-   return true;
+   g_mutex_lock(&ep->stream_lock);
+   bool ready = g_atomic_int_get(&ep->ready) && !g_atomic_int_get(&ep->failed) &&
+                !g_atomic_int_get(&ep->stopping);
+   if (ready) endpoint_enqueue(ep, packet);
+   else g_free(packet);
+   g_mutex_unlock(&ep->stream_lock);
+   return ready;
 }
 size_t rr_audio_host_endpoint_drain(rr_audio_host_endpoint_t *ep, rr_audio_host_pcm_visit_fn callback, void *user, size_t max_blocks) {
-   if (!ep || ep->direction != RR_AUDIO_HOST_CAPTURE || !callback) {
+   if (!ep || ep->direction != RR_AUDIO_HOST_CAPTURE || !callback || !g_atomic_int_get(&ep->ready) || g_atomic_int_get(&ep->failed)) {
       return 0;
    }
    size_t done = 0;
