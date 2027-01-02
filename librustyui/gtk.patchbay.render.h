@@ -267,7 +267,7 @@ typedef struct {
    guint8 runtime_led; /* 0 unknown, 1 ready, 2 opening, 3 failed, 4 idle/off */
    /* Header icon to the left of the block name: 0 unknown, 1 healthy
     * green check, 2 degraded/undesirable conversion yellow !,
-    * 3 failed/excessive latency red !, 4 inactive neutral.
+    * 3 failed/excessive latency red !, 4 inactive neutral, 5 waiting green check.
     * Hosts classify telemetry; the renderer never guesses PCM health. */
    guint8 health_icon;
    const rrui_schematic_spec_t *schematic; /* Borrowed symbol/pin metadata; optional. */
@@ -275,6 +275,7 @@ typedef struct {
    /* Optional host-provided PCM observation. Shared UI footer is reserved
     * even for processors/sinks without gain sliders or generic PCM sockets. */
    gboolean pcm_stats, pcm_stats_known; /* Known zero errors remain numeric. */
+   gboolean pcm_direct; /* Direct worker delivery, not a mixer queue. */
    gboolean pcm_input_frames_known, pcm_output_frames_known;
    guint64 pcm_input_frames, pcm_output_frames; /* Actual PCM frames, not network packets. */
    /* Encoded media frames accepted by the network TX path; not PCM samples,

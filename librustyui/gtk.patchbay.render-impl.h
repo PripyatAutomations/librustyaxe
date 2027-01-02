@@ -1599,7 +1599,7 @@ static void graph_health_icon(cairo_t *cr, const rr_gtk_graph_node_t *n) {
    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
    cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
    cairo_set_line_width(cr, 2.2);
-   if (state == 1) {
+   if (state == 1 || state == 5) {
       cairo_move_to(cr, cx - 4., cy);
       cairo_line_to(cr, cx - 1., cy + 3.);
       cairo_line_to(cr, cx + 4.5, cy - 4.);
@@ -4511,7 +4511,10 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
              * independent of its gain controls or DSP-specific status. */
             if (n->pcm_stats) {
                char stats[104];
-               if (n->pcm_stats_known)
+               if (n->pcm_direct && n->pcm_stats_known)
+                  g_snprintf(stats, sizeof(stats), "Dropped: %" G_GUINT64_FORMAT " frames",
+                             n->pcm_dropped_frames);
+               else if (n->pcm_stats_known)
                   g_snprintf(stats, sizeof(stats),
                              "Q:%ums D:%" G_GUINT64_FORMAT " U:%" G_GUINT64_FORMAT,
                              n->pcm_queue_ms, n->pcm_dropped_frames, n->pcm_underruns);
@@ -4521,7 +4524,12 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                graph_cairo_font_size(cr, 9.5);
                graph_pcm_footer_caption(cr, n, stats, n->y + node_h - 31.);
                char range[104];
-               if (n->network_transport && n->network_frames_sent_known) {
+               if (n->health_icon == 5) {
+                  g_strlcpy(range, n->pcm_direct ? "WAITING · worker PCM" : "WAITING", sizeof(range));
+                  cairo_set_source_rgb(cr, .25, .86, .45);
+               } else if (n->pcm_direct) {
+                  g_strlcpy(range, "Direct worker PCM", sizeof(range));
+               } else if (n->network_transport && n->network_frames_sent_known) {
                   g_snprintf(range, sizeof(range), "NET TX: %" G_GUINT64_FORMAT, n->network_frames_sent);
                } else if (n->network_transport && n->network_frames_received_known) {
                   g_snprintf(range, sizeof(range), "NET RX: %" G_GUINT64_FORMAT, n->network_frames_received);
@@ -4531,6 +4539,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                   g_strlcpy(range, "Q low/high: not measured", sizeof(range));
                }
                graph_pcm_footer_caption(cr, n, range, n->y + node_h - 19.);
+               cairo_set_source_rgb(cr, .86, .92, .96);
                char frames[112], in[32], out[32];
                if (n->pcm_input_frames_known) {
                   g_snprintf(in, sizeof(in), "%" G_GUINT64_FORMAT, n->pcm_input_frames);
