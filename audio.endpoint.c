@@ -173,8 +173,8 @@ static gpointer endpoint_worker(gpointer userdata) {
                    "disabled until explicitly enabled" : "retrying");
       }
       endpoint_clear_queue(ep);
-      /* Capture opens only once. Explicit Enable recreates the endpoint;
-       * a failed or disconnected mic never retries in the background. */
+      /* Client capture opens once. Its graph Enable action recreates the
+       * endpoint; server capture and playback retain their own retry policy. */
       if (capture_one_shot && !g_atomic_int_get(&ep->stopping)) {
          g_atomic_int_set(&ep->failed, 1);
          break;
