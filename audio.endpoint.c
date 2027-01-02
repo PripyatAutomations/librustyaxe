@@ -50,6 +50,11 @@ static void endpoint_enqueue(rr_audio_host_endpoint_t *ep, rr_endpoint_packet_t 
 }
 static gpointer endpoint_worker(gpointer userdata) {
    rr_audio_host_endpoint_t *ep = userdata;
+   /* Only client-managed mic blocks have an explicit graph Enable
+    * recovery command. Server capture retains its configured policy. */
+   const bool capture_one_shot =
+      ep->direction == RR_AUDIO_HOST_CAPTURE &&
+      g_str_has_prefix(ep->client_name, "rrclient-");
    unsigned frames = ep->format.sample_rate / 50u;
    if (!frames) {
       frames = 1;
@@ -100,7 +105,9 @@ static gpointer endpoint_worker(gpointer userdata) {
                if ((size_t)n > frames) {
                   g_free(packet);
                   g_atomic_int_set(&ep->failed, 1);
-                  Log(LOG_WARN, "audio.device", "Native capture '%s' returned invalid frame count; disabled until explicitly enabled", ep->device);
+                  Log(LOG_WARN, "audio.device", "Native capture '%s' returned invalid frame count; %s",
+                       ep->device,
+                       capture_one_shot ? "disabled until explicitly enabled" : "reopening");
                   break;
                }
                packet->frames = (size_t)n;
@@ -150,7 +157,7 @@ static gpointer endpoint_worker(gpointer userdata) {
                 ep->backend,
                 ep->direction == RR_AUDIO_HOST_CAPTURE ? "capture" : "playback",
                 *ep->device ? ep->device : "default",
-                ep->direction == RR_AUDIO_HOST_CAPTURE ?
+                capture_one_shot ?
                    "disabled until explicitly enabled" : "reconnect queued");
          }
       } else if (!g_atomic_int_get(&ep->stopping)) {
@@ -162,14 +169,13 @@ static gpointer endpoint_worker(gpointer userdata) {
                 ep->backend, ep->direction == RR_AUDIO_HOST_CAPTURE ? "capture" : "playback",
                 *ep->device ? ep->device : "default", ep->open_failures, ep->format.sample_rate,
                 ep->format.channels, *ep->client_name ? ep->client_name : "unspecified",
-                ep->direction == RR_AUDIO_HOST_CAPTURE ?
+                capture_one_shot ?
                    "disabled until explicitly enabled" : "retrying");
       }
       endpoint_clear_queue(ep);
       /* Capture opens only once. Explicit Enable recreates the endpoint;
        * a failed or disconnected mic never retries in the background. */
-      if (ep->direction == RR_AUDIO_HOST_CAPTURE &&
-          !g_atomic_int_get(&ep->stopping)) {
+      if (capture_one_shot && !g_atomic_int_get(&ep->stopping)) {
          g_atomic_int_set(&ep->failed, 1);
          break;
       }
