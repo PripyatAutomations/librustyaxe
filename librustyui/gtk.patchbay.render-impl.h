@@ -2209,6 +2209,10 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
    const rr_gtk_graph_edge_t *e = &edges[index];
    if (!graph_edge_pcm(nodes,count,e)) return FALSE;
    unsigned rank = 0, total = 0;
+   gboolean mixed_activity = FALSE;
+   const gboolean inactive=e->pending ||
+      nodes[e->from].stale || nodes[e->from].failed ||
+      nodes[e->to].stale || nodes[e->to].failed;
    for (guint j = 0; j < edge_count; j++) {
       const rr_gtk_graph_edge_t *other = &edges[j];
       if (other->trunk_pair || other->kind != e->kind ||
@@ -2223,6 +2227,10 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
       /* An offline remembered wire and a live wire still compete for
        * the same L/R input corridor. Rank them together so neither
        * overlays the other in the final approach to the socket. */
+      const gboolean other_inactive=other->pending ||
+         nodes[other->from].stale || nodes[other->from].failed ||
+         nodes[other->to].stale || nodes[other->to].failed;
+      if(other_inactive!=inactive) mixed_activity=TRUE;
       const rr_gtk_graph_node_t *oa = &nodes[other->from];
       const rr_gtk_graph_node_t *ea = &nodes[e->from];
       const unsigned other_source = (other->exact_ports || other->exact_from) ?
@@ -2248,14 +2256,12 @@ static gboolean graph_wire_fanin_approach(const rr_gtk_graph_node_t *nodes,
    /* A remembered/offline cable is a different visual state, not a
     * continuation of the live PCM net. Keep its final approach separate
     * so a red dashed lead cannot conceal the live cyan cable. */
-   const gboolean inactive=e->pending ||
-      nodes[e->from].stale || nodes[e->from].failed ||
-      nodes[e->to].stale || nodes[e->to].failed;
-   /* Move the fan-in splice upstream so parallel producer runs merge
-    * sooner and share a useful final trunk. Larger fan-ins benefit from a
-    * little more common corridor; the caller clamps this to available gap. */
-   *x_offset = MIN(112., (inactive ? 80. : 64.) +
-                         ((double)total - 2.) * 16.);
+   /* Mixed live/dormant cables are separate display tracks, never
+    * one solid/dashed terminal run. Keep the shared end to a 12px socket
+    * lead; same-state fan-ins can use a longer common cable. */
+   *x_offset = mixed_activity ? 12. :
+      MIN(112., (inactive ? 80. : 64.) +
+                   ((double)total - 2.) * 16.);
    return TRUE;
 }
 /* Compare the actual output socket, not a legacy channel hint.
@@ -2335,6 +2341,86 @@ typedef struct {
    guint8 *ready;
 } graph_route_pass_t;
 static graph_route_pass_t *graph_route_pass;
+/* A reserved aisle is not sufficient when a same-socket branch (especially
+ * a remembered/dashed one) is allowed to reuse its peer's corridor. Detect
+ * real, collinear overlap of opposite-state paths and insert two short
+ * orthogonal jogs. This is geometry only: endpoints, wiring and pin identity
+ * stay unchanged. The drawing and picking passes consume the same route. */
+static gboolean graph_route_segment_overlap(rrui_wire_point_t a,rrui_wire_point_t b,
+                                             rrui_wire_point_t p,rrui_wire_point_t q,
+                                             double *lo,double *hi,gboolean *vertical) {
+   if(fabs(a.x-b.x)<.01 && fabs(p.x-q.x)<.01 && fabs(a.x-p.x)<1.) {
+      *vertical=TRUE;
+      *lo=MAX(MIN(a.y,b.y),MIN(p.y,q.y));
+      *hi=MIN(MAX(a.y,b.y),MAX(p.y,q.y));
+   } else if(fabs(a.y-b.y)<.01 && fabs(p.y-q.y)<.01 && fabs(a.y-p.y)<1.) {
+      *vertical=FALSE;
+      *lo=MAX(MIN(a.x,b.x),MIN(p.x,q.x));
+      *hi=MIN(MAX(a.x,b.x),MAX(p.x,q.x));
+   } else return FALSE;
+   return *hi-*lo>=12.;
+}
+static gboolean graph_route_overlap_peer(const rrui_wire_route_t *route,
+                                         const rrui_wire_route_t *peer) {
+   for(unsigned i=1;i<route->count;i++)
+      for(unsigned j=1;j<peer->count;j++) {
+         double lo,hi; gboolean vertical;
+         if(graph_route_segment_overlap(route->p[i-1],route->p[i],
+            peer->p[j-1],peer->p[j],&lo,&hi,&vertical))return TRUE;
+      }
+   return FALSE;
+}
+static rrui_wire_route_t graph_route_separate_overlap(rrui_wire_route_t route,
+    const rrui_wire_route_t *peer,const rrui_wire_obstacle_t *boxes,
+    unsigned node_boxes) {
+   if(route.count<2 || peer->count<2 || route.count+4>RRUI_WIRE_MAX_POINTS)
+      return route;
+   for(unsigned i=1;i<route.count;i++) {
+      const rrui_wire_point_t a=route.p[i-1],b=route.p[i];
+      for(unsigned j=1;j<peer->count;j++) {
+         double lo,hi; gboolean vertical;
+         if(!graph_route_segment_overlap(a,b,peer->p[j-1],peer->p[j],
+                                          &lo,&hi,&vertical))continue;
+         const double start=vertical?a.y:a.x,end=vertical?b.y:b.x;
+         const double direction=end>start?1.:-1.;
+         const double length=fabs(end-start);
+         if(length<32.)continue;
+         /* Enter before the overlap and leave after it, subject to
+          * short 8px terminal leads. The earlier +/-12px padding left
+          * exactly 12px of coincidence at *both* ends, so validation
+          * rejected otherwise good jogs and silently kept the overlap. */
+         const double enter=direction>0.?
+            MAX(start+8.,lo-2.):MIN(start-8.,hi+2.);
+         const double leave=direction>0.?
+            MIN(end-8.,hi+2.):MAX(end+8.,lo-2.);
+         if((leave-enter)*direction<12.)continue;
+         for(int side=0;side<2;side++) {
+            const double offset=side ? -16. : 16.;
+            rrui_wire_point_t lead=vertical?
+               (rrui_wire_point_t){a.x,enter}:(rrui_wire_point_t){enter,a.y};
+            rrui_wire_point_t detour0=vertical?
+               (rrui_wire_point_t){a.x+offset,enter}:
+               (rrui_wire_point_t){enter,a.y+offset};
+            rrui_wire_point_t detour1=vertical?
+               (rrui_wire_point_t){a.x+offset,leave}:
+               (rrui_wire_point_t){leave,a.y+offset};
+            rrui_wire_point_t tail=vertical?
+               (rrui_wire_point_t){a.x,leave}:(rrui_wire_point_t){leave,a.y};
+            rrui_wire_route_t candidate={0};
+            for(unsigned k=0;k<i;k++)candidate.p[candidate.count++]=route.p[k];
+            candidate.p[candidate.count++]=lead;
+            candidate.p[candidate.count++]=detour0;
+            candidate.p[candidate.count++]=detour1;
+            candidate.p[candidate.count++]=tail;
+            for(unsigned k=i;k<route.count;k++)candidate.p[candidate.count++]=route.p[k];
+            if(!rrui_wire_route_clear(&candidate,boxes,node_boxes) ||
+               graph_route_overlap_peer(&candidate,peer))continue;
+            return candidate;
+         }
+      }
+   }
+   return route;
+}
 static rrui_wire_route_t graph_wire_route_calculate(
    const rr_gtk_graph_node_t *nodes,guint count,
    const rr_gtk_graph_edge_t *edges,guint edge_count,guint index);
@@ -2411,7 +2497,11 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
       const gboolean other_inactive = other->pending ||
          nodes[other->from].stale || nodes[other->from].failed ||
          nodes[other->to].stale || nodes[other->to].failed;
-      if (j != index && source_match && other_inactive == inactive)
+      /* A saved inactive branch still belongs to the same source
+       * socket net: shape both it and the live branch around one short
+       * source stem, then fork visibly. Counting only same-state wires
+       * left red dashed and cyan stems coincident across the graph. */
+      if (j != index && source_match)
          source_fanout++;
       if (!other_inactive) live++;
       /* Order the branches by their other endpoint's visual position.
@@ -2584,13 +2674,24 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
       const rr_gtk_graph_edge_t *peer=&edges[j];
       if (peer->trunk_pair || peer->kind!=e->kind ||
           peer->from>=count || peer->to>=count ||
-          nodes[peer->from].hidden || nodes[peer->to].hidden ||
-          graph_edge_same_source_socket(nodes,e,peer) ||
-          graph_edge_same_destination_socket(nodes,e,peer))
+          nodes[peer->from].hidden || nodes[peer->to].hidden)
+         continue;
+      const gboolean same_source=graph_edge_same_source_socket(nodes,e,peer);
+      const gboolean same_target=graph_edge_same_destination_socket(nodes,e,peer);
+      const gboolean peer_inactive=peer->pending ||
+         nodes[peer->from].stale || nodes[peer->from].failed ||
+         nodes[peer->to].stale || nodes[peer->to].failed;
+      /* Cables belonging to the same source or target may share a tiny
+       * terminal lead. Across live/dormant states the remainder must be
+       * treated as an occupied aisle, not blanket-exempted: otherwise
+       * a red dashed run is painted directly on the solid PCM line. */
+      if ((same_source || same_target) && peer_inactive==inactive)
          continue;
       rrui_wire_route_t occupied=rr_gtk_graph_wire_route(
          nodes,count,edges,edge_count,j);
       for (guint k=1;k<occupied.count;k++) {
+         if ((same_source && k==1) ||
+             (same_target && k+1==occupied.count)) continue;
          const rrui_wire_point_t p=occupied.p[k-1], q=occupied.p[k];
          if (fabs(p.x-q.x)<.01) {
             boxes[used++]=(rrui_wire_obstacle_t){
@@ -2651,9 +2752,47 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
           * Fan-in arrival_offset already ranks the distinct sources by
           * position: spread their upstream turns too, while keeping the
           * short common terminal and bounded maze fallback unchanged. */
-         const double preferred_mid = source_fanout
+         double preferred_mid = source_fanout
             ? x0 + MIN(42., gap * .32)
             : x0 + gap * .5 + route_lane + arrival_offset * .85;
+         /* Two (or more) stereo-producing trunk blocks feeding one
+          * speaker must not choose the same midpoint for L/R and then
+          * weave across each other's horizontal run. Assign one aisle
+          * per producer, in vertical order, and a second short offset
+          * for that producer's individual L/R socket. The upper source
+          * turns nearer the speaker; the lower source turns earlier.
+          * Arrival Y already separates their horizontal runs. */
+         if (!source_fanout && socket_siblings && gap >= 180.) {
+            unsigned producers=0, producer_rank=0;
+            for (guint j=0;j<edge_count;j++) {
+               const rr_gtk_graph_edge_t *peer=&edges[j];
+               if (peer->trunk_pair || peer->to!=e->to ||
+                   peer->from>=count ||
+                   nodes[peer->from].hidden ||
+                   !graph_edge_pcm(nodes,count,peer)) continue;
+               gboolean seen=FALSE;
+               for (guint k=0;k<j;k++) {
+                  if (edges[k].to==e->to && edges[k].from==peer->from &&
+                      !edges[k].trunk_pair &&
+                      graph_edge_pcm(nodes,count,&edges[k])) {
+                     seen=TRUE; break;
+                  }
+               }
+               if (seen) continue;
+               const rr_gtk_graph_node_t *p=&nodes[peer->from];
+               if (p->y<a->y || (p->y==a->y &&
+                   (p->x<a->x || (p->x==a->x && peer->from<e->from))))
+                  producer_rank++;
+               producers++;
+            }
+            if (producers>1) {
+               const double group_fraction=CLAMP(.30+
+                  .22*(double)(producers-1-producer_rank),.30,.74);
+               const double socket_offset=((double)socket_rank-
+                  (double)socket_siblings*.5)*22.;
+               preferred_mid=x0+gap*group_fraction+socket_offset;
+            }
+         }
          /* Keep the source stem and the upstream splice distinct even in
           * narrow corridors; large lane offsets must not reverse the run. */
          const double mid = CLAMP(preferred_mid,x0+24.,junction_x-24.);
@@ -2678,8 +2817,14 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
        * generic obstacle routing remains the fallback. A separate L/R
        * output never qualifies because its source socket ID differs. */
       if (source_fanout && !fanin_approach &&
-          sd == 1 && td == -1 && x1-x0 > 100.) {
-         const double junction_x = x0 + MIN(42., (x1-x0)*.32);
+          sd == 1 && td == -1 && x1-x0 > 20.) {
+         /* Use the SAME source-stem X for a short upper AF tap and
+          * a much more distant switch input. Short AF taps can have
+          * only ~23px between their endpoint tips; earlier gap checks
+          * excluded them, putting the dot down at the source socket.
+          * A common 16px stem leaves a small lead into that nearby
+          * input. Reject the candidate if any faceplate blocks it. */
+         const double junction_x=x0+16.;
          rrui_wire_route_t branched = {
             .p = {{x0,y0}, {junction_x,y0},
                   {junction_x,y1}, {x1,y1}},
@@ -2731,6 +2876,38 @@ static rrui_wire_route_t graph_wire_route_calculate(const rr_gtk_graph_node_t *n
               rrui_wire_route_length(&maze)+.01 <
                  rrui_wire_route_length(&route)))
             route=maze;
+      }
+   }
+   /* Route after obstacle avoidance: independently styled branches may still have
+    * coincident straight runs with an earlier route when they share
+    * a corridor. Avoid alternate-colored/dashed overpainting by jogging the
+    * later path into a separate aisle. Stop after a bounded number of
+    * refinements, and never route a jog through a block face. */
+   if(route.count>=2) {
+      unsigned repairs=0;
+      for(guint j=0;j<index && repairs<4;j++) {
+         const rr_gtk_graph_edge_t *peer=&edges[j];
+         if(peer->trunk_pair || peer->from>=count || peer->to>=count ||
+            nodes[peer->from].hidden || nodes[peer->to].hidden)continue;
+         const gboolean peer_inactive=peer->pending ||
+            nodes[peer->from].stale || nodes[peer->from].failed ||
+            nodes[peer->to].stale || nodes[peer->to].failed;
+         /* An intentional shared source stem or destination terminal of
+          * the same state is one net, not two lanes. Different state,
+          * signal type, or independent sockets must remain distinguishable. */
+         if(peer_inactive==inactive && peer->kind==e->kind &&
+            (graph_edge_same_source_socket(nodes,e,peer) ||
+             graph_edge_same_destination_socket(nodes,e,peer)))continue;
+         const rrui_wire_route_t previous=rr_gtk_graph_wire_route(
+            nodes,count,edges,edge_count,j);
+         if(previous.count<2 || !graph_route_overlap_peer(&route,&previous))
+            continue;
+         rrui_wire_route_t separated=graph_route_separate_overlap(
+            route,&previous,boxes,intervening);
+         if(separated.count!=route.count) {
+            route=separated;
+            repairs++;
+         }
       }
    }
    if(key) {
@@ -3390,11 +3567,16 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
           * overlap, not a physical split/splice. Keep the dashed route
           * visible, but don't invent a junction marker. */
          if (mixed_splice && !graph_highlight_paint) {
+            /* Live PCM owns the common source lead. Outline the splice
+             * in dormant red, leaving its live-colored center visible:
+             * the dashed saved branch is distinct without painting over
+             * its active sibling's trunk. */
             cairo_save(cr);
             cairo_set_dash(cr, NULL, 0, 0);
-            cairo_set_source_rgb(cr, splice_r, splice_g, splice_b);
-            cairo_arc(cr, splice.x, splice.y, 3.5, 0., 2. * G_PI);
-            cairo_fill(cr);
+            cairo_set_line_width(cr, 1.8);
+            cairo_set_source_rgba(cr, 1., .32, .36, .92);
+            cairo_arc(cr, splice.x, splice.y, 5., 0., 2. * G_PI);
+            cairo_stroke(cr);
             cairo_restore(cr);
          }
       }

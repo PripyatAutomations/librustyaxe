@@ -45,9 +45,25 @@ char *rrui_gtk_page_background_value(const rrui_gtk_page_background_t *b) {
 gboolean rrui_gtk_page_background_paint(cairo_t *cr,
                                                        const char *value,
                                                        double width,double height) {
+   if (!cr) return FALSE;
+   /* Automatic pages should not inherit the blinding white of GTK's
+    * light drawing-area background. Give the graph its own quiet canvas,
+    * retaining user-selected backgrounds and the existing dark theme. */
+   const gboolean automatic=!value || !*value ||
+      !g_strcmp0(value,"auto");
    GdkRGBA color;
-   if (!cr || !value || !*value || !g_strcmp0(value,"auto") ||
-       !gdk_rgba_parse(&color,value)) return FALSE;
+   if (automatic) {
+      GtkSettings *settings=gtk_settings_get_default();
+      gboolean dark=FALSE;
+      gchar *theme=NULL;
+      if(settings)
+         g_object_get(settings,"gtk-application-prefer-dark-theme",&dark,
+                               "gtk-theme-name",&theme,NULL);
+      if(theme && g_str_has_suffix(theme,"-dark"))dark=TRUE;
+      g_free(theme);
+      if(dark)return FALSE; /* Keep the existing dark canvas style. */
+      color=(GdkRGBA){.red=.82,.green=.85,.blue=.88,.alpha=1.};
+   } else if(!gdk_rgba_parse(&color,value)) return FALSE;
    cairo_save(cr);
    cairo_set_source_rgba(cr,color.red,color.green,color.blue,color.alpha);
    cairo_rectangle(cr,0.,0.,width,height);

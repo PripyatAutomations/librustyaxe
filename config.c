@@ -939,6 +939,97 @@ dict *cfg_load(const char *path) {
    return cfg_load_depth(path, 0);
 }
 
+/* Raw INI import deliberately has no dependency on live configuration state.
+ * Section names and values are case-sensitive and values remain strings. */
+static char *cfg_raw_trim(char *s) {
+   while (isspace((unsigned char)*s)) s++;
+   size_t n = strlen(s);
+   while (n && isspace((unsigned char)s[n - 1])) s[--n] = '\0';
+   return s;
+}
+
+static dict *cfg_load_raw(const char *path, unsigned flags) {
+   FILE *fp = fopen(path, "r");
+   if (!fp) return NULL;
+   dict *result = dict_new(), *counts = dict_new();
+   char buf[32768], section[256] = "";
+   unsigned line = 0;
+   bool ok = result && counts;
+   while (ok && fgets(buf, sizeof(buf), fp)) {
+      line++;
+      size_t len = strlen(buf);
+      if (len == sizeof(buf) - 1 && buf[len - 1] != '\n') {
+         ok = false;
+         break;
+      }
+      char *s = cfg_raw_trim(buf);
+      if (!*s || *s == ';' || *s == '#') continue;
+      if (*s == '[') {
+         char *end = strchr(s + 1, ']');
+         if (!end || *cfg_raw_trim(end + 1)) {
+            ok = false;
+            break;
+         }
+         *end = '\0';
+         char *name = cfg_raw_trim(s + 1);
+         if (!*name || strchr(name, '.')) {
+            ok = false;
+            break;
+         }
+         int n;
+         if (flags & CFG_LOAD_UNIQUE_SECTIONS) {
+            unsigned count = dict_get_uint(counts, name, 0);
+            if (count == UINT_MAX || dict_add_uint(counts, name, ++count)) {
+               ok = false;
+               break;
+            }
+            n = snprintf(section, sizeof(section), "%s:%04u", name, count);
+         } else {
+            n = snprintf(section, sizeof(section), "%s", name);
+         }
+         if (n < 0 || (size_t)n >= sizeof(section)) ok = false;
+         continue;
+      }
+      char *eq = strchr(s, '=');
+      if (!eq) {
+         ok = false;
+         break;
+      }
+      *eq = '\0';
+      char *key = cfg_raw_trim(s), *value = cfg_raw_trim(eq + 1);
+      /* Dot is the namespace separator. Reject ambiguous keys rather than
+       * silently merging root keys with qualified section keys. */
+      if (!*key || strchr(key, '.')) {
+         ok = false;
+         break;
+      }
+      char fullkey[sizeof(buf) + sizeof(section)];
+      int n = snprintf(fullkey, sizeof(fullkey), "%s%s%s", section,
+                       *section ? "." : "", key);
+      if (n < 0 || (size_t)n >= sizeof(fullkey) ||
+          dict_add(result, fullkey, value)) ok = false;
+   }
+   if (ferror(fp)) ok = false;
+   fclose(fp);
+   if (counts) dict_free(counts);
+   if (!ok) {
+      Log(LOG_WARN, "cfg", "Raw INI import failed at %s:%u", path, line);
+      if (result) dict_free(result);
+      return NULL;
+   }
+   return result;
+}
+
+dict *cfg_load_ex(const char *path, unsigned flags) {
+   if (!path || (flags & ~(CFG_LOAD_RAW_SECTIONS | CFG_LOAD_UNIQUE_SECTIONS)) ||
+       ((flags & CFG_LOAD_UNIQUE_SECTIONS) && !(flags & CFG_LOAD_RAW_SECTIONS))) {
+      errno = EINVAL;
+      return NULL;
+   }
+   return flags & CFG_LOAD_RAW_SECTIONS ? cfg_load_raw(path, flags) : cfg_load(path);
+}
+
+
 const char *cfg_get(const char *key) {
    if (!key) {
       Log(LOG_CRIT, "cfg", "got cfg_get with NULL key!");

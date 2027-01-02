@@ -518,9 +518,28 @@ typedef struct {
    unsigned channels;
    rr_audio_host_direction_t direction;
    bool stopping;
+   char requested_device[256];
    const void *peek;
    size_t peek_size, peek_offset;
 } pulse_pcm_t;
+/* All calls run under the threaded mainloop lock. A named stream must
+ * never accept samples from/to a different device. */
+static bool pulse_pcm_device_matches(pulse_pcm_t *s) {
+   if (!*s->requested_device) return true;
+   const char *actual = pa_stream_get_device_name(s->stream);
+   return actual && !strcmp(actual, s->requested_device);
+}
+static void pulse_pcm_moved(pa_stream *stream, void *opaque) {
+   pulse_pcm_t *s = opaque;
+   if (!s->stopping && pa_stream_get_state(stream) == PA_STREAM_READY &&
+       !pulse_pcm_device_matches(s)) {
+      fprintf(stderr, "Pulse audio endpoint moved: requested '%s', actual '%s'; disconnecting\n",
+              s->requested_device, pa_stream_get_device_name(stream) ? pa_stream_get_device_name(stream) : "(unknown)");
+      s->stopping = true;
+      pa_stream_disconnect(stream);
+   }
+   pa_threaded_mainloop_signal(s->mainloop, 0);
+}
 static void pulse_pcm_signal_context(pa_context *ctx, void *opaque) {
    (void)ctx;
    pulse_pcm_t *s = opaque;
@@ -622,6 +641,11 @@ static void *pulse_open(const char *device, rr_audio_host_direction_t direction,
    if (!s) {
       return NULL;
    }
+   if (device && strlen(device) >= sizeof(s->requested_device)) {
+      free(s);
+      return NULL;
+   }
+   if (device) strcpy(s->requested_device, device);
    s->direction = direction;
    s->channels = fmt->channels;
    s->mainloop = pa_threaded_mainloop_new();
@@ -664,6 +688,7 @@ static void *pulse_open(const char *device, rr_audio_host_direction_t direction,
    }
    if (ok) {
       pa_stream_set_state_callback(s->stream, pulse_pcm_signal_stream, s);
+      pa_stream_set_moved_callback(s->stream, pulse_pcm_moved, s);
       if (direction == RR_AUDIO_HOST_CAPTURE) {
          pa_stream_set_read_callback(s->stream, pulse_pcm_signal_read, s);
       } else {
@@ -676,9 +701,10 @@ static void *pulse_open(const char *device, rr_audio_host_direction_t direction,
          .prebuf = (uint32_t)-1, .minreq = (uint32_t)-1,
          .fragsize = (uint32_t)pa_usec_to_bytes(20000, &spec)
       };
+      const pa_stream_flags_t pin = *s->requested_device ? PA_STREAM_DONT_MOVE : PA_STREAM_NOFLAGS;
       const int rc = direction == RR_AUDIO_HOST_CAPTURE
-                        ? pa_stream_connect_record(s->stream, device && *device ? device : NULL, &record_attr, PA_STREAM_ADJUST_LATENCY)
-                        : pa_stream_connect_playback(s->stream, device && *device ? device : NULL, NULL, PA_STREAM_NOFLAGS, NULL, NULL);
+                        ? pa_stream_connect_record(s->stream, device && *device ? device : NULL, &record_attr, pin | PA_STREAM_ADJUST_LATENCY)
+                        : pa_stream_connect_playback(s->stream, device && *device ? device : NULL, NULL, pin, NULL, NULL);
       ok = rc >= 0;
    }
    deadline = milliseconds() + 2500;
@@ -693,7 +719,11 @@ static void *pulse_open(const char *device, rr_audio_host_direction_t direction,
       pa_threaded_mainloop_lock(s->mainloop);
    }
    if (ok) {
-      ok = pa_stream_get_state(s->stream) == PA_STREAM_READY;
+      ok = !s->stopping && pa_stream_get_state(s->stream) == PA_STREAM_READY;
+      if (ok && !pulse_pcm_device_matches(s)) {
+         pulse_pcm_moved(s->stream, s);
+         ok = false;
+      }
    }
    pa_threaded_mainloop_unlock(s->mainloop);
    if (!ok) {
@@ -715,6 +745,10 @@ static long pulse_transfer(void *opaque, void *samples, size_t frames, bool capt
    long result = -1;
    const long long capture_deadline = milliseconds() + 3000;
    while (!s->stopping && pulse_pcm_context_ready(s) && pa_stream_get_state(s->stream) == PA_STREAM_READY) {
+      if (!pulse_pcm_device_matches(s)) {
+         pulse_pcm_moved(s->stream, s);
+         break;
+      }
       if (capture) {
          if (s->peek_offset >= s->peek_size && s->peek_size) {
             if (pa_stream_drop(s->stream) < 0) {

@@ -283,6 +283,44 @@ int main(void) {
        MAX(aisles[2].p[1].x, aisles[3].p[1].x) < 16.) {
       return 19;
    }
+   /* Trunk A and B both supply L/R into the same speaker.hq.
+    * Give each producing block its own turn aisle in source-Y order,
+    * and keep that block's L/R turns independent. The physical PCM
+    * endpoints and shared final socket lead remain unchanged. */
+   rr_gtk_graph_node_t speaker_nodes[] = {
+      {.x=0.,.y=0.,.title="trunk A",
+       .ports=outputs,.port_count=G_N_ELEMENTS(outputs)},
+      {.x=0.,.y=240.,.title="trunk B",
+       .ports=outputs,.port_count=G_N_ELEMENTS(outputs)},
+      {.x=820.,.y=140.,.title="local.dsp0.speaker.hq",
+       .ports=inputs,.port_count=G_N_ELEMENTS(inputs)}
+   };
+   rr_gtk_graph_edge_t speaker_edges[] = {
+      {.from=0,.to=2,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0},
+      {.from=0,.to=2,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=1,.to_port=1},
+      {.from=1,.to=2,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=0,.to_port=0},
+      {.from=1,.to=2,.kind=RR_GTK_GRAPH_NORMAL,
+       .exact_ports=TRUE,.from_port=1,.to_port=1}
+   };
+   rrui_wire_route_t speaker_routes[4];
+   for(unsigned i=0;i<4;i++) {
+      speaker_routes[i]=rr_gtk_graph_wire_route(speaker_nodes,3,
+         speaker_edges,4,i);
+      if(speaker_routes[i].count!=6)return 52;
+   }
+   /* The upper producer turns nearer the destination; the lower
+    * producer turns earlier, without four coincident vertical legs. */
+   const double upper_mid=MIN(speaker_routes[0].p[1].x,
+                              speaker_routes[1].p[1].x);
+   const double lower_mid=MAX(speaker_routes[2].p[1].x,
+                              speaker_routes[3].p[1].x);
+   if(upper_mid-lower_mid<48. ||
+      fabs(speaker_routes[0].p[1].x-speaker_routes[1].p[1].x)<16. ||
+      fabs(speaker_routes[2].p[1].x-speaker_routes[3].p[1].x)<16.)
+      return 53;
    /* Geometry fingerprints stay fixed-size even for dense graphs;
     * moving any obstacle must invalidate the cached route. */
    rrui_wire_obstacle_t sample_obstacles[2]={
@@ -391,6 +429,14 @@ int main(void) {
          fanin_edges,G_N_ELEMENTS(fanin_edges),0,&fanin_offset,&fanin_x) ||
       fabs(fanin_x-64.)>.01)
       return 42;
+   /* A saved inactive route beside a live route must approach the
+    * shared socket on separate lanes until the final short terminal. */
+   fanin_edges[1].pending=TRUE;
+   if(!graph_wire_fanin_approach(fanin_nodes,G_N_ELEMENTS(fanin_nodes),
+         fanin_edges,G_N_ELEMENTS(fanin_edges),0,&fanin_offset,&fanin_x) ||
+      fabs(fanin_x-12.)>.01)
+      return 49;
+   fanin_edges[1].pending=FALSE;
    rr_gtk_graph_node_t fanin_three_nodes[] = {
       fanin_nodes[0],fanin_nodes[1],
       {.x=0.,.y=440.,.title="source C",
