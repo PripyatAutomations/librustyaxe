@@ -50,20 +50,40 @@ static void *alsa_open(const char *device, rr_audio_host_direction_t direction, 
    }
    snd_pcm_t *pcm = NULL;
    const char *name = device && *device ? device : "default";
+   /* strict-hw: is an application selector, never an ALSA plugin. It
+    * opens only the underlying hw: PCM at the exact native rate. */
+   const bool strict = !strncmp(name, "strict-hw:", 10);
+   if (strict) {
+      name += 7; /* strict-hw:CARD=... -> hw:CARD=... */
+      if (!name[3]) {
+         return NULL;
+      }
+   }
    if (snd_pcm_open(&pcm, name, direction == RR_AUDIO_HOST_CAPTURE ? SND_PCM_STREAM_CAPTURE : SND_PCM_STREAM_PLAYBACK, 0) < 0) {
       return NULL;
    }
-   int configured = snd_pcm_set_params(pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, fmt->channels, fmt->sample_rate, 1, 200000);
+   int configured = snd_pcm_set_params(pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, fmt->channels, fmt->sample_rate, strict ? 0 : 1, 200000);
    /* Bare hw: devices frequently reject 16 kHz mono. Use ALSA's native
     * plug layer for format/rate conversion instead of requiring fwdsp.
     * Preserve the stable enumerated hw: device ID in the application. */
-   if (configured < 0 && !strncmp(name, "hw:", 3)) {
+   if (!strict && configured < 0 && !strncmp(name, "hw:", 3)) {
       snd_pcm_close(pcm);
       pcm = NULL;
       char plug[300];
       snprintf(plug, sizeof(plug), "plughw:%s", name + 3);
       if (snd_pcm_open(&pcm, plug, direction == RR_AUDIO_HOST_CAPTURE ? SND_PCM_STREAM_CAPTURE : SND_PCM_STREAM_PLAYBACK, 0) >= 0) {
          configured = snd_pcm_set_params(pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, fmt->channels, fmt->sample_rate, 1, 200000);
+      }
+   }
+   if (strict && configured >= 0) {
+      snd_pcm_hw_params_t *actual;
+      snd_pcm_hw_params_alloca(&actual);
+      unsigned rate = 0;
+      int direction_flag = 0;
+      if (snd_pcm_hw_params_current(pcm, actual) < 0 ||
+          snd_pcm_hw_params_get_rate(actual, &rate, &direction_flag) < 0 ||
+          rate != fmt->sample_rate || direction_flag != 0) {
+         configured = -1;
       }
    }
    if (configured < 0 || !pcm) {
