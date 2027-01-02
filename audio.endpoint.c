@@ -86,7 +86,7 @@ static gpointer endpoint_worker(gpointer userdata) {
                    * blocking transfer. It is not a recoverable device loss. */
                   if (!g_atomic_int_get(&ep->stopping)) {
                      g_atomic_int_set(&ep->failed, 1);
-                     Log(LOG_WARN, "audio.device", "Native %s capture '%s' transfer failed; reopening",
+                     Log(LOG_WARN, "audio.device", "Native %s capture '%s' transfer failed; disabled until explicitly enabled",
                          ep->backend, *ep->device ? ep->device : "default");
                   }
                   g_free(packet);
@@ -100,7 +100,7 @@ static gpointer endpoint_worker(gpointer userdata) {
                if ((size_t)n > frames) {
                   g_free(packet);
                   g_atomic_int_set(&ep->failed, 1);
-                  Log(LOG_WARN, "audio.device", "Native capture '%s' returned invalid frame count; reopening", ep->device);
+                  Log(LOG_WARN, "audio.device", "Native capture '%s' returned invalid frame count; disabled until explicitly enabled", ep->device);
                   break;
                }
                packet->frames = (size_t)n;
@@ -143,21 +143,36 @@ static gpointer endpoint_worker(gpointer userdata) {
          ep->active_stream = NULL;
          g_mutex_unlock(&ep->stream_lock);
          rr_audio_host_close(stream);
-         if (!g_atomic_int_get(&ep->stopping))
-            Log(LOG_WARN, "audio.device", "Native %s %s device '%s' disconnected; reconnect queued",
-                ep->backend, ep->direction == RR_AUDIO_HOST_CAPTURE ? "capture" : "playback",
-                *ep->device ? ep->device : "default");
+         if (!g_atomic_int_get(&ep->stopping)) {
+            g_atomic_int_set(&ep->failed, 1);
+            Log(LOG_WARN, "audio.device",
+                "Native %s %s device '%s' disconnected; %s",
+                ep->backend,
+                ep->direction == RR_AUDIO_HOST_CAPTURE ? "capture" : "playback",
+                *ep->device ? ep->device : "default",
+                ep->direction == RR_AUDIO_HOST_CAPTURE ?
+                   "disabled until explicitly enabled" : "reconnect queued");
+         }
       } else if (!g_atomic_int_get(&ep->stopping)) {
          /* Retry at 2s intervals: first failure, then about once/minute. */
          ep->open_failures++;
          g_atomic_int_set(&ep->failed, 1);
          if (ep->open_failures == 1 || ep->open_failures % 30 == 0)
-            Log(LOG_WARN, "audio.device", "Native %s %s device '%s' open failed (attempt %u, %u Hz / %u channels, client=%s); retrying",
+            Log(LOG_WARN, "audio.device", "Native %s %s device '%s' open failed (attempt %u, %u Hz / %u channels, client=%s); %s",
                 ep->backend, ep->direction == RR_AUDIO_HOST_CAPTURE ? "capture" : "playback",
                 *ep->device ? ep->device : "default", ep->open_failures, ep->format.sample_rate,
-                ep->format.channels, *ep->client_name ? ep->client_name : "unspecified");
+                ep->format.channels, *ep->client_name ? ep->client_name : "unspecified",
+                ep->direction == RR_AUDIO_HOST_CAPTURE ?
+                   "disabled until explicitly enabled" : "retrying");
       }
       endpoint_clear_queue(ep);
+      /* Capture opens only once. Explicit Enable recreates the endpoint;
+       * a failed or disconnected mic never retries in the background. */
+      if (ep->direction == RR_AUDIO_HOST_CAPTURE &&
+          !g_atomic_int_get(&ep->stopping)) {
+         g_atomic_int_set(&ep->failed, 1);
+         break;
+      }
       /* A missing/unplugged device must not destroy patchbay connections.
        * Retry without blocking the owning core or busy-spinning the worker. */
       for (unsigned i = 0; i < 100 && !g_atomic_int_get(&ep->stopping); i++) {
